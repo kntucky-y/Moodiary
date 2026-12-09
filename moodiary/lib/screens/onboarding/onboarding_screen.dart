@@ -121,58 +121,69 @@ class _Page1 extends StatelessWidget {
           bottom: h * sheetFraction,
           child: Padding(
             padding: EdgeInsets.only(top: h * 0.06),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 28),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      _FloatingImage(
-                        'assets/sad.png',
-                        size: iconSize,
-                        delayFraction: 0,
-                      ),
-                      _FloatingImage(
-                        'assets/confused.png',
-                        size: iconSize,
-                        delayFraction: 0.25,
-                      ),
-                    ],
+            // Short screens scale the artwork down instead of overflowing.
+            child: LayoutBuilder(
+              builder: (context, constraints) => Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SizedBox(
+                    width: constraints.maxWidth,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 28),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              _FloatingImage(
+                                'assets/sad.png',
+                                size: iconSize,
+                                delayFraction: 0,
+                              ),
+                              _FloatingImage(
+                                'assets/confused.png',
+                                size: iconSize,
+                                delayFraction: 0.25,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        const Text(
+                          'Welcome to',
+                          style: TextStyle(
+                            fontSize: 15,
+                            color: Color(0xFF666666),
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        const _MoodiaryLogo(),
+                        const SizedBox(height: 24),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 28),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              _FloatingImage(
+                                'assets/love.png',
+                                size: iconSize,
+                                delayFraction: 0.5,
+                              ),
+                              _FloatingImage(
+                                'assets/angry.png',
+                                size: iconSize,
+                                delayFraction: 0.75,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(height: 24),
-                const Text(
-                  'Welcome to',
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: Color(0xFF666666),
-                    letterSpacing: 0.5,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                const _MoodiaryLogo(),
-                const SizedBox(height: 24),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 28),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      _FloatingImage(
-                        'assets/love.png',
-                        size: iconSize,
-                        delayFraction: 0.5,
-                      ),
-                      _FloatingImage(
-                        'assets/angry.png',
-                        size: iconSize,
-                        delayFraction: 0.75,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),
