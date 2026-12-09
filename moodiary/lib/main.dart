@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'demo/demo_backend.dart';
 import 'demo/demo_config.dart';
+import 'demo/web_bridge.dart';
 import 'screens/app_shell.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/reset_password_screen.dart';
@@ -72,6 +73,7 @@ Future<void> main() async {
 Future<void> _run() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ThemeController.instance.load();
+  if (kDemoMode) connectHostPage(ThemeController.instance);
   await DataSaverMode.load();
   InAppNotifications.instance.configure(_rootNavigatorKey);
   final startupRoute = _resolveStartupResetRoute(Uri.base);
