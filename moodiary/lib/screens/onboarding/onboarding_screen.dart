@@ -394,6 +394,7 @@ class _Page3 extends StatelessWidget {
           right: 0,
           bottom: h * sheetFraction,
           child: const _EmojiGrid(
+            lineArt: true,
             images: [
               'assets/doodle1.png',
               'assets/doodle2.png',
@@ -723,7 +724,8 @@ class _Dots extends StatelessWidget {
 
 class _EmojiGrid extends StatelessWidget {
   final List<String> images;
-  const _EmojiGrid({required this.images});
+  final bool lineArt;
+  const _EmojiGrid({required this.images, this.lineArt = false});
 
   @override
   Widget build(BuildContext context) {
@@ -742,7 +744,7 @@ class _EmojiGrid extends StatelessWidget {
           .map(
             (path) => Padding(
               padding: const EdgeInsets.all(8),
-              child: _MoodImage(path),
+              child: _MoodImage(path, lineArt: lineArt),
             ),
           )
           .toList(),
@@ -803,7 +805,8 @@ class _FloatingImageState extends State<_FloatingImage>
 
 class _MoodImage extends StatelessWidget {
   final String path;
-  const _MoodImage(this.path);
+  final bool lineArt;
+  const _MoodImage(this.path, {this.lineArt = false});
 
   @override
   Widget build(BuildContext context) {
@@ -812,6 +815,10 @@ class _MoodImage extends StatelessWidget {
       path,
       width: moodSize,
       height: moodSize,
+      // The doodles are black strokes on transparency, which vanish on the
+      // dark background, so dark mode repaints the strokes in a light grey.
+      color: lineArt && context.isDarkMode ? context.mdSecondaryText : null,
+      colorBlendMode: BlendMode.srcIn,
       errorBuilder: (context, error, stackTrace) => Icon(
         Icons.sentiment_satisfied_alt_rounded,
         size: moodSize,
