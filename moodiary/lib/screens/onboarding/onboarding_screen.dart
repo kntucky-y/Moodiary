@@ -20,6 +20,8 @@ extension _OnboardingColors on BuildContext {
   Color get obSubtitle =>
       isDarkMode ? mdSecondaryText : const Color(0xFF444444);
   Color get obBody => isDarkMode ? mdSecondaryText : const Color(0xFF666666);
+  Color get obIcon => isDarkMode ? mdSecondaryText : const Color(0xFF888888);
+  Color get obInactive => isDarkMode ? mdInputBorder : const Color(0xFFCCCCCC);
 }
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
@@ -359,11 +361,7 @@ class _Page2 extends StatelessWidget {
           top: MediaQuery.of(context).padding.top + 8,
           left: 8,
           child: IconButton(
-            icon: const Icon(
-              Icons.arrow_back_ios,
-              color: Color(0xFF888888),
-              size: 20,
-            ),
+            icon: Icon(Icons.arrow_back_ios, color: context.obIcon, size: 20),
             onPressed: onBack,
           ),
         ),
@@ -519,11 +517,7 @@ class _Page3 extends StatelessWidget {
           top: MediaQuery.of(context).padding.top + 8,
           left: 8,
           child: IconButton(
-            icon: const Icon(
-              Icons.arrow_back_ios,
-              color: Color(0xFF888888),
-              size: 20,
-            ),
+            icon: Icon(Icons.arrow_back_ios, color: context.obIcon, size: 20),
             onPressed: onBack,
           ),
         ),
@@ -718,7 +712,7 @@ class _Dots extends StatelessWidget {
           width: i == current ? 20 : 8,
           height: 8,
           decoration: BoxDecoration(
-            color: i == current ? _kPurple : const Color(0xFFCCCCCC),
+            color: i == current ? _kPurple : context.obInactive,
             borderRadius: BorderRadius.circular(4),
           ),
         ),
@@ -800,7 +794,7 @@ class _FloatingImageState extends State<_FloatingImage>
         errorBuilder: (context, error, stackTrace) => Icon(
           Icons.sentiment_satisfied_alt_rounded,
           size: widget.size,
-          color: const Color(0xFFCCCCCC),
+          color: context.obInactive,
         ),
       ),
     );
@@ -818,10 +812,10 @@ class _MoodImage extends StatelessWidget {
       path,
       width: moodSize,
       height: moodSize,
-      errorBuilder: (context, error, stackTrace) => const Icon(
+      errorBuilder: (context, error, stackTrace) => Icon(
         Icons.sentiment_satisfied_alt_rounded,
         size: moodSize,
-        color: Color(0xFFCCCCCC),
+        color: context.obInactive,
       ),
     );
   }
