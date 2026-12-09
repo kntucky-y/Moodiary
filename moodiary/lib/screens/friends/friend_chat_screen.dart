@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
+import '../../demo/demo_config.dart';
+import '../../demo/demo_realtime.dart';
 import '../../services/auth_service.dart';
 import '../../services/realtime_notifications.dart';
 import '../../theme/moodiary_colors.dart';
@@ -63,6 +65,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
   int _companionId = 1;
   String _companionName = 'Companion';
   io.Socket? _socket;
+  StreamSubscription<DemoRoomEvent>? _demoRoomSub;
   bool _sending = false;
   String? _highlightedMessageId;
   bool _isTyping = false;
@@ -145,26 +148,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
 
   void _connectSocket() {
     if (_token == null) return;
-    _socket = io.io(
-      _kBaseUrl,
-      io.OptionBuilder()
-          .setTransports(['websocket', 'polling'])
-          .setAuth({'token': _token})
-          .enableReconnection()
-          .setReconnectionAttempts(5)
-          .setReconnectionDelay(800)
-          .setReconnectionDelayMax(4000)
-          .disableAutoConnect()
-          .build(),
-    );
-
-    _socket!
-      ..connect()
-      ..onConnect((_) {
-        _joinSocketRoom();
-        _syncAfterReconnect();
-      })
-      ..on('friends:message', (data) {
+    final handlers = <String, void Function(dynamic data)>{
+      'friends:message': (data) {
         if (data is Map && data['friendshipId'] == widget.friendshipId) {
           final incoming = _FriendMessage.fromJson(
             Map<String, dynamic>.from(data),
@@ -198,8 +183,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
           });
           _scrollToBottom();
         }
-      })
-      ..on('friends:message:update', (data) {
+      },
+      'friends:message:update': (data) {
         if (data is Map && data['friendshipId'] == widget.friendshipId) {
           final updated = _FriendMessage.fromJson(
             Map<String, dynamic>.from(data),
@@ -212,8 +197,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
             }
           });
         }
-      })
-      ..on('friends:typing', (data) {
+      },
+      'friends:typing': (data) {
         if (data is! Map || data['friendshipId'] != widget.friendshipId) {
           return;
         }
@@ -229,8 +214,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
         }
         if (!mounted) return;
         setState(() => _friendTyping = isTyping);
-      })
-      ..on('friends:removed', (data) {
+      },
+      'friends:removed': (data) {
         if (data is Map && data['friendshipId'] == widget.friendshipId) {
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
@@ -240,8 +225,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
           );
           Navigator.of(context).pop();
         }
-      })
-      ..on('friends:error', (data) {
+      },
+      'friends:error': (data) {
         if (!mounted) return;
         final isMap = data is Map;
         final sameRoom =
@@ -258,10 +243,40 @@ class _FriendChatScreenState extends State<FriendChatScreen>
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(copy)));
+      },
+    };
+
+    if (kDemoMode) {
+      // The demo API runs in this tab and publishes room events locally.
+      _demoRoomSub = DemoRealtime.instance.roomEvents.listen(
+        (event) => handlers[event.event]?.call(event.payload),
+      );
+      return;
+    }
+
+    _socket = io.io(
+      _kBaseUrl,
+      io.OptionBuilder()
+          .setTransports(['websocket', 'polling'])
+          .setAuth({'token': _token})
+          .enableReconnection()
+          .setReconnectionAttempts(5)
+          .setReconnectionDelay(800)
+          .setReconnectionDelayMax(4000)
+          .disableAutoConnect()
+          .build(),
+    );
+
+    _socket!
+      ..connect()
+      ..onConnect((_) {
+        _joinSocketRoom();
+        _syncAfterReconnect();
       })
       ..onDisconnect((_) {
         // no-op
       });
+    handlers.forEach(_socket!.on);
   }
 
   void _joinSocketRoom() {
@@ -287,7 +302,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
   void _pollIfNeeded() {
     if (!mounted || _loading || _token == null) return;
     if (_lifecycleState != AppLifecycleState.resumed) return;
-    if (_socket?.connected == true) return;
+    // Demo room events never drop, so there is nothing to poll for.
+    if (kDemoMode || _socket?.connected == true) return;
     final now = DateTime.now();
     final last = _lastPollAt;
     if (last != null && now.difference(last).inSeconds < 10) return;
@@ -807,6 +823,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
     _friendTypingTimer?.cancel();
     _pollTimer?.cancel();
     _stopTyping();
+    _demoRoomSub?.cancel();
     _socket?.emit('friends:leave', {'friendshipId': widget.friendshipId});
     _socket?.dispose();
     _input.dispose();

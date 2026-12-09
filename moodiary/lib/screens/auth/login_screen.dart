@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../demo/demo_config.dart';
+import '../../demo/demo_widgets.dart';
 import '../../services/auth_service.dart';
 import '../../services/push_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
@@ -19,7 +21,10 @@ import 'reset_password_screen.dart';
 const _kPurple = Color(0xFF9B7FDB);
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.startDemo = false});
+
+  /// Signs in to the demo account as soon as the screen opens.
+  final bool startDemo;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -34,6 +39,22 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _nameController = TextEditingController();
   final _passwordController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    if (kDemoMode && widget.startDemo) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _useDemoAccount());
+    }
+  }
+
+  void _useDemoAccount() {
+    if (!mounted || _isLoading) return;
+    setState(() => _isLogin = true);
+    _emailController.text = kDemoEmail;
+    _passwordController.text = kDemoPassword;
+    unawaited(_submit());
+  }
 
   @override
   void dispose() {
@@ -82,6 +103,15 @@ class _LoginScreenState extends State<LoginScreen> {
     unawaited(RealtimeNotifications.instance.ensureConnected(token: token));
     unawaited(PushNotificationsService.instance.syncWithAuthToken(token));
     unawaited(_warmProfileCache(userId: userId, authToken: token));
+
+    if (kDemoMode &&
+        user['email'] == kDemoEmail &&
+        prefs.getInt('companion_id') == null) {
+      // The sample account comes with its companion picked, so the demo
+      // opens straight on the home screen.
+      await prefs.setInt('companion_id', 7);
+      await prefs.setString('companion_name', 'Dreamer');
+    }
 
     final companionId = prefs.getInt('companion_id');
     final companionName = prefs.getString('companion_name');
@@ -348,6 +378,13 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                           ),
                           SizedBox(height: sectionGap),
+                          if (kDemoMode && _isLogin) ...[
+                            DemoAccountCard(
+                              onUse: _useDemoAccount,
+                              busy: _isLoading,
+                            ),
+                            const SizedBox(height: 24),
+                          ],
                           // Email field (shared)
                           Text(
                             'Your Email',

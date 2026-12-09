@@ -17,6 +17,7 @@ import '../../utils/transitions.dart';
 import '../../utils/user_cache.dart';
 import '../../widgets/app_sidebar.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/motion.dart';
 import '../../widgets/user_profile_popup.dart';
 import '../app_shell.dart';
 import '../calendar/calendar_screen.dart';
@@ -1336,28 +1337,31 @@ class _ForumListView extends StatelessWidget {
                   ),
                   itemCount: posts.length,
                   itemBuilder: (ctx, i) {
-                    return _PostCard(
-                      post: posts[i],
-                      showArchivedActions: showArchivedActions,
-                      onTap: () => onPostTap(i),
-                      onLikeTap: () => onLikeTap(i),
-                      onReportTap: () => onReportTap(i),
-                      onArchiveTap: () => onArchiveTap(i),
-                      onRecoverTap: () => onRecoverTap(i),
-                      onDeletePermanentlyTap: () => onDeletePermanentlyTap(i),
-                      onAuthorTap: () {
-                        final authorId = posts[i].authorId;
-                        if (authorId == null || authorId.isEmpty) return;
-                        () async {
-                          final selectedPostId = await showUserProfilePopup(
-                            context,
-                            userId: authorId,
-                          );
-                          if (selectedPostId != null) {
-                            onOpenPost(selectedPostId);
-                          }
-                        }();
-                      },
+                    return Reveal(
+                      id: 'post-${posts[i].id}',
+                      child: _PostCard(
+                        post: posts[i],
+                        showArchivedActions: showArchivedActions,
+                        onTap: () => onPostTap(i),
+                        onLikeTap: () => onLikeTap(i),
+                        onReportTap: () => onReportTap(i),
+                        onArchiveTap: () => onArchiveTap(i),
+                        onRecoverTap: () => onRecoverTap(i),
+                        onDeletePermanentlyTap: () => onDeletePermanentlyTap(i),
+                        onAuthorTap: () {
+                          final authorId = posts[i].authorId;
+                          if (authorId == null || authorId.isEmpty) return;
+                          () async {
+                            final selectedPostId = await showUserProfilePopup(
+                              context,
+                              userId: authorId,
+                            );
+                            if (selectedPostId != null) {
+                              onOpenPost(selectedPostId);
+                            }
+                          }();
+                        },
+                      ),
                     );
                   },
                 ),

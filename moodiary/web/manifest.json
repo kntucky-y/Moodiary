@@ -1,11 +1,11 @@
 {
-    "name": "moodiary",
-    "short_name": "moodiary",
+    "name": "Moodiary",
+    "short_name": "Moodiary",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#FFFFFF",
+    "background_color": "#F7F5F2",
     "theme_color": "#BCA6E6",
-    "description": "A new Flutter project.",
+    "description": "A mood journal with AI companions, mood insights and a supportive community.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

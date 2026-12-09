@@ -23,6 +23,17 @@ It is a full-stack project: a **Flutter** client for mobile, web and desktop, an
 > [!IMPORTANT]
 > Moodiary is a wellness tool, not a clinical or diagnostic one.
 
+## Live demo
+
+**[Try Moodiary in your browser](https://kntucky-y.github.io/Moodiary/)** and tap
+**Skip to the demo account**. There is nothing to install and no sign-up.
+
+The demo is the real Flutter app built for the web with `DEMO_MODE=true`. A Dart port of the
+Express API runs inside the browser tab against a month of sample data, so every screen works:
+moods, journal, forums, friends with live replies, notifications and the MBTI quiz. AI features
+call Groq through a small proxy that keeps the API key server-side, with on-device replies as a
+fallback. Changes stay in your browser, and **Settings › Reset demo data** starts over.
+
 ## Screenshots
 
 <img src=".github/readme/screens.webp" width="100%" alt="Moodiary onboarding, home, mood calendar and companion match screens" />
@@ -46,10 +57,10 @@ Accounts use JWT authentication with password reset by email.
 | API | Node.js, Express, JWT, bcrypt |
 | Data | MongoDB with Mongoose |
 | Realtime | Socket.io |
-| AI | Groq SDK (Llama 3.3 70B) |
+| AI | Groq: Llama 3.3 70B in the API, GPT-OSS 120B in the web demo |
 | Notifications | Firebase Admin (push), Nodemailer or Resend (email) |
 | Maps | OpenStreetMap and Nominatim |
-| Hosting | DigitalOcean App Platform (API) |
+| Hosting | GitHub Pages (web demo), Cloudflare Workers (Groq proxy) |
 
 ## Getting started
 
@@ -118,6 +129,28 @@ For a release build, pass your deployed API the same way:
 flutter build apk --dart-define=BACKEND_BASE_URL=https://api.your-domain.com
 ```
 
+**3. Web demo (optional)**
+
+The demo needs no API. Build it with the in-browser backend:
+
+```bash
+cd moodiary
+flutter build web --dart-define=DEMO_MODE=true --dart-define=AI_PROXY_URL=https://<your-worker>.workers.dev
+```
+
+Leave out `AI_PROXY_URL` to use the on-device AI fallback. The proxy in `ai-proxy/` is a
+Cloudflare Worker; deploy it with your own Groq key stored as a Worker secret:
+
+```bash
+cd ai-proxy
+npx wrangler secret put GROQ_API_KEY
+npx wrangler deploy
+```
+
+List the sites allowed to call it in `ALLOWED_ORIGINS` in `ai-proxy/wrangler.toml`. The
+`Deploy web demo` workflow publishes `main` to GitHub Pages, reading the proxy URL from the
+`AI_PROXY_URL` repository variable.
+
 > [!WARNING]
 > Keep `backend/.env` out of version control, never put secrets in the Flutter source, and rotate
 > any credential that has ever been committed.
@@ -132,7 +165,9 @@ backend/            Express API
 moodiary/           Flutter app
   lib/screens/      onboarding, home, calendar, journal, companion, friends, forums, profile, ...
   lib/services/     API, session and realtime clients
+  lib/demo/         in-browser API, sample data and AI fallback for the web demo
   docs/             product and methodology notes
+ai-proxy/           Cloudflare Worker that calls Groq for the web demo
 ```
 
 The MBTI-style companion quiz is educational; its method is documented in

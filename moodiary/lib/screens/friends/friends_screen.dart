@@ -16,6 +16,7 @@ import '../../utils/transitions.dart';
 import '../../utils/user_cache.dart';
 import '../../widgets/app_sidebar.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/motion.dart';
 import '../../widgets/user_profile_popup.dart';
 import '../app_shell.dart';
 import '../calendar/calendar_screen.dart';
@@ -760,11 +761,14 @@ class _FriendsScreenState extends State<FriendsScreen> {
                                   const _EmptyFriends()
                                 else
                                   ..._friends.map(
-                                    (friend) => _FriendCard(
-                                      friend: friend,
-                                      onTap: () => _showFriendActions(friend),
-                                      onUnfriend: () =>
-                                          _confirmUnfriend(friend),
+                                    (friend) => Reveal(
+                                      id: 'friend-${friend.id}',
+                                      child: _FriendCard(
+                                        friend: friend,
+                                        onTap: () => _showFriendActions(friend),
+                                        onUnfriend: () =>
+                                            _confirmUnfriend(friend),
+                                      ),
                                     ),
                                   ),
                               ],

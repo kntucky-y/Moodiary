@@ -1,0 +1,12 @@
+name = "moodiary-ai-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Origins allowed to call the proxy, comma-separated: the GitHub Pages site
+# and the local preview server.
+ALLOWED_ORIGINS = "https://kntucky-y.github.io,http://localhost:8080"
+GROQ_MODEL = "openai/gpt-oss-120b"
+
+# GROQ_API_KEY is a secret, never a var: set it with
+#   npx wrangler secret put GROQ_API_KEY

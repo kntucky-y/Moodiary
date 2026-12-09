@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../demo/demo_config.dart';
+import '../../demo/demo_widgets.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/session_store.dart';
@@ -145,7 +147,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           );
           if (!silent && mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Weekly report email sent.')),
+              const SnackBar(
+                content: Text(
+                  kDemoMode
+                      ? 'Demo mode sends no email, so no report went out.'
+                      : 'Weekly report email sent.',
+                ),
+              ),
             );
           }
         } catch (e) {
@@ -195,7 +203,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Test weekly report email sent.')),
+        const SnackBar(
+          content: Text(
+            kDemoMode
+                ? 'Demo mode sends no email, so no test report went out.'
+                : 'Test weekly report email sent.',
+          ),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
@@ -403,6 +417,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 24),
+          if (kDemoMode) ...[
+            const _SectionHeader(label: 'Demo'),
+            const DemoSettingsCard(),
+            const SizedBox(height: 24),
+          ],
           const _SectionHeader(label: 'About'),
           GlassContainer(
             blurSigma: context.mdGlassBlurMedium,
