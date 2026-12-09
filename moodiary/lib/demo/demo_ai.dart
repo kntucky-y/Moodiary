@@ -912,19 +912,23 @@ String detectMood(List<Json> history) {
   }).isNotEmpty;
   final low = activities.intersection({'sad', 'bad sleep', 'sick'}).isNotEmpty;
 
-  if (avg >= 4.3)
+  if (avg >= 4.3) {
     return stressed
         ? 'Upbeat overall, with a little stress at the edges'
         : 'Bright and upbeat';
-  if (avg >= 3.5)
+  }
+  if (avg >= 3.5) {
     return stressed
         ? 'Mostly positive, with some stress mixed in'
         : 'Mostly positive and steady';
-  if (avg >= 2.7)
+  }
+  if (avg >= 2.7) {
     return stressed
         ? 'Mixed, with ups and downs and some stress'
         : 'Mixed, with ups and downs';
-  if (avg >= 1.8)
+  }
+  if (avg >= 1.8) {
     return low ? 'A bit low and drained' : 'Low energy and a little flat';
+  }
   return 'Heavy and low, a tough stretch';
 }

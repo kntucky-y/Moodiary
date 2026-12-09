@@ -285,8 +285,9 @@ class DemoBackend {
   }
 
   void _ensureOwnUser(DemoRequest req) {
-    if (req.userId != req.param('id'))
+    if (req.userId != req.param('id')) {
       throw const DemoHttpError(403, 'Unauthorized');
+    }
   }
 
   bool _isObjectId(String value) =>
@@ -586,8 +587,9 @@ class DemoBackend {
       await reset();
       user = _store.findOne(Col.users, (u) => u['email'] == email);
     }
-    if (user == null)
+    if (user == null) {
       throw const DemoHttpError(401, 'Invalid email or password');
+    }
     return _authResponse(user);
   }
 
@@ -609,8 +611,9 @@ class DemoBackend {
 
   Object _resetPassword(DemoRequest req) {
     final password = _str(req.body['password']);
-    if (password.isEmpty)
+    if (password.isEmpty) {
       throw const DemoHttpError(400, 'New password is required');
+    }
     if (password.trim().length < 8) {
       throw const DemoHttpError(
         400,
@@ -628,8 +631,9 @@ class DemoBackend {
           expires.isAfter(now) &&
           (email.isEmpty || u['email'] == email);
     });
-    if (user == null)
+    if (user == null) {
       throw const DemoHttpError(400, 'Reset code is invalid or expired');
+    }
     user
       ..remove('resetCode')
       ..remove('resetCodeExpires');
@@ -1078,8 +1082,9 @@ class DemoBackend {
     final preferred = <Json>[];
     void add(String title) {
       final link = _analysisLinks.firstWhere((l) => l['title'] == title);
-      if (!preferred.any((p) => p['url'] == link['url']))
+      if (!preferred.any((p) => p['url'] == link['url'])) {
         preferred.add(Map.of(link));
+      }
     }
 
     if (RegExp('anx|worry|panic|stress').hasMatch(mood)) {
@@ -1104,8 +1109,9 @@ class DemoBackend {
 
   Future<Object> _analyzeDay(DemoRequest req) async {
     final scope = _str(req.body['scope'] ?? 'day').toLowerCase();
-    if (scope != 'day' && scope != 'week')
+    if (scope != 'day' && scope != 'week') {
       throw const DemoHttpError(400, 'Invalid scope.');
+    }
     var history = (req.body['moodHistory'] as List? ?? const [])
         .whereType<Json>()
         .toList();
@@ -1290,8 +1296,9 @@ class DemoBackend {
 
   Object _likePost(DemoRequest req) {
     final post = _post(req.param('id'));
-    if (post['isArchived'] == true)
+    if (post['isArchived'] == true) {
       throw const DemoHttpError(400, 'Cannot like an archived post');
+    }
     final likedBy = _ids(post, 'likedBy');
     final liked = likedBy.remove(req.userId);
     if (!liked) likedBy.add(req.userId!);
@@ -1331,8 +1338,9 @@ class DemoBackend {
     final reason = _str(req.body['reason']).trim();
     if (reason.isEmpty) throw const DemoHttpError(400, 'reason is required');
     final post = _post(req.param('id'));
-    if (post['isArchived'] == true)
+    if (post['isArchived'] == true) {
       throw const DemoHttpError(400, 'Cannot report an archived post');
+    }
     final reports = (post['reports'] as List).whereType<Json>().toList();
     reports.removeWhere((r) => r['reporterId'] == req.userId);
     reports.add({
@@ -1482,11 +1490,13 @@ class DemoBackend {
 
   Json _friendshipAccess(DemoRequest req, {bool requireActive = true}) {
     final id = req.param('id');
-    if (!_isObjectId(id))
+    if (!_isObjectId(id)) {
       throw const DemoHttpError(400, 'Invalid friendship id');
+    }
     final friendship = _store.findById(Col.friendships, id);
-    if (friendship == null)
+    if (friendship == null) {
       throw const DemoHttpError(404, 'Friendship not found');
+    }
     if (!_ids(friendship, 'members').contains(req.userId)) {
       throw const DemoHttpError(403, 'You are not part of this friendship');
     }
@@ -1575,11 +1585,13 @@ class DemoBackend {
     if (email.isEmpty) throw const DemoHttpError(400, 'Email is required');
     final me = req.userId!;
     final recipient = _store.findOne(Col.users, (u) => u['email'] == email);
-    if (recipient == null)
+    if (recipient == null) {
       throw const DemoHttpError(404, 'No user found with that email');
+    }
     final recipientId = recipient['_id'] as String;
-    if (recipientId == me)
+    if (recipientId == me) {
       throw const DemoHttpError(400, 'You cannot add yourself');
+    }
     final existing = _friendshipBetween(me, recipientId);
     if (existing != null && _isActive(existing)) {
       throw const DemoHttpError(409, 'You are already friends');
@@ -1606,8 +1618,9 @@ class DemoBackend {
           r['recipient'] == recipientId &&
           r['status'] == 'pending',
     );
-    if (outgoing != null)
+    if (outgoing != null) {
       return {'request': _formatRequest(outgoing, incoming: false)};
+    }
 
     final now = isoNow();
     final request = <String, dynamic>{
@@ -1658,8 +1671,9 @@ class DemoBackend {
 
   Object _acceptRequest(DemoRequest req) {
     final request = _pendingRequest(req);
-    if (request['status'] != 'pending')
+    if (request['status'] != 'pending') {
       throw const DemoHttpError(404, 'Request not found');
+    }
     if (request['recipient'] != req.userId) {
       throw const DemoHttpError(403, 'You cannot accept this request');
     }
@@ -1793,8 +1807,9 @@ class DemoBackend {
 
   Object _sendMessage(DemoRequest req) {
     final text = _str(req.body['text']).trim();
-    if (text.isEmpty)
+    if (text.isEmpty) {
       throw const DemoHttpError(400, 'Message text is required');
+    }
     if (text.length > 1000) {
       throw const DemoHttpError(
         413,
@@ -1843,8 +1858,9 @@ class DemoBackend {
             typing(false);
             if (friendship == null || !_isActive(friendship)) return;
             if (_mutedBetween(userId, friendId) ||
-                !_canDeliver(userId, friendId))
+                !_canDeliver(userId, friendId)) {
               return;
+            }
             final turn = _store
                 .where(
                   Col.friendMessages,
@@ -1877,8 +1893,9 @@ class DemoBackend {
   Object _deleteMessage(DemoRequest req) {
     final message = _ownMessage(req, _friendshipAccess(req));
     final deletedFor = _ids(message, 'deletedFor');
-    if (!deletedFor.contains(req.userId))
+    if (!deletedFor.contains(req.userId)) {
       message['deletedFor'] = [...deletedFor, req.userId];
+    }
     return {'status': 'deleted_for_me'};
   }
 
@@ -2001,8 +2018,9 @@ class DemoBackend {
       throw const DemoHttpError(400, 'You are already partners');
     }
     final requestedBy = friendship['partnerRequestBy']?.toString();
-    if (requestedBy == req.userId)
+    if (requestedBy == req.userId) {
       throw const DemoHttpError(400, 'Partner request already sent');
+    }
     if (requestedBy != null) {
       throw const DemoHttpError(
         409,
@@ -2046,10 +2064,12 @@ class DemoBackend {
   Object _partnerAccept(DemoRequest req) {
     final friendship = _friendshipAccess(req);
     final requestedBy = friendship['partnerRequestBy']?.toString();
-    if (requestedBy == null)
+    if (requestedBy == null) {
       throw const DemoHttpError(404, 'No partner request to accept');
-    if (requestedBy == req.userId)
+    }
+    if (requestedBy == req.userId) {
       throw const DemoHttpError(400, 'You cannot accept your own request');
+    }
     friendship
       ..['relationshipRole'] = 'partner'
       ..['partnerRequestBy'] = null;
@@ -2060,10 +2080,12 @@ class DemoBackend {
   Object _partnerDecline(DemoRequest req) {
     final friendship = _friendshipAccess(req);
     final requestedBy = friendship['partnerRequestBy']?.toString();
-    if (requestedBy == null)
+    if (requestedBy == null) {
       throw const DemoHttpError(404, 'No partner request to decline');
-    if (requestedBy == req.userId)
+    }
+    if (requestedBy == req.userId) {
       throw const DemoHttpError(400, 'Use cancel request instead');
+    }
     friendship
       ..['partnerRequestBy'] = null
       ..['relationshipRole'] = 'friend';
@@ -2114,8 +2136,9 @@ class DemoBackend {
 
   Json _ownNotification(DemoRequest req) {
     final id = req.param('id');
-    if (!_isObjectId(id))
+    if (!_isObjectId(id)) {
       throw const DemoHttpError(400, 'Invalid notification id');
+    }
     final doc = _store.findOne(
       Col.notifications,
       (n) => n['_id'] == id && n['recipient'] == req.userId,
@@ -2255,8 +2278,9 @@ class DemoBackend {
     final offset = max(0, int.tryParse(req.query['offset'] ?? '') ?? 0);
     final excludeBlocked =
         _str(req.query['excludeBlocked'] ?? 'true').toLowerCase() != 'false';
-    if (query.length < 2)
+    if (query.length < 2) {
       throw const DemoHttpError(400, 'Query must be at least 2 characters');
+    }
     final me = _user(req.userId);
     final hidden = {..._ids(me, 'blockedUsers'), ..._ids(me, 'mutedUsers')};
     final matches =
@@ -2322,11 +2346,13 @@ class DemoBackend {
   Object _reportUser(DemoRequest req) {
     final targetId = req.param('id');
     final reason = _str(req.body['reason']).trim();
-    if (!_isObjectId(targetId))
+    if (!_isObjectId(targetId)) {
       throw const DemoHttpError(400, 'Invalid user ID');
+    }
     if (reason.isEmpty) throw const DemoHttpError(400, 'Reason is required');
-    if (targetId == req.userId)
+    if (targetId == req.userId) {
       throw const DemoHttpError(400, 'Cannot report yourself');
+    }
     _user(targetId);
     _store.insert(Col.userReports, {
       '_id': newObjectId(),
@@ -2434,16 +2460,18 @@ class DemoBackend {
     }
     if (body.containsKey('isProfilePublic')) {
       final value = body['isProfilePublic'];
-      if (value is! bool)
+      if (value is! bool) {
         throw const DemoHttpError(400, 'isProfilePublic must be a boolean');
+      }
       user['isProfilePublic'] = value;
     }
     final avatarUrl = _str(body['avatarUrl']).trim();
     if (avatarUrl.isNotEmpty) user['avatarUrl'] = avatarUrl;
     final mbti = body['mbtiLatestType'];
     if (mbti != null) {
-      if (!mbtiTypes.contains(mbti))
+      if (!mbtiTypes.contains(mbti)) {
         throw const DemoHttpError(400, 'Invalid MBTI type');
+      }
       user
         ..['mbtiLatestType'] = mbti
         ..['mbtiLastTestedAt'] = isoNow();
@@ -2499,21 +2527,24 @@ class DemoBackend {
 
   String _targetUserId(DemoRequest req) {
     final target = _str(req.body['targetUserId']);
-    if (target.isEmpty)
+    if (target.isEmpty) {
       throw const DemoHttpError(400, 'Target user ID is required');
+    }
     return target;
   }
 
   Object _blockUser(DemoRequest req) {
     _ensureOwnUser(req);
     final target = _targetUserId(req);
-    if (target == req.userId)
+    if (target == req.userId) {
       throw const DemoHttpError(400, 'Cannot block yourself');
+    }
     if (!_isObjectId(target)) throw const DemoHttpError(400, 'Invalid user ID');
     final user = _user(req.userId);
     final blocked = _ids(user, 'blockedUsers');
-    if (blocked.contains(target))
+    if (blocked.contains(target)) {
       throw const DemoHttpError(400, 'User already blocked');
+    }
     user['blockedUsers'] = [...blocked, target];
     final friendship = _friendshipBetween(req.userId!, target);
     if (friendship != null && _isActive(friendship)) {
@@ -2542,8 +2573,9 @@ class DemoBackend {
   Object _muteUser(DemoRequest req) {
     _ensureOwnUser(req);
     final target = _targetUserId(req);
-    if (target == req.userId)
+    if (target == req.userId) {
       throw const DemoHttpError(400, 'Cannot mute yourself');
+    }
     if (!_isObjectId(target)) throw const DemoHttpError(400, 'Invalid user ID');
     final friendship = _friendshipBetween(req.userId!, target);
     if (friendship == null || !_isActive(friendship)) {
@@ -2554,8 +2586,9 @@ class DemoBackend {
     }
     final user = _user(req.userId);
     final muted = _ids(user, 'mutedUsers');
-    if (muted.contains(target))
+    if (muted.contains(target)) {
       throw const DemoHttpError(400, 'User already muted');
+    }
     user['mutedUsers'] = [...muted, target];
     _touch(user);
     return {'message': 'User muted successfully'};
@@ -2847,8 +2880,9 @@ class DemoBackend {
         });
       }
       for (final resource in fallback) {
-        if (!used.contains(resource['id']))
+        if (!used.contains(resource['id'])) {
           ordered.add({...resource, 'featured': false});
+        }
       }
     }
     final personalized = [
