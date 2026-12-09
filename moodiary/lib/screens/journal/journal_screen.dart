@@ -17,6 +17,7 @@ import '../../utils/transitions.dart';
 import '../../utils/user_cache.dart';
 import '../../widgets/app_sidebar.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/motion.dart';
 import '../app_shell.dart';
 import '../calendar/calendar_screen.dart';
 import '../companion/companion_screen.dart';
@@ -793,17 +794,20 @@ class _JournalScreenState extends State<JournalScreen> with RouteAware {
           );
         }
         final entry = entries[i - 1];
-        return _EntryCard(
-          entry: entry,
-          formatDate: _formatDate,
-          formatWeekday: _formatWeekday,
-          formatTime: _formatTime,
-          onTap: _showArchived ? null : () => _openEditor(existing: entry),
-          onArchive: _showArchived ? null : () => _archiveEntry(entry),
-          showArchivedActions: _showArchived,
-          actionBusy: _workingIds.contains(entry.id),
-          onRecover: () => _recoverEntry(entry),
-          onPermanentDelete: () => _hardDeleteEntry(entry),
+        return Reveal(
+          id: 'journal-${entry.id}',
+          child: _EntryCard(
+            entry: entry,
+            formatDate: _formatDate,
+            formatWeekday: _formatWeekday,
+            formatTime: _formatTime,
+            onTap: _showArchived ? null : () => _openEditor(existing: entry),
+            onArchive: _showArchived ? null : () => _archiveEntry(entry),
+            showArchivedActions: _showArchived,
+            actionBusy: _workingIds.contains(entry.id),
+            onRecover: () => _recoverEntry(entry),
+            onPermanentDelete: () => _hardDeleteEntry(entry),
+          ),
         );
       },
     );
