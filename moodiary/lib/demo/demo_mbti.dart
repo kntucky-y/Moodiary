@@ -2,21 +2,55 @@
 // API did. See moodiary/docs/mbti_methodology.md for the method.
 
 const _questions = <(String, bool)>[
-  ('EI', false), ('EI', true), ('EI', false), ('EI', true),
-  ('EI', false), ('EI', true), ('EI', false), ('EI', true),
-  ('SN', false), ('SN', true), ('SN', false), ('SN', true),
-  ('SN', false), ('SN', true), ('SN', false), ('SN', true),
-  ('TF', false), ('TF', true), ('TF', false), ('TF', true),
-  ('TF', false), ('TF', true), ('TF', false),
-  ('JP', false), ('JP', true), ('JP', false), ('JP', true),
-  ('JP', false), ('JP', true), ('JP', false),
+  ('EI', false),
+  ('EI', true),
+  ('EI', false),
+  ('EI', true),
+  ('EI', false),
+  ('EI', true),
+  ('EI', false),
+  ('EI', true),
+  ('SN', false),
+  ('SN', true),
+  ('SN', false),
+  ('SN', true),
+  ('SN', false),
+  ('SN', true),
+  ('SN', false),
+  ('SN', true),
+  ('TF', false),
+  ('TF', true),
+  ('TF', false),
+  ('TF', true),
+  ('TF', false),
+  ('TF', true),
+  ('TF', false),
+  ('JP', false),
+  ('JP', true),
+  ('JP', false),
+  ('JP', true),
+  ('JP', false),
+  ('JP', true),
+  ('JP', false),
 ];
 
 const mbtiTypes = <String>{
-  'ISTJ', 'ISFJ', 'INFJ', 'INTJ',
-  'ISTP', 'ISFP', 'INFP', 'INTP',
-  'ESTP', 'ESFP', 'ENFP', 'ENTP',
-  'ESTJ', 'ESFJ', 'ENFJ', 'ENTJ',
+  'ISTJ',
+  'ISFJ',
+  'INFJ',
+  'INTJ',
+  'ISTP',
+  'ISFP',
+  'INFP',
+  'INTP',
+  'ESTP',
+  'ESFP',
+  'ENFP',
+  'ENTP',
+  'ESTJ',
+  'ESFJ',
+  'ENFJ',
+  'ENTJ',
 };
 
 const companionNames = <int, String>{
@@ -92,12 +126,23 @@ String? validateMbtiAnswers(Object? answers) {
   if (answers is! List || answers.length != _questions.length) {
     return 'Answers must contain exactly 30 items';
   }
-  final invalid = answers.any((value) => value is! int || value < 1 || value > 5);
+  final invalid = answers.any(
+    (value) => value is! int || value < 1 || value > 5,
+  );
   return invalid ? 'Each answer must be an integer from 1 to 5' : null;
 }
 
 MbtiResult scoreMbti(List<int> answers) {
-  final scores = {'E': 0, 'I': 0, 'S': 0, 'N': 0, 'T': 0, 'F': 0, 'J': 0, 'P': 0};
+  final scores = {
+    'E': 0,
+    'I': 0,
+    'S': 0,
+    'N': 0,
+    'T': 0,
+    'F': 0,
+    'J': 0,
+    'P': 0,
+  };
   for (var i = 0; i < _questions.length; i++) {
     final (dimension, reverse) = _questions[i];
     final normalized = reverse ? 6 - answers[i] : answers[i];
@@ -107,6 +152,7 @@ MbtiResult scoreMbti(List<int> answers) {
     scores[second] = scores[second]! + (6 - normalized);
   }
   String pick(String a, String b) => scores[a]! >= scores[b]! ? a : b;
-  final type = '${pick('E', 'I')}${pick('S', 'N')}${pick('T', 'F')}${pick('J', 'P')}';
+  final type =
+      '${pick('E', 'I')}${pick('S', 'N')}${pick('T', 'F')}${pick('J', 'P')}';
   return MbtiResult(type, scores);
 }

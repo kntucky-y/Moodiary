@@ -52,9 +52,14 @@ class DemoRequest {
 typedef _Handler = FutureOr<Object?> Function(DemoRequest req);
 
 class _Route {
-  _Route(this.method, String pattern, this.handler, {this.auth = true, this.slow = false})
-    : _names = [],
-      _regex = RegExp('');
+  _Route(
+    this.method,
+    String pattern,
+    this.handler, {
+    this.auth = true,
+    this.slow = false,
+  }) : _names = [],
+       _regex = RegExp('');
 
   final String method;
   final _Handler handler;
@@ -78,7 +83,8 @@ class _Route {
     final m = _regex.firstMatch(path);
     if (m == null) return null;
     return {
-      for (var i = 0; i < _names.length; i++) _names[i]: Uri.decodeComponent(m[i + 1]!),
+      for (var i = 0; i < _names.length; i++)
+        _names[i]: Uri.decodeComponent(m[i + 1]!),
     };
   }
 }
@@ -127,7 +133,11 @@ class DemoBackend {
     required http.Client network,
     String aiProxyUrl = kAiProxyUrl,
   }) async {
-    return _instance ??= DemoBackend._(await DemoStore.open(), network, aiProxyUrl);
+    return _instance ??= DemoBackend._(
+      await DemoStore.open(),
+      network,
+      aiProxyUrl,
+    );
   }
 
   /// Lets tests start from a fresh backend.
@@ -170,7 +180,8 @@ class DemoBackend {
       path: request.url.path,
       query: request.url.queryParameters,
       body: body,
-      authHeader: request.headers['Authorization'] ?? request.headers['authorization'],
+      authHeader:
+          request.headers['Authorization'] ?? request.headers['authorization'],
     );
 
     final reply = await _dispatch(req);
@@ -193,14 +204,18 @@ class DemoBackend {
       // feel slow. AI routes that reach Groq already take real time.
       final slow = route.slow && !_ai.enabled;
       await Future<void>.delayed(
-        Duration(milliseconds: slow ? 650 + _rng.nextInt(600) : 90 + _rng.nextInt(180)),
+        Duration(
+          milliseconds: slow ? 650 + _rng.nextInt(600) : 90 + _rng.nextInt(180),
+        ),
       );
       try {
         req.userId = _userFromToken(req.authHeader);
         if (route.auth && req.userId == null) {
           throw DemoHttpError(
             401,
-            req.authHeader == null ? 'No token provided' : 'Invalid or expired token',
+            req.authHeader == null
+                ? 'No token provided'
+                : 'Invalid or expired token',
           );
         }
         if (req.userId != null) _sessionUserId = req.userId;
@@ -210,14 +225,25 @@ class DemoBackend {
       } on DemoHttpError catch (error) {
         return _Reply(error.status, {'error': error.message});
       } catch (_) {
-        return const _Reply(500, {'error': 'Something went wrong in the demo backend'});
+        return const _Reply(500, {
+          'error': 'Something went wrong in the demo backend',
+        });
       }
     }
     return const _Reply(404, {'error': 'Not found'});
   }
 
-  void _on(String method, String pattern, _Handler handler, {bool auth = true, bool slow = false}) {
-    _routes.add(_Route(method, pattern, handler, auth: auth, slow: slow)..compile(pattern));
+  void _on(
+    String method,
+    String pattern,
+    _Handler handler, {
+    bool auth = true,
+    bool slow = false,
+  }) {
+    _routes.add(
+      _Route(method, pattern, handler, auth: auth, slow: slow)
+        ..compile(pattern),
+    );
   }
 
   String _signToken(String userId) {
@@ -226,7 +252,11 @@ class DemoBackend {
     final issuedAt = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     return [
       encode({'alg': 'HS256', 'typ': 'JWT'}),
-      encode({'userId': userId, 'iat': issuedAt, 'exp': issuedAt + 7 * 24 * 3600}),
+      encode({
+        'userId': userId,
+        'iat': issuedAt,
+        'exp': issuedAt + 7 * 24 * 3600,
+      }),
       'demo-signature',
     ].join('.');
   }
@@ -236,7 +266,9 @@ class DemoBackend {
     final parts = header.substring(7).split('.');
     if (parts.length != 3) return null;
     try {
-      final payload = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      final payload = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+      );
       final userId = payload is Json ? payload['userId']?.toString() : null;
       return _store.findById(Col.users, userId) == null ? null : userId;
     } catch (_) {
@@ -253,10 +285,12 @@ class DemoBackend {
   }
 
   void _ensureOwnUser(DemoRequest req) {
-    if (req.userId != req.param('id')) throw const DemoHttpError(403, 'Unauthorized');
+    if (req.userId != req.param('id'))
+      throw const DemoHttpError(403, 'Unauthorized');
   }
 
-  bool _isObjectId(String value) => RegExp(r'^[0-9a-fA-F]{24}$').hasMatch(value);
+  bool _isObjectId(String value) =>
+      RegExp(r'^[0-9a-fA-F]{24}$').hasMatch(value);
 
   int _intQuery(DemoRequest req, String key, int fallback, int min, int max) =>
       (int.tryParse(req.query[key] ?? '') ?? fallback).clamp(min, max);
@@ -278,12 +312,18 @@ class DemoBackend {
     return value.length >= 10 ? value.substring(0, 10) : 'recent';
   }
 
-  List<Json> _recentJournals(String? userId, int count) => (_store
-          .where(Col.journals, (j) => j['userId'] == userId && j['isArchived'] != true)
-          .toList()
-        ..sort((a, b) => _str(b['createdAt']).compareTo(_str(a['createdAt']))))
-      .take(count)
-      .toList();
+  List<Json> _recentJournals(String? userId, int count) =>
+      (_store
+              .where(
+                Col.journals,
+                (j) => j['userId'] == userId && j['isArchived'] != true,
+              )
+              .toList()
+            ..sort(
+              (a, b) => _str(b['createdAt']).compareTo(_str(a['createdAt'])),
+            ))
+          .take(count)
+          .toList();
 
   Json _touch(Json doc) {
     doc['updatedAt'] = isoNow();
@@ -339,7 +379,9 @@ class DemoBackend {
     final logs = _store.where(Col.moods, (m) => m['userId'] == userId).toList()
       ..sort((a, b) {
         final byKey = _str(b['dateKey']).compareTo(_str(a['dateKey']));
-        return byKey != 0 ? byKey : _str(b['createdAt']).compareTo(_str(a['createdAt']));
+        return byKey != 0
+            ? byKey
+            : _str(b['createdAt']).compareTo(_str(a['createdAt']));
       });
     return logs.isEmpty ? null : logs.first;
   }
@@ -380,7 +422,12 @@ class DemoBackend {
   // ── Routes ───────────────────────────────────────────────────────────
 
   void _registerRoutes() {
-    _on('GET', '/api/health', (_) => {'status': 'ok', 'mode': 'demo'}, auth: false);
+    _on(
+      'GET',
+      '/api/health',
+      (_) => {'status': 'ok', 'mode': 'demo'},
+      auth: false,
+    );
 
     // Auth
     _on('POST', '/api/auth/register', _register, auth: false);
@@ -453,16 +500,29 @@ class DemoBackend {
     _on('GET', '/api/users/:id/mbti/history', _mbtiHistory);
     _on('POST', '/api/users/:id/block', _blockUser);
     _on('POST', '/api/users/:id/unblock', _unblockUser);
-    _on('GET', '/api/users/:id/blocked', (req) => _populatedList(req, 'blockedUsers'));
+    _on(
+      'GET',
+      '/api/users/:id/blocked',
+      (req) => _populatedList(req, 'blockedUsers'),
+    );
     _on('POST', '/api/users/:id/mute', _muteUser);
     _on('POST', '/api/users/:id/unmute', _unmuteUser);
-    _on('GET', '/api/users/:id/muted', (req) => _populatedList(req, 'mutedUsers'));
+    _on(
+      'GET',
+      '/api/users/:id/muted',
+      (req) => _populatedList(req, 'mutedUsers'),
+    );
     _on('POST', '/api/users/:id/weekly-report', _weeklyReport);
     _on('PATCH', '/api/users/:id', _updateProfile);
     _on('DELETE', '/api/users/:id', _deleteAccount);
 
     // Resources
-    _on('GET', '/api/resources/categories/list', (_) => {'categories': _resourceCategories}, auth: false);
+    _on(
+      'GET',
+      '/api/resources/categories/list',
+      (_) => {'categories': _resourceCategories},
+      auth: false,
+    );
     _on('GET', '/api/resources/clinics/nearby', _clinics, auth: false);
     _on('GET', '/api/resources', _resources, auth: false, slow: true);
   }
@@ -481,7 +541,10 @@ class DemoBackend {
       throw const DemoHttpError(400, 'All fields are required');
     }
     if (password.trim().length < 8) {
-      throw const DemoHttpError(400, 'Password must be at least 8 characters long');
+      throw const DemoHttpError(
+        400,
+        'Password must be at least 8 characters long',
+      );
     }
     if (_store.findOne(Col.users, (u) => u['email'] == email) != null) {
       throw const DemoHttpError(409, 'Email already in use');
@@ -523,7 +586,8 @@ class DemoBackend {
       await reset();
       user = _store.findOne(Col.users, (u) => u['email'] == email);
     }
-    if (user == null) throw const DemoHttpError(401, 'Invalid email or password');
+    if (user == null)
+      throw const DemoHttpError(401, 'Invalid email or password');
     return _authResponse(user);
   }
 
@@ -536,16 +600,22 @@ class DemoBackend {
     }
     final code = (100000 + _rng.nextInt(900000)).toString();
     user['resetCode'] = code;
-    user['resetCodeExpires'] = isoDate(DateTime.now().add(const Duration(minutes: 10)));
+    user['resetCodeExpires'] = isoDate(
+      DateTime.now().add(const Duration(minutes: 10)),
+    );
     // There is no inbox in the demo, so the code is shown instead of emailed.
     return {'message': 'Demo mode sends no email. Your reset code is $code'};
   }
 
   Object _resetPassword(DemoRequest req) {
     final password = _str(req.body['password']);
-    if (password.isEmpty) throw const DemoHttpError(400, 'New password is required');
+    if (password.isEmpty)
+      throw const DemoHttpError(400, 'New password is required');
     if (password.trim().length < 8) {
-      throw const DemoHttpError(400, 'Password must be at least 8 characters long');
+      throw const DemoHttpError(
+        400,
+        'Password must be at least 8 characters long',
+      );
     }
     final code = _str(req.body['code'] ?? req.body['token']).trim();
     if (code.isEmpty) throw const DemoHttpError(400, 'Reset code is required');
@@ -558,7 +628,8 @@ class DemoBackend {
           expires.isAfter(now) &&
           (email.isEmpty || u['email'] == email);
     });
-    if (user == null) throw const DemoHttpError(400, 'Reset code is invalid or expired');
+    if (user == null)
+      throw const DemoHttpError(400, 'Reset code is invalid or expired');
     user
       ..remove('resetCode')
       ..remove('resetCodeExpires');
@@ -569,8 +640,9 @@ class DemoBackend {
   // ── Moods ────────────────────────────────────────────────────────────
 
   Object _listMoods(DemoRequest req) {
-    final logs = _store.where(Col.moods, (m) => m['userId'] == req.userId).toList()
-      ..sort((a, b) => _str(a['dateKey']).compareTo(_str(b['dateKey'])));
+    final logs =
+        _store.where(Col.moods, (m) => m['userId'] == req.userId).toList()
+          ..sort((a, b) => _str(a['dateKey']).compareTo(_str(b['dateKey'])));
     return logs;
   }
 
@@ -589,7 +661,10 @@ class DemoBackend {
     }
 
     final moodLevel = pick<num>('moodLevel', 3).toInt();
-    final activities = pick<List<dynamic>>('activities', const []).map((e) => e.toString()).toList();
+    final activities = pick<List<dynamic>>(
+      'activities',
+      const [],
+    ).map((e) => e.toString()).toList();
     final activityScore = pick<num>('activityScore', 0).toInt();
     final taskScore = pick<num>('taskScore', 0).toInt();
     final now = isoNow();
@@ -633,7 +708,9 @@ class DemoBackend {
     return _store
         .where(
           Col.journals,
-          (j) => j['userId'] == req.userId && (j['isArchived'] == true) == archived,
+          (j) =>
+              j['userId'] == req.userId &&
+              (j['isArchived'] == true) == archived,
         )
         .toList()
       ..sort((a, b) => _str(b['createdAt']).compareTo(_str(a['createdAt'])));
@@ -667,7 +744,9 @@ class DemoBackend {
     final entry = _ownJournal(req, archived: false);
     for (final key in ['title', 'content', 'tag']) {
       if (req.body[key] != null) {
-        entry[key] = key == 'title' ? _str(req.body[key]).trim() : _str(req.body[key]);
+        entry[key] = key == 'title'
+            ? _str(req.body[key]).trim()
+            : _str(req.body[key]);
       }
     }
     return _touch(entry);
@@ -710,22 +789,33 @@ class DemoBackend {
     if (message.isEmpty) throw const DemoHttpError(400, 'Message is required');
     final companionName = _str(req.body['companionName']);
     final user = _user(req.userId);
-    final history = (_chatRecord(req.userId, companionName)?['messages'] as List? ?? const [])
-        .whereType<Json>()
-        .toList();
-    final reply = crisisReplyFor(message) ??
-        await _ai.chat(companionName: companionName, message: message, history: history) ??
+    final history =
+        (_chatRecord(req.userId, companionName)?['messages'] as List? ??
+                const [])
+            .whereType<Json>()
+            .toList();
+    final reply =
+        crisisReplyFor(message) ??
+        await _ai.chat(
+          companionName: companionName,
+          message: message,
+          history: history,
+        ) ??
         companionReply(
           companionName: companionName,
           message: message,
           history: history,
           context: DemoAiContext(
             firstName: _str(user['name']).split(' ').first,
-            todayMoodLevel: (_store.findOne(
-              Col.moods,
-              (m) => m['userId'] == req.userId && m['dateKey'] == dateKeyOf(DateTime.now()),
-            )?['moodLevel'] as num?)
-                ?.toInt(),
+            todayMoodLevel:
+                (_store.findOne(
+                          Col.moods,
+                          (m) =>
+                              m['userId'] == req.userId &&
+                              m['dateKey'] == dateKeyOf(DateTime.now()),
+                        )?['moodLevel']
+                        as num?)
+                    ?.toInt(),
           ),
         );
 
@@ -781,7 +871,10 @@ class DemoBackend {
 
   static const _defaultBoosters = [
     {'activity': 'Exercise', 'reason': 'Movement often lifts mood quickly.'},
-    {'activity': 'Journaling', 'reason': 'Writing it out can ease mental load.'},
+    {
+      'activity': 'Journaling',
+      'reason': 'Writing it out can ease mental load.',
+    },
     {'activity': 'Good Sleep', 'reason': 'Rest helps stabilize mood swings.'},
   ];
 
@@ -797,33 +890,42 @@ class DemoBackend {
         stats[key] = (total + index, count + 1);
       }
     }
-    final ranked = stats.entries
-        .map((e) => (e.key, e.value.$1 / e.value.$2 - baseline))
-        .where((e) => e.$2 > 0.2)
-        .toList()
-      ..sort((a, b) => b.$2.compareTo(a.$2));
+    final ranked =
+        stats.entries
+            .map((e) => (e.key, e.value.$1 / e.value.$2 - baseline))
+            .where((e) => e.$2 > 0.2)
+            .toList()
+          ..sort((a, b) => b.$2.compareTo(a.$2));
     if (ranked.isEmpty) return _defaultBoosters;
     return [
       for (final (activity, _) in ranked.take(3))
         {
           'activity': activity,
-          'reason': 'Your mood tends to run higher on ${activity.toLowerCase()} days.',
+          'reason':
+              'Your mood tends to run higher on ${activity.toLowerCase()} days.',
         },
     ];
   }
 
   Future<Object> _moodInsights(DemoRequest req) async {
     final now = DateTime.now();
-    final userLogs = _store.where(Col.moods, (m) => m['userId'] == req.userId).toList();
+    final userLogs = _store
+        .where(Col.moods, (m) => m['userId'] == req.userId)
+        .toList();
     userLogs.sort((a, b) {
       final byUpdated = _str(b['updatedAt']).compareTo(_str(a['updatedAt']));
-      return byUpdated != 0 ? byUpdated : _str(b['dateKey']).compareTo(_str(a['dateKey']));
+      return byUpdated != 0
+          ? byUpdated
+          : _str(b['dateKey']).compareTo(_str(a['dateKey']));
     });
     final latest = userLogs.isEmpty ? null : userLogs.first;
     final lastMoodDateKey = latest?['dateKey'];
     final lastMoodUpdatedAt = latest?['updatedAt'];
 
-    final cached = _store.findOne(Col.moodInsights, (i) => i['userId'] == req.userId);
+    final cached = _store.findOne(
+      Col.moodInsights,
+      (i) => i['userId'] == req.userId,
+    );
     final cachedPayload = cached?['payload'] as Json?;
     final expires = parseIso(cached?['expiresAt']);
     if (cachedPayload != null &&
@@ -837,7 +939,8 @@ class DemoBackend {
 
     final keys = _recentDateKeys(14);
     final byKey = {
-      for (final log in userLogs.where((l) => keys.contains(l['dateKey']))) log['dateKey']: log,
+      for (final log in userLogs.where((l) => keys.contains(l['dateKey'])))
+        log['dateKey']: log,
     };
     final last7 = keys.sublist(7).map((k) => _moodIndex(byKey[k])).toList();
     final prev7 = keys.sublist(0, 7).map((k) => _moodIndex(byKey[k])).toList();
@@ -850,7 +953,11 @@ class DemoBackend {
     if (lastAvg != null && prevAvg != null && prevAvg > 0) {
       percent = ((lastAvg - prevAvg) / prevAvg * 100).round();
       final delta = lastAvg - prevAvg;
-      direction = delta >= 0.2 ? 'improving' : delta <= -0.2 ? 'declining' : 'steady';
+      direction = delta >= 0.2
+          ? 'improving'
+          : delta <= -0.2
+          ? 'declining'
+          : 'steady';
     }
 
     final windowLogs = byKey.values.toList();
@@ -860,10 +967,12 @@ class DemoBackend {
         activityCounts[a.toString()] = (activityCounts[a.toString()] ?? 0) + 1;
       }
     }
-    final activities = (activityCounts.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
-        .take(6)
-        .map((e) => e.key)
-        .toList();
+    final activities =
+        (activityCounts.entries.toList()
+              ..sort((a, b) => b.value.compareTo(a.value)))
+            .take(6)
+            .map((e) => e.key)
+            .toList();
     final journals = _recentJournals(req.userId, 3);
     final boosters = _boosters(windowLogs, baseline);
     // Same prompt inputs as the API: trend label and dated journal snippets.
@@ -878,7 +987,8 @@ class DemoBackend {
               '— ${_snippet(j['content'], 180)}',
       ],
     );
-    final bundle = groq ??
+    final bundle =
+        groq ??
         moodInsightsBundle(
           last7: last7,
           trendDirection: direction,
@@ -933,13 +1043,34 @@ class DemoBackend {
   }
 
   static const _analysisLinks = [
-    {'title': 'Coping with Stress', 'url': 'https://www.cdc.gov/mental-health/living-with/index.html'},
-    {'title': 'Anxiety Disorders Overview', 'url': 'https://www.nimh.nih.gov/health/topics/anxiety-disorders'},
-    {'title': 'Depression Basics', 'url': 'https://www.nimh.nih.gov/health/topics/depression'},
-    {'title': 'Grounding Techniques', 'url': 'https://www.healthline.com/health/grounding-techniques'},
-    {'title': 'Sleep Hygiene', 'url': 'https://www.sleepfoundation.org/sleep-hygiene'},
-    {'title': 'Mindfulness Exercises', 'url': 'https://www.mindful.org/mindfulness-how-to-do-it/'},
-    {'title': 'Self-Compassion Break', 'url': 'https://ggia.berkeley.edu/practice/self_compassion_break'},
+    {
+      'title': 'Coping with Stress',
+      'url': 'https://www.cdc.gov/mental-health/living-with/index.html',
+    },
+    {
+      'title': 'Anxiety Disorders Overview',
+      'url': 'https://www.nimh.nih.gov/health/topics/anxiety-disorders',
+    },
+    {
+      'title': 'Depression Basics',
+      'url': 'https://www.nimh.nih.gov/health/topics/depression',
+    },
+    {
+      'title': 'Grounding Techniques',
+      'url': 'https://www.healthline.com/health/grounding-techniques',
+    },
+    {
+      'title': 'Sleep Hygiene',
+      'url': 'https://www.sleepfoundation.org/sleep-hygiene',
+    },
+    {
+      'title': 'Mindfulness Exercises',
+      'url': 'https://www.mindful.org/mindfulness-how-to-do-it/',
+    },
+    {
+      'title': 'Self-Compassion Break',
+      'url': 'https://ggia.berkeley.edu/practice/self_compassion_break',
+    },
   ];
 
   List<Json> _pickLinks(String detectedMood) {
@@ -947,7 +1078,8 @@ class DemoBackend {
     final preferred = <Json>[];
     void add(String title) {
       final link = _analysisLinks.firstWhere((l) => l['title'] == title);
-      if (!preferred.any((p) => p['url'] == link['url'])) preferred.add(Map.of(link));
+      if (!preferred.any((p) => p['url'] == link['url']))
+        preferred.add(Map.of(link));
     }
 
     if (RegExp('anx|worry|panic|stress').hasMatch(mood)) {
@@ -972,23 +1104,33 @@ class DemoBackend {
 
   Future<Object> _analyzeDay(DemoRequest req) async {
     final scope = _str(req.body['scope'] ?? 'day').toLowerCase();
-    if (scope != 'day' && scope != 'week') throw const DemoHttpError(400, 'Invalid scope.');
-    var history = (req.body['moodHistory'] as List? ?? const []).whereType<Json>().toList();
+    if (scope != 'day' && scope != 'week')
+      throw const DemoHttpError(400, 'Invalid scope.');
+    var history = (req.body['moodHistory'] as List? ?? const [])
+        .whereType<Json>()
+        .toList();
     if (history.isEmpty) {
       final keys = _recentDateKeys(scope == 'day' ? 1 : 7);
       history = _store
-          .where(Col.moods, (m) => m['userId'] == req.userId && keys.contains(m['dateKey']))
+          .where(
+            Col.moods,
+            (m) => m['userId'] == req.userId && keys.contains(m['dateKey']),
+          )
           .toList();
     }
     final groq = await _ai.analyze(scope: scope, moodHistory: history);
-    final detectedMood = groq?['detectedMood'] as String? ?? detectMood(history);
+    final detectedMood =
+        groq?['detectedMood'] as String? ?? detectMood(history);
     final analysis = <String, dynamic>{
       'scope': scope,
       'detectedMood': detectedMood,
       'links': groq?['links'] ?? _pickLinks(detectedMood),
       'generatedAt': isoNow(),
     };
-    _saveInsight(req.userId!, (doc) => (doc['payload'] as Json)['analysis'] = analysis);
+    _saveInsight(
+      req.userId!,
+      (doc) => (doc['payload'] as Json)['analysis'] = analysis,
+    );
     return analysis;
   }
 
@@ -999,18 +1141,29 @@ class DemoBackend {
       .map((u) => u['_id'] as String)
       .toSet();
 
-  bool _canExpose(String authorId, bool anonymous, String? viewerId, Set<String> publicIds) {
+  bool _canExpose(
+    String authorId,
+    bool anonymous,
+    String? viewerId,
+    Set<String> publicIds,
+  ) {
     if (anonymous) return false;
     return authorId == viewerId || publicIds.contains(authorId);
   }
 
-  Json _serializePost(Json post, String? viewerId, {bool includeComments = true}) {
+  Json _serializePost(
+    Json post,
+    String? viewerId, {
+    bool includeComments = true,
+  }) {
     final publicIds = _publicUserIds;
     final likedBy = _ids(post, 'likedBy');
     final authorId = _str(post['userId']);
     final anonymous = post['isAnonymous'] == true;
     final visible = _canExpose(authorId, anonymous, viewerId, publicIds);
-    final comments = (post['comments'] as List? ?? const []).whereType<Json>().toList();
+    final comments = (post['comments'] as List? ?? const [])
+        .whereType<Json>()
+        .toList();
     final avatar = _str(post['authorAvatarUrl']);
     return {
       'id': post['_id'],
@@ -1032,7 +1185,12 @@ class DemoBackend {
                 () {
                   final commenterId = _str(c['userId']);
                   final commentAnon = c['isAnonymous'] == true;
-                  final show = _canExpose(commenterId, commentAnon, viewerId, publicIds);
+                  final show = _canExpose(
+                    commenterId,
+                    commentAnon,
+                    viewerId,
+                    publicIds,
+                  );
                   final commentAvatar = _str(c['authorAvatarUrl']);
                   return {
                     'id': c['_id'],
@@ -1041,7 +1199,9 @@ class DemoBackend {
                     'isAnonymous': commentAnon,
                     'authorId': show ? commenterId : null,
                     'authorName': commentAnon ? 'Anonymous' : c['authorName'],
-                    'authorAvatarUrl': show && commentAvatar.isNotEmpty ? commentAvatar : null,
+                    'authorAvatarUrl': show && commentAvatar.isNotEmpty
+                        ? commentAvatar
+                        : null,
                     'createdAt': c['createdAt'],
                   };
                 }(),
@@ -1070,16 +1230,22 @@ class DemoBackend {
 
   Object _listPosts(DemoRequest req) {
     final archived = req.query['archived'] == 'true';
-    final posts = _store
-        .where(
-          Col.posts,
-          (p) => archived
-              ? p['isArchived'] == true && p['userId'] == req.userId
-              : p['isArchived'] != true,
-        )
-        .toList()
-      ..sort((a, b) => _str(b['createdAt']).compareTo(_str(a['createdAt'])));
-    return posts.take(60).map((p) => _serializePost(p, req.userId, includeComments: false)).toList();
+    final posts =
+        _store
+            .where(
+              Col.posts,
+              (p) => archived
+                  ? p['isArchived'] == true && p['userId'] == req.userId
+                  : p['isArchived'] != true,
+            )
+            .toList()
+          ..sort(
+            (a, b) => _str(b['createdAt']).compareTo(_str(a['createdAt'])),
+          );
+    return posts
+        .take(60)
+        .map((p) => _serializePost(p, req.userId, includeComments: false))
+        .toList();
   }
 
   Object _getPost(DemoRequest req) {
@@ -1124,7 +1290,8 @@ class DemoBackend {
 
   Object _likePost(DemoRequest req) {
     final post = _post(req.param('id'));
-    if (post['isArchived'] == true) throw const DemoHttpError(400, 'Cannot like an archived post');
+    if (post['isArchived'] == true)
+      throw const DemoHttpError(400, 'Cannot like an archived post');
     final likedBy = _ids(post, 'likedBy');
     final liked = likedBy.remove(req.userId);
     if (!liked) likedBy.add(req.userId!);
@@ -1150,7 +1317,9 @@ class DemoBackend {
       'authorAvatarUrl': user['avatarUrl'] ?? '',
       'isAnonymous': req.body['isAnonymous'] != false,
       'text': text.length > 500 ? text.substring(0, 500) : text,
-      'moodAsset': moodAsset.startsWith('assets/') ? moodAsset : 'assets/okay.png',
+      'moodAsset': moodAsset.startsWith('assets/')
+          ? moodAsset
+          : 'assets/okay.png',
       'createdAt': now,
       'updatedAt': now,
     });
@@ -1162,7 +1331,8 @@ class DemoBackend {
     final reason = _str(req.body['reason']).trim();
     if (reason.isEmpty) throw const DemoHttpError(400, 'reason is required');
     final post = _post(req.param('id'));
-    if (post['isArchived'] == true) throw const DemoHttpError(400, 'Cannot report an archived post');
+    if (post['isArchived'] == true)
+      throw const DemoHttpError(400, 'Cannot report an archived post');
     final reports = (post['reports'] as List).whereType<Json>().toList();
     reports.removeWhere((r) => r['reporterId'] == req.userId);
     reports.add({
@@ -1177,16 +1347,20 @@ class DemoBackend {
   }
 
   Object _archivePost(DemoRequest req) {
-    _touch(_ownPost(req, archived: false)
-      ..['isArchived'] = true
-      ..['archivedAt'] = isoNow());
+    _touch(
+      _ownPost(req, archived: false)
+        ..['isArchived'] = true
+        ..['archivedAt'] = isoNow(),
+    );
     return {'success': true};
   }
 
   Object _recoverPost(DemoRequest req) {
-    _touch(_ownPost(req, archived: true)
-      ..['isArchived'] = false
-      ..['archivedAt'] = null);
+    _touch(
+      _ownPost(req, archived: true)
+        ..['isArchived'] = false
+        ..['archivedAt'] = null,
+    );
     return {'success': true};
   }
 
@@ -1199,12 +1373,19 @@ class DemoBackend {
   /// A new post gets a few likes and a kind reply from the sample community
   /// over the next half minute, so the forum feels lived in.
   void _scheduleCommunityResponse(String postId, String authorId) {
-    final others = _store
-        .where(Col.users, (u) => u['_id'] != authorId && u['email'] != kDemoEmail)
-        .toList()
-      ..shuffle(_rng);
+    final others =
+        _store
+            .where(
+              Col.users,
+              (u) => u['_id'] != authorId && u['email'] != kDemoEmail,
+            )
+            .toList()
+          ..shuffle(_rng);
     const replies = [
-      ('Thank you for sharing this. You are not alone in it.', 'assets/love.png'),
+      (
+        'Thank you for sharing this. You are not alone in it.',
+        'assets/love.png',
+      ),
       ('This really resonates with me. Sending good vibes.', 'assets/good.png'),
       ('Proud of you for putting this into words.', 'assets/excellent.png'),
       ('Same here. Small steps still count.', 'assets/okay.png'),
@@ -1243,10 +1424,13 @@ class DemoBackend {
 
   // ── Friends ──────────────────────────────────────────────────────────
 
-  bool _isActive(Json friendship) => (friendship['status'] ?? 'active') == 'active';
+  bool _isActive(Json friendship) =>
+      (friendship['status'] ?? 'active') == 'active';
 
-  String _counterpartId(Json friendship, String? viewerId) =>
-      _ids(friendship, 'members').firstWhere((id) => id != viewerId, orElse: () => '');
+  String _counterpartId(Json friendship, String? viewerId) => _ids(
+    friendship,
+    'members',
+  ).firstWhere((id) => id != viewerId, orElse: () => '');
 
   Json _relationshipFor(Json friendship, String? viewerId) {
     if (friendship['relationshipRole'] == 'partner') {
@@ -1256,7 +1440,9 @@ class DemoBackend {
     if (requestedBy == null) return {'role': 'friend', 'partnerStatus': 'none'};
     return {
       'role': 'friend',
-      'partnerStatus': requestedBy == viewerId ? 'pendingOutgoing' : 'pendingIncoming',
+      'partnerStatus': requestedBy == viewerId
+          ? 'pendingOutgoing'
+          : 'pendingIncoming',
     };
   }
 
@@ -1275,7 +1461,9 @@ class DemoBackend {
       'id': friendship['_id'],
       'friend': _friendCard(friend),
       'relationship': _relationshipFor(friendship, viewerId),
-      'currentMood': friend == null ? null : _formatCurrentMood(_latestMood(friendId)),
+      'currentMood': friend == null
+          ? null
+          : _formatCurrentMood(_latestMood(friendId)),
       'lastMessage': last == null
           ? null
           : {'text': last['text'] ?? '', 'createdAt': last['createdAt']},
@@ -1285,15 +1473,20 @@ class DemoBackend {
   Json _formatRequest(Json request, {required bool incoming}) => {
     'id': request['_id'],
     'friend': _friendCard(
-      _store.findById(Col.users, _str(incoming ? request['requester'] : request['recipient'])),
+      _store.findById(
+        Col.users,
+        _str(incoming ? request['requester'] : request['recipient']),
+      ),
     ),
   };
 
   Json _friendshipAccess(DemoRequest req, {bool requireActive = true}) {
     final id = req.param('id');
-    if (!_isObjectId(id)) throw const DemoHttpError(400, 'Invalid friendship id');
+    if (!_isObjectId(id))
+      throw const DemoHttpError(400, 'Invalid friendship id');
     final friendship = _store.findById(Col.friendships, id);
-    if (friendship == null) throw const DemoHttpError(404, 'Friendship not found');
+    if (friendship == null)
+      throw const DemoHttpError(404, 'Friendship not found');
     if (!_ids(friendship, 'members').contains(req.userId)) {
       throw const DemoHttpError(403, 'You are not part of this friendship');
     }
@@ -1303,10 +1496,11 @@ class DemoBackend {
     return friendship;
   }
 
-  Json? _friendshipBetween(String a, String b) => _store.findOne(Col.friendships, (f) {
-    final members = _ids(f, 'members');
-    return members.contains(a) && members.contains(b);
-  });
+  Json? _friendshipBetween(String a, String b) =>
+      _store.findOne(Col.friendships, (f) {
+        final members = _ids(f, 'members');
+        return members.contains(a) && members.contains(b);
+      });
 
   Json _upsertFriendship(String a, String b) {
     var friendship = _friendshipBetween(a, b);
@@ -1338,19 +1532,31 @@ class DemoBackend {
   Object _listFriends(DemoRequest req) {
     final viewer = _user(req.userId);
     final viewerBlocked = _ids(viewer, 'blockedUsers').toSet();
-    final friendships = _store
-        .where(Col.friendships, (f) => _ids(f, 'members').contains(req.userId) && _isActive(f))
-        .where((f) {
-          final otherId = _counterpartId(f, req.userId);
-          final other = _store.findById(Col.users, otherId);
-          if (other == null) return false;
-          return !viewerBlocked.contains(otherId) && !_ids(other, 'blockedUsers').contains(req.userId);
-        })
-        .toList()
-      ..sort((a, b) => _str(b['updatedAt']).compareTo(_str(a['updatedAt'])));
-    final pending = _store.where(Col.friendRequests, (r) => r['status'] == 'pending');
+    final friendships =
+        _store
+            .where(
+              Col.friendships,
+              (f) => _ids(f, 'members').contains(req.userId) && _isActive(f),
+            )
+            .where((f) {
+              final otherId = _counterpartId(f, req.userId);
+              final other = _store.findById(Col.users, otherId);
+              if (other == null) return false;
+              return !viewerBlocked.contains(otherId) &&
+                  !_ids(other, 'blockedUsers').contains(req.userId);
+            })
+            .toList()
+          ..sort(
+            (a, b) => _str(b['updatedAt']).compareTo(_str(a['updatedAt'])),
+          );
+    final pending = _store.where(
+      Col.friendRequests,
+      (r) => r['status'] == 'pending',
+    );
     return {
-      'friends': friendships.map((f) => _formatFriendship(f, req.userId)).toList(),
+      'friends': friendships
+          .map((f) => _formatFriendship(f, req.userId))
+          .toList(),
       'pending': {
         'incoming': pending
             .where((r) => r['recipient'] == req.userId)
@@ -1369,27 +1575,39 @@ class DemoBackend {
     if (email.isEmpty) throw const DemoHttpError(400, 'Email is required');
     final me = req.userId!;
     final recipient = _store.findOne(Col.users, (u) => u['email'] == email);
-    if (recipient == null) throw const DemoHttpError(404, 'No user found with that email');
+    if (recipient == null)
+      throw const DemoHttpError(404, 'No user found with that email');
     final recipientId = recipient['_id'] as String;
-    if (recipientId == me) throw const DemoHttpError(400, 'You cannot add yourself');
+    if (recipientId == me)
+      throw const DemoHttpError(400, 'You cannot add yourself');
     final existing = _friendshipBetween(me, recipientId);
     if (existing != null && _isActive(existing)) {
       throw const DemoHttpError(409, 'You are already friends');
     }
     final incoming = _store.findOne(
       Col.friendRequests,
-      (r) => r['requester'] == recipientId && r['recipient'] == me && r['status'] == 'pending',
+      (r) =>
+          r['requester'] == recipientId &&
+          r['recipient'] == me &&
+          r['status'] == 'pending',
     );
     if (incoming != null) {
       incoming['status'] = 'accepted';
       final friendship = _upsertFriendship(me, recipientId);
-      return _Reply(201, {'friendship': _formatFriendship(friendship, me), 'autoAccepted': true});
+      return _Reply(201, {
+        'friendship': _formatFriendship(friendship, me),
+        'autoAccepted': true,
+      });
     }
     final outgoing = _store.findOne(
       Col.friendRequests,
-      (r) => r['requester'] == me && r['recipient'] == recipientId && r['status'] == 'pending',
+      (r) =>
+          r['requester'] == me &&
+          r['recipient'] == recipientId &&
+          r['status'] == 'pending',
     );
-    if (outgoing != null) return {'request': _formatRequest(outgoing, incoming: false)};
+    if (outgoing != null)
+      return {'request': _formatRequest(outgoing, incoming: false)};
 
     final now = isoNow();
     final request = <String, dynamic>{
@@ -1418,12 +1636,15 @@ class DemoBackend {
       if (_ids(recipient, 'blockedUsers').contains(requesterId)) return;
       request['status'] = 'accepted';
       _upsertFriendship(requesterId, recipient['_id'] as String);
-      _notify([requesterId], {
-        'type': 'friend_request',
-        'title': 'Friend request accepted',
-        'message': '${recipient['name']} accepted your friend request',
-        'from': {'id': recipient['_id'], 'name': recipient['name']},
-      });
+      _notify(
+        [requesterId],
+        {
+          'type': 'friend_request',
+          'title': 'Friend request accepted',
+          'message': '${recipient['name']} accepted your friend request',
+          'from': {'id': recipient['_id'], 'name': recipient['name']},
+        },
+      );
     });
   }
 
@@ -1437,7 +1658,8 @@ class DemoBackend {
 
   Object _acceptRequest(DemoRequest req) {
     final request = _pendingRequest(req);
-    if (request['status'] != 'pending') throw const DemoHttpError(404, 'Request not found');
+    if (request['status'] != 'pending')
+      throw const DemoHttpError(404, 'Request not found');
     if (request['recipient'] != req.userId) {
       throw const DemoHttpError(403, 'You cannot accept this request');
     }
@@ -1449,14 +1671,16 @@ class DemoBackend {
       Col.friendRequests,
       (r) =>
           r['status'] == 'pending' &&
-          ((r['requester'] == a && r['recipient'] == b) || (r['requester'] == b && r['recipient'] == a)),
+          ((r['requester'] == a && r['recipient'] == b) ||
+              (r['requester'] == b && r['recipient'] == a)),
     );
     return {'friend': _formatFriendship(friendship, req.userId)};
   }
 
   Object _rejectRequest(DemoRequest req) {
     final request = _pendingRequest(req);
-    if (request['recipient'] != req.userId && request['requester'] != req.userId) {
+    if (request['recipient'] != req.userId &&
+        request['requester'] != req.userId) {
       throw const DemoHttpError(403, 'You cannot update this request');
     }
     _store.removeWhere(Col.friendRequests, (r) => identical(r, request));
@@ -1498,7 +1722,9 @@ class DemoBackend {
   Object _listMessages(DemoRequest req) {
     final friendship = _friendshipAccess(req);
     return (_visibleMessages(friendship['_id'] as String, req.userId).toList()
-          ..sort((a, b) => _str(a['createdAt']).compareTo(_str(b['createdAt']))))
+          ..sort(
+            (a, b) => _str(a['createdAt']).compareTo(_str(b['createdAt'])),
+          ))
         .map(_formatMessage)
         .toList();
   }
@@ -1534,22 +1760,32 @@ class DemoBackend {
       '__v': 0,
     };
     _store.insert(Col.friendMessages, message);
-    friendship['lastMessage'] = {'text': text, 'sender': senderId, 'createdAt': now};
+    friendship['lastMessage'] = {
+      'text': text,
+      'sender': senderId,
+      'createdAt': now,
+    };
     _touch(friendship);
-    final payload = {..._formatMessage(message), 'friendshipId': friendship['_id']};
+    final payload = {
+      ..._formatMessage(message),
+      'friendshipId': friendship['_id'],
+    };
     DemoRealtime.instance.emitRoom('friends:message', payload);
 
     final recipientId = _counterpartId(friendship, senderId);
     if (recipientId.isNotEmpty && _canDeliver(senderId, recipientId)) {
       final sender = _store.findById(Col.users, senderId);
-      _notify([recipientId], {
-        'type': 'friend_message',
-        'friendshipId': friendship['_id'],
-        'messageId': message['_id'],
-        'text': text,
-        'from': {'id': senderId, 'name': sender?['name'] ?? 'Friend'},
-        'createdAt': now,
-      });
+      _notify(
+        [recipientId],
+        {
+          'type': 'friend_message',
+          'friendshipId': friendship['_id'],
+          'messageId': message['_id'],
+          'text': text,
+          'from': {'id': senderId, 'name': sender?['name'] ?? 'Friend'},
+          'createdAt': now,
+        },
+      );
     }
     _store.save();
     return payload;
@@ -1557,9 +1793,13 @@ class DemoBackend {
 
   Object _sendMessage(DemoRequest req) {
     final text = _str(req.body['text']).trim();
-    if (text.isEmpty) throw const DemoHttpError(400, 'Message text is required');
+    if (text.isEmpty)
+      throw const DemoHttpError(400, 'Message text is required');
     if (text.length > 1000) {
-      throw const DemoHttpError(413, 'Message is too long (max 1000 characters)');
+      throw const DemoHttpError(
+        413,
+        'Message is too long (max 1000 characters)',
+      );
     }
     final friendship = _friendshipAccess(req);
     final friendId = _counterpartId(friendship, req.userId);
@@ -1567,44 +1807,68 @@ class DemoBackend {
       throw const DemoHttpError(403, 'Chat is muted between you and this user');
     }
     final payload = _postMessage(friendship, req.userId!, text);
-    _scheduleFriendReply(friendship['_id'] as String, friendId, req.userId!, text);
+    _scheduleFriendReply(
+      friendship['_id'] as String,
+      friendId,
+      req.userId!,
+      text,
+    );
     return _Reply(201, payload);
   }
 
   /// The sample friend "reads" the latest message, types for a moment and
   /// answers. A burst of messages gets one reply, sent after the last one.
-  void _scheduleFriendReply(String friendshipId, String friendId, String userId, String lastText) {
+  void _scheduleFriendReply(
+    String friendshipId,
+    String friendId,
+    String userId,
+    String lastText,
+  ) {
     final friend = _store.findById(Col.users, friendId);
     if (friend == null) return;
     _botReplyTimers[friendshipId]?.cancel();
-    _botReplyTimers[friendshipId] = Timer(Duration(milliseconds: 1400 + _rng.nextInt(900)), () {
-      void typing(bool value) => DemoRealtime.instance.emitRoom('friends:typing', {
-        'friendshipId': friendshipId,
-        'userId': friendId,
-        'isTyping': value,
-      });
-      typing(true);
-      _botReplyTimers[friendshipId] = Timer(Duration(milliseconds: 1600 + _rng.nextInt(1400)), () {
-        _botReplyTimers.remove(friendshipId);
-        final friendship = _store.findById(Col.friendships, friendshipId);
-        typing(false);
-        if (friendship == null || !_isActive(friendship)) return;
-        if (_mutedBetween(userId, friendId) || !_canDeliver(userId, friendId)) return;
-        final turn = _store.where(Col.friendMessages, (m) => m['friendship'] == friendshipId).length;
-        final reply = friendReply(
-          friendName: _str(friend['name']),
-          message: lastText,
-          turn: turn,
+    _botReplyTimers[friendshipId] = Timer(
+      Duration(milliseconds: 1400 + _rng.nextInt(900)),
+      () {
+        void typing(bool value) => DemoRealtime.instance.emitRoom(
+          'friends:typing',
+          {'friendshipId': friendshipId, 'userId': friendId, 'isTyping': value},
         );
-        _postMessage(friendship, friendId, reply);
-      });
-    });
+        typing(true);
+        _botReplyTimers[friendshipId] = Timer(
+          Duration(milliseconds: 1600 + _rng.nextInt(1400)),
+          () {
+            _botReplyTimers.remove(friendshipId);
+            final friendship = _store.findById(Col.friendships, friendshipId);
+            typing(false);
+            if (friendship == null || !_isActive(friendship)) return;
+            if (_mutedBetween(userId, friendId) ||
+                !_canDeliver(userId, friendId))
+              return;
+            final turn = _store
+                .where(
+                  Col.friendMessages,
+                  (m) => m['friendship'] == friendshipId,
+                )
+                .length;
+            final reply = friendReply(
+              friendName: _str(friend['name']),
+              message: lastText,
+              turn: turn,
+            );
+            _postMessage(friendship, friendId, reply);
+          },
+        );
+      },
+    );
   }
 
   Json _ownMessage(DemoRequest req, Json friendship) {
     final message = _store.findOne(
       Col.friendMessages,
-      (m) => m['_id'] == req.param('messageId') && m['friendship'] == friendship['_id'],
+      (m) =>
+          m['_id'] == req.param('messageId') &&
+          m['friendship'] == friendship['_id'],
     );
     if (message == null) throw const DemoHttpError(404, 'Message not found');
     return message;
@@ -1613,7 +1877,8 @@ class DemoBackend {
   Object _deleteMessage(DemoRequest req) {
     final message = _ownMessage(req, _friendshipAccess(req));
     final deletedFor = _ids(message, 'deletedFor');
-    if (!deletedFor.contains(req.userId)) message['deletedFor'] = [...deletedFor, req.userId];
+    if (!deletedFor.contains(req.userId))
+      message['deletedFor'] = [...deletedFor, req.userId];
     return {'status': 'deleted_for_me'};
   }
 
@@ -1632,10 +1897,15 @@ class DemoBackend {
       ..['unsentBy'] = req.userId;
     _touch(message);
     final last = friendship['lastMessage'] as Json?;
-    if (last != null && last['createdAt'] == message['createdAt'] && last['sender'] == message['sender']) {
+    if (last != null &&
+        last['createdAt'] == message['createdAt'] &&
+        last['sender'] == message['sender']) {
       last['text'] = 'Message unsent';
     }
-    final payload = {..._formatMessage(message), 'friendshipId': friendship['_id']};
+    final payload = {
+      ..._formatMessage(message),
+      'friendshipId': friendship['_id'],
+    };
     DemoRealtime.instance.emitRoom('friends:message:update', payload);
     return {'status': 'unsent', 'message': payload};
   }
@@ -1673,15 +1943,22 @@ class DemoBackend {
         .where((w) => w.length > 1)
         .toList();
     final scored = <(Json, int)>[];
-    for (final message in _visibleMessages(friendship['_id'] as String, req.userId)) {
+    for (final message in _visibleMessages(
+      friendship['_id'] as String,
+      req.userId,
+    )) {
       if (message['unsentAt'] != null) continue;
       final text = _str(message['text']).toLowerCase();
-      final hits = words.where((w) => RegExp('\\b${RegExp.escape(w)}').hasMatch(text)).length;
+      final hits = words
+          .where((w) => RegExp('\\b${RegExp.escape(w)}').hasMatch(text))
+          .length;
       if (hits > 0) scored.add((message, hits));
     }
     scored.sort((a, b) {
       final byHits = b.$2.compareTo(a.$2);
-      return byHits != 0 ? byHits : _str(b.$1['createdAt']).compareTo(_str(a.$1['createdAt']));
+      return byHits != 0
+          ? byHits
+          : _str(b.$1['createdAt']).compareTo(_str(a.$1['createdAt']));
     });
     return {
       'query': query,
@@ -1695,7 +1972,9 @@ class DemoBackend {
       ..['endedAt'] = isoNow();
     _touch(friendship);
     _botReplyTimers.remove(friendship['_id'])?.cancel();
-    DemoRealtime.instance.emitRoom('friends:removed', {'friendshipId': friendship['_id']});
+    DemoRealtime.instance.emitRoom('friends:removed', {
+      'friendshipId': friendship['_id'],
+    });
     _notify(_ids(friendship, 'members'), {
       'type': 'friend_removed',
       'friendshipId': friendship['_id'],
@@ -1722,9 +2001,13 @@ class DemoBackend {
       throw const DemoHttpError(400, 'You are already partners');
     }
     final requestedBy = friendship['partnerRequestBy']?.toString();
-    if (requestedBy == req.userId) throw const DemoHttpError(400, 'Partner request already sent');
+    if (requestedBy == req.userId)
+      throw const DemoHttpError(400, 'Partner request already sent');
     if (requestedBy != null) {
-      throw const DemoHttpError(409, 'There is already an incoming partner request from this friend');
+      throw const DemoHttpError(
+        409,
+        'There is already an incoming partner request from this friend',
+      );
     }
     friendship
       ..['relationshipRole'] = 'friend'
@@ -1739,25 +2022,34 @@ class DemoBackend {
       final friendship = _store.findById(Col.friendships, friendshipId);
       if (friendship == null || !_isActive(friendship)) return;
       if (friendship['partnerRequestBy'] != requesterId) return;
-      final partner = _store.findById(Col.users, _counterpartId(friendship, requesterId));
+      final partner = _store.findById(
+        Col.users,
+        _counterpartId(friendship, requesterId),
+      );
       friendship
         ..['relationshipRole'] = 'partner'
         ..['partnerRequestBy'] = null;
       _touch(friendship);
-      _notify([requesterId], {
-        'type': 'partner_update',
-        'title': 'Partner request accepted',
-        'message': '${partner?['name'] ?? 'Your friend'} accepted your partner request',
-        'friendshipId': friendshipId,
-      });
+      _notify(
+        [requesterId],
+        {
+          'type': 'partner_update',
+          'title': 'Partner request accepted',
+          'message':
+              '${partner?['name'] ?? 'Your friend'} accepted your partner request',
+          'friendshipId': friendshipId,
+        },
+      );
     });
   }
 
   Object _partnerAccept(DemoRequest req) {
     final friendship = _friendshipAccess(req);
     final requestedBy = friendship['partnerRequestBy']?.toString();
-    if (requestedBy == null) throw const DemoHttpError(404, 'No partner request to accept');
-    if (requestedBy == req.userId) throw const DemoHttpError(400, 'You cannot accept your own request');
+    if (requestedBy == null)
+      throw const DemoHttpError(404, 'No partner request to accept');
+    if (requestedBy == req.userId)
+      throw const DemoHttpError(400, 'You cannot accept your own request');
     friendship
       ..['relationshipRole'] = 'partner'
       ..['partnerRequestBy'] = null;
@@ -1768,8 +2060,10 @@ class DemoBackend {
   Object _partnerDecline(DemoRequest req) {
     final friendship = _friendshipAccess(req);
     final requestedBy = friendship['partnerRequestBy']?.toString();
-    if (requestedBy == null) throw const DemoHttpError(404, 'No partner request to decline');
-    if (requestedBy == req.userId) throw const DemoHttpError(400, 'Use cancel request instead');
+    if (requestedBy == null)
+      throw const DemoHttpError(404, 'No partner request to decline');
+    if (requestedBy == req.userId)
+      throw const DemoHttpError(400, 'Use cancel request instead');
     friendship
       ..['partnerRequestBy'] = null
       ..['relationshipRole'] = 'friend';
@@ -1800,9 +2094,13 @@ class DemoBackend {
     final limit = _intQuery(req, 'limit', 20, 1, 50);
     final offset = max(0, int.tryParse(req.query['offset'] ?? '') ?? 0);
     final unreadOnly = _str(req.query['unread']).toLowerCase() == 'true';
-    final mine = _store.where(Col.notifications, (n) => n['recipient'] == req.userId).toList();
-    final filtered = mine.where((n) => !unreadOnly || n['isRead'] != true).toList()
-      ..sort((a, b) => _str(b['createdAt']).compareTo(_str(a['createdAt'])));
+    final mine = _store
+        .where(Col.notifications, (n) => n['recipient'] == req.userId)
+        .toList();
+    final filtered =
+        mine.where((n) => !unreadOnly || n['isRead'] != true).toList()..sort(
+          (a, b) => _str(b['createdAt']).compareTo(_str(a['createdAt'])),
+        );
     final page = filtered.skip(offset).take(limit).toList();
     return {
       'items': page.map(_serializeNotification).toList(),
@@ -1816,7 +2114,8 @@ class DemoBackend {
 
   Json _ownNotification(DemoRequest req) {
     final id = req.param('id');
-    if (!_isObjectId(id)) throw const DemoHttpError(400, 'Invalid notification id');
+    if (!_isObjectId(id))
+      throw const DemoHttpError(400, 'Invalid notification id');
     final doc = _store.findOne(
       Col.notifications,
       (n) => n['_id'] == id && n['recipient'] == req.userId,
@@ -1866,7 +2165,11 @@ class DemoBackend {
   }
 
   int _currentStreak(List<Json> logs) {
-    final keys = logs.where(_hasProgress).map((l) => _str(l['dateKey'])).where((k) => k.isNotEmpty).toSet();
+    final keys = logs
+        .where(_hasProgress)
+        .map((l) => _str(l['dateKey']))
+        .where((k) => k.isNotEmpty)
+        .toSet();
     if (keys.isEmpty) return 0;
     final sorted = keys.toList()..sort((a, b) => b.compareTo(a));
     final latest = parseDateKey(sorted.first);
@@ -1897,18 +2200,27 @@ class DemoBackend {
       ..sort((a, b) => _str(b['dateKey']).compareTo(_str(a['dateKey'])));
     final partnerShip = _store.findOne(
       Col.friendships,
-      (f) => _ids(f, 'members').contains(id) && f['relationshipRole'] == 'partner' && _isActive(f),
+      (f) =>
+          _ids(f, 'members').contains(id) &&
+          f['relationshipRole'] == 'partner' &&
+          _isActive(f),
     );
     final partner = partnerShip == null
         ? null
         : _store.findById(Col.users, _counterpartId(partnerShip, id));
-    final publicPosts = _store
-        .where(
-          Col.posts,
-          (p) => p['userId'] == id && p['isArchived'] != true && p['isAnonymous'] != true,
-        )
-        .toList()
-      ..sort((a, b) => _str(b['createdAt']).compareTo(_str(a['createdAt'])));
+    final publicPosts =
+        _store
+            .where(
+              Col.posts,
+              (p) =>
+                  p['userId'] == id &&
+                  p['isArchived'] != true &&
+                  p['isAnonymous'] != true,
+            )
+            .toList()
+          ..sort(
+            (a, b) => _str(b['createdAt']).compareTo(_str(a['createdAt'])),
+          );
     return {
       'user': _sanitizeUser(user),
       'currentMood': _formatCurrentMood(logs.isEmpty ? null : logs.first),
@@ -1923,14 +2235,16 @@ class DemoBackend {
             },
       'publicPosts': publicPosts
           .take(6)
-          .map((p) => {
-                'id': p['_id'],
-                'title': p['title'],
-                'content': p['content'],
-                'isAnonymous': p['isAnonymous'] == true,
-                'createdAt': p['createdAt'],
-                'companionId': p['companionId'] ?? 1,
-              })
+          .map(
+            (p) => {
+              'id': p['_id'],
+              'title': p['title'],
+              'content': p['content'],
+              'isAnonymous': p['isAnonymous'] == true,
+              'createdAt': p['createdAt'],
+              'companionId': p['companionId'] ?? 1,
+            },
+          )
           .toList(),
     };
   }
@@ -1939,20 +2253,25 @@ class DemoBackend {
     final query = _str(req.query['query']).trim().toLowerCase();
     final limit = _intQuery(req, 'limit', 20, 1, 30);
     final offset = max(0, int.tryParse(req.query['offset'] ?? '') ?? 0);
-    final excludeBlocked = _str(req.query['excludeBlocked'] ?? 'true').toLowerCase() != 'false';
-    if (query.length < 2) throw const DemoHttpError(400, 'Query must be at least 2 characters');
+    final excludeBlocked =
+        _str(req.query['excludeBlocked'] ?? 'true').toLowerCase() != 'false';
+    if (query.length < 2)
+      throw const DemoHttpError(400, 'Query must be at least 2 characters');
     final me = _user(req.userId);
     final hidden = {..._ids(me, 'blockedUsers'), ..._ids(me, 'mutedUsers')};
-    final matches = _store
-        .where(
-          Col.users,
-          (u) =>
-              u['_id'] != req.userId &&
-              (_str(u['name']).toLowerCase().contains(query) ||
-                  _str(u['email']).toLowerCase().contains(query)),
-        )
-        .toList()
-      ..sort((a, b) => _str(b['createdAt']).compareTo(_str(a['createdAt'])));
+    final matches =
+        _store
+            .where(
+              Col.users,
+              (u) =>
+                  u['_id'] != req.userId &&
+                  (_str(u['name']).toLowerCase().contains(query) ||
+                      _str(u['email']).toLowerCase().contains(query)),
+            )
+            .toList()
+          ..sort(
+            (a, b) => _str(b['createdAt']).compareTo(_str(a['createdAt'])),
+          );
     final results = matches
         .skip(offset)
         .take(limit)
@@ -1971,7 +2290,11 @@ class DemoBackend {
   Object _suggestedUsers(DemoRequest req) {
     final limit = _intQuery(req, 'limit', 10, 1, 20);
     final me = _user(req.userId);
-    final excluded = <String>{req.userId!, ..._ids(me, 'blockedUsers'), ..._ids(me, 'mutedUsers')};
+    final excluded = <String>{
+      req.userId!,
+      ..._ids(me, 'blockedUsers'),
+      ..._ids(me, 'mutedUsers'),
+    };
     for (final f in _store.where(
       Col.friendships,
       (f) => _ids(f, 'members').contains(req.userId) && _isActive(f),
@@ -1980,23 +2303,30 @@ class DemoBackend {
     }
     for (final r in _store.where(
       Col.friendRequests,
-      (r) => r['status'] == 'pending' && (r['requester'] == req.userId || r['recipient'] == req.userId),
+      (r) =>
+          r['status'] == 'pending' &&
+          (r['requester'] == req.userId || r['recipient'] == req.userId),
     )) {
       excluded
         ..add(_str(r['requester']))
         ..add(_str(r['recipient']));
     }
-    final candidates = _store.where(Col.users, (u) => !excluded.contains(u['_id'])).toList()
-      ..sort((a, b) => _str(b['createdAt']).compareTo(_str(a['createdAt'])));
+    final candidates =
+        _store.where(Col.users, (u) => !excluded.contains(u['_id'])).toList()
+          ..sort(
+            (a, b) => _str(b['createdAt']).compareTo(_str(a['createdAt'])),
+          );
     return {'results': candidates.take(limit).map(_publicCard).toList()};
   }
 
   Object _reportUser(DemoRequest req) {
     final targetId = req.param('id');
     final reason = _str(req.body['reason']).trim();
-    if (!_isObjectId(targetId)) throw const DemoHttpError(400, 'Invalid user ID');
+    if (!_isObjectId(targetId))
+      throw const DemoHttpError(400, 'Invalid user ID');
     if (reason.isEmpty) throw const DemoHttpError(400, 'Reason is required');
-    if (targetId == req.userId) throw const DemoHttpError(400, 'Cannot report yourself');
+    if (targetId == req.userId)
+      throw const DemoHttpError(400, 'Cannot report yourself');
     _user(targetId);
     _store.insert(Col.userReports, {
       '_id': newObjectId(),
@@ -2052,17 +2382,24 @@ class DemoBackend {
     _ensureOwnUser(req);
     final limit = _intQuery(req, 'limit', 10, 1, 50);
     final offset = max(0, int.tryParse(req.query['offset'] ?? '') ?? 0);
-    final all = _store.where(Col.mbtiAttempts, (a) => a['userId'] == req.userId).toList()
-      ..sort((a, b) => _str(b['createdAt']).compareTo(_str(a['createdAt'])));
+    final all =
+        _store
+            .where(Col.mbtiAttempts, (a) => a['userId'] == req.userId)
+            .toList()
+          ..sort(
+            (a, b) => _str(b['createdAt']).compareTo(_str(a['createdAt'])),
+          );
     final page = all.skip(offset).take(limit).toList();
     return {
       'items': page
-          .map((a) => {
-                'id': a['_id'],
-                'mbtiType': a['mbtiType'],
-                'scores': a['scores'],
-                'createdAt': a['createdAt'],
-              })
+          .map(
+            (a) => {
+              'id': a['_id'],
+              'mbtiType': a['mbtiType'],
+              'scores': a['scores'],
+              'createdAt': a['createdAt'],
+            },
+          )
           .toList(),
       'total': all.length,
       'limit': limit,
@@ -2079,7 +2416,10 @@ class DemoBackend {
     final currentPassword = _str(body['currentPassword']);
     if (email.isNotEmpty && email != user['email']) {
       if (currentPassword.isEmpty) {
-        throw const DemoHttpError(400, 'Current password required to change email');
+        throw const DemoHttpError(
+          400,
+          'Current password required to change email',
+        );
       }
       if (_store.findOne(Col.users, (u) => u['email'] == email) != null) {
         throw const DemoHttpError(409, 'Email already in use');
@@ -2094,14 +2434,16 @@ class DemoBackend {
     }
     if (body.containsKey('isProfilePublic')) {
       final value = body['isProfilePublic'];
-      if (value is! bool) throw const DemoHttpError(400, 'isProfilePublic must be a boolean');
+      if (value is! bool)
+        throw const DemoHttpError(400, 'isProfilePublic must be a boolean');
       user['isProfilePublic'] = value;
     }
     final avatarUrl = _str(body['avatarUrl']).trim();
     if (avatarUrl.isNotEmpty) user['avatarUrl'] = avatarUrl;
     final mbti = body['mbtiLatestType'];
     if (mbti != null) {
-      if (!mbtiTypes.contains(mbti)) throw const DemoHttpError(400, 'Invalid MBTI type');
+      if (!mbtiTypes.contains(mbti))
+        throw const DemoHttpError(400, 'Invalid MBTI type');
       user
         ..['mbtiLatestType'] = mbti
         ..['mbtiLastTestedAt'] = isoNow();
@@ -2109,10 +2451,16 @@ class DemoBackend {
     final newPassword = _str(body['newPassword']);
     if (newPassword.isNotEmpty) {
       if (currentPassword.isEmpty) {
-        throw const DemoHttpError(400, 'Current password required to change password');
+        throw const DemoHttpError(
+          400,
+          'Current password required to change password',
+        );
       }
       if (newPassword.trim().length < 8) {
-        throw const DemoHttpError(400, 'Password must be at least 8 characters long');
+        throw const DemoHttpError(
+          400,
+          'Password must be at least 8 characters long',
+        );
       }
     }
     _touch(user);
@@ -2133,7 +2481,10 @@ class DemoBackend {
       ..removeWhere(Col.journals, (d) => d['userId'] == id)
       ..removeWhere(Col.notifications, (d) => d['recipient'] == id)
       ..removeWhere(Col.friendships, (d) => _ids(d, 'members').contains(id))
-      ..removeWhere(Col.friendRequests, (d) => d['requester'] == id || d['recipient'] == id)
+      ..removeWhere(
+        Col.friendRequests,
+        (d) => d['requester'] == id || d['recipient'] == id,
+      )
       ..removeWhere(Col.friendMessages, (d) => d['sender'] == id)
       ..removeWhere(Col.chatStates, (d) => d['user'] == id)
       ..removeWhere(Col.chatHistories, (d) => d['userId'] == id)
@@ -2148,18 +2499,21 @@ class DemoBackend {
 
   String _targetUserId(DemoRequest req) {
     final target = _str(req.body['targetUserId']);
-    if (target.isEmpty) throw const DemoHttpError(400, 'Target user ID is required');
+    if (target.isEmpty)
+      throw const DemoHttpError(400, 'Target user ID is required');
     return target;
   }
 
   Object _blockUser(DemoRequest req) {
     _ensureOwnUser(req);
     final target = _targetUserId(req);
-    if (target == req.userId) throw const DemoHttpError(400, 'Cannot block yourself');
+    if (target == req.userId)
+      throw const DemoHttpError(400, 'Cannot block yourself');
     if (!_isObjectId(target)) throw const DemoHttpError(400, 'Invalid user ID');
     final user = _user(req.userId);
     final blocked = _ids(user, 'blockedUsers');
-    if (blocked.contains(target)) throw const DemoHttpError(400, 'User already blocked');
+    if (blocked.contains(target))
+      throw const DemoHttpError(400, 'User already blocked');
     user['blockedUsers'] = [...blocked, target];
     final friendship = _friendshipBetween(req.userId!, target);
     if (friendship != null && _isActive(friendship)) {
@@ -2188,15 +2542,20 @@ class DemoBackend {
   Object _muteUser(DemoRequest req) {
     _ensureOwnUser(req);
     final target = _targetUserId(req);
-    if (target == req.userId) throw const DemoHttpError(400, 'Cannot mute yourself');
+    if (target == req.userId)
+      throw const DemoHttpError(400, 'Cannot mute yourself');
     if (!_isObjectId(target)) throw const DemoHttpError(400, 'Invalid user ID');
     final friendship = _friendshipBetween(req.userId!, target);
     if (friendship == null || !_isActive(friendship)) {
-      throw const DemoHttpError(400, 'You can only mute users you are friends with');
+      throw const DemoHttpError(
+        400,
+        'You can only mute users you are friends with',
+      );
     }
     final user = _user(req.userId);
     final muted = _ids(user, 'mutedUsers');
-    if (muted.contains(target)) throw const DemoHttpError(400, 'User already muted');
+    if (muted.contains(target))
+      throw const DemoHttpError(400, 'User already muted');
     user['mutedUsers'] = [...muted, target];
     _touch(user);
     return {'message': 'User muted successfully'};
@@ -2224,35 +2583,156 @@ class DemoBackend {
 
   Object _weeklyReport(DemoRequest req) {
     _ensureOwnUser(req);
-    return {'message': 'Demo mode sends no email, so no weekly report went out.'};
+    return {
+      'message': 'Demo mode sends no email, so no weekly report went out.',
+    };
   }
 
   // ── Resources ────────────────────────────────────────────────────────
 
-  static const _resourceCategories = ['Mental Health', 'Mindfulness', 'Wellness', 'Social'];
+  static const _resourceCategories = [
+    'Mental Health',
+    'Mindfulness',
+    'Wellness',
+    'Social',
+  ];
 
   static const _resourceCatalog = <Json>[
-    {'id': 'anxiety_mayo', 'title': 'Understanding Anxiety', 'description': 'A comprehensive guide to recognizing and managing anxiety symptoms in daily life.', 'category': 'Mental Health', 'url': 'https://www.mayoclinic.org/diseases-conditions/anxiety-disorders/symptoms-causes/syc-20350961', 'icon': 'anxiety', 'tags': ['anxiety', 'worry', 'stress', 'panic', 'overthinking']},
-    {'id': 'meditation_headspace', 'title': 'Meditation Basics', 'description': 'Learn foundational meditation techniques to reduce stress and improve focus.', 'category': 'Mindfulness', 'url': 'https://www.headspace.com/work/meditation-for-beginners', 'icon': 'meditation', 'tags': ['mindfulness', 'stress', 'focus', 'calm', 'breathing']},
-    {'id': 'sleep_foundation', 'title': 'Sleep Hygiene Tips', 'description': 'Improve your sleep quality with proven sleep hygiene practices and bedtime routines.', 'category': 'Wellness', 'url': 'https://www.sleepfoundation.org/sleep-hygiene', 'icon': 'sleep', 'tags': ['sleep', 'fatigue', 'tired', 'routine', 'rest']},
-    {'id': 'depression_samhsa', 'title': 'Coping with Depression', 'description': 'Strategies and support options for difficult low-mood periods and mental health help-seeking.', 'category': 'Mental Health', 'url': 'https://www.samhsa.gov/find-help/national-helpline', 'icon': 'depression', 'tags': ['sad', 'depression', 'low mood', 'helpline', 'support']},
-    {'id': 'breathing_verywellmind', 'title': 'Breathing Exercises', 'description': 'Step-by-step breathing techniques to calm your mind and reduce racing thoughts.', 'category': 'Mindfulness', 'url': 'https://www.verywellmind.com/breathing-exercises-for-anxiety-3144786', 'icon': 'breathing', 'tags': ['breathing', 'anxiety', 'panic', 'calm', 'stress']},
-    {'id': 'exercise_mental_health_foundation', 'title': 'Exercise and Mental Health', 'description': 'How regular physical activity can support mood, stress relief, and emotional well-being.', 'category': 'Wellness', 'url': 'https://www.mentalhealth.org/our-work/mental-health-movement/exercise', 'icon': 'exercise', 'tags': ['exercise', 'movement', 'energy', 'mood', 'stress']},
-    {'id': 'nutrition_psychiatry', 'title': 'Nutrition for Mood', 'description': 'Discover foods and nutrients that support emotional health and brain function.', 'category': 'Wellness', 'url': 'https://www.psychiatry.org/patients-families/what-is-mental-illness/eating-disorders-and-mental-health', 'icon': 'nutrition', 'tags': ['nutrition', 'food', 'mood', 'wellness', 'energy']},
-    {'id': 'social_connection_apa', 'title': 'Social Connection Matters', 'description': 'The importance of maintaining healthy relationships and social bonds for mental health.', 'category': 'Social', 'url': 'https://www.apa.org/science/about/psa/social-connection', 'icon': 'social', 'tags': ['lonely', 'social', 'friends', 'support', 'connection']},
-    {'id': 'grounding_healthline', 'title': 'Grounding Techniques', 'description': 'Practical grounding methods for moments when emotions feel intense or hard to manage.', 'category': 'Mindfulness', 'url': 'https://www.healthline.com/health/grounding-techniques', 'icon': 'breathing', 'tags': ['grounding', 'overwhelmed', 'panic', 'stress', 'anxiety']},
-    {'id': 'anger_apa', 'title': 'Controlling Anger Before It Controls You', 'description': 'Healthy ways to understand anger signals and respond without escalating the moment.', 'category': 'Mental Health', 'url': 'https://www.apa.org/topics/anger/control', 'icon': 'anxiety', 'tags': ['anger', 'irritated', 'mad', 'conflict', 'stress']},
-    {'id': 'self_compassion_berkeley', 'title': 'Self-Compassion Break', 'description': 'A short guided practice for responding to yourself with more patience and care.', 'category': 'Mindfulness', 'url': 'https://ggia.berkeley.edu/practice/self_compassion_break', 'icon': 'meditation', 'tags': ['self compassion', 'shame', 'sad', 'stress', 'kindness']},
-    {'id': 'stress_cdc', 'title': 'Coping with Stress', 'description': 'Simple, practical actions for handling stress and knowing when to seek extra support.', 'category': 'Mental Health', 'url': 'https://www.cdc.gov/mental-health/living-with/index.html', 'icon': 'anxiety', 'tags': ['stress', 'overwhelmed', 'support', 'coping', 'mental health']},
+    {
+      'id': 'anxiety_mayo',
+      'title': 'Understanding Anxiety',
+      'description':
+          'A comprehensive guide to recognizing and managing anxiety symptoms in daily life.',
+      'category': 'Mental Health',
+      'url':
+          'https://www.mayoclinic.org/diseases-conditions/anxiety-disorders/symptoms-causes/syc-20350961',
+      'icon': 'anxiety',
+      'tags': ['anxiety', 'worry', 'stress', 'panic', 'overthinking'],
+    },
+    {
+      'id': 'meditation_headspace',
+      'title': 'Meditation Basics',
+      'description':
+          'Learn foundational meditation techniques to reduce stress and improve focus.',
+      'category': 'Mindfulness',
+      'url': 'https://www.headspace.com/work/meditation-for-beginners',
+      'icon': 'meditation',
+      'tags': ['mindfulness', 'stress', 'focus', 'calm', 'breathing'],
+    },
+    {
+      'id': 'sleep_foundation',
+      'title': 'Sleep Hygiene Tips',
+      'description':
+          'Improve your sleep quality with proven sleep hygiene practices and bedtime routines.',
+      'category': 'Wellness',
+      'url': 'https://www.sleepfoundation.org/sleep-hygiene',
+      'icon': 'sleep',
+      'tags': ['sleep', 'fatigue', 'tired', 'routine', 'rest'],
+    },
+    {
+      'id': 'depression_samhsa',
+      'title': 'Coping with Depression',
+      'description':
+          'Strategies and support options for difficult low-mood periods and mental health help-seeking.',
+      'category': 'Mental Health',
+      'url': 'https://www.samhsa.gov/find-help/national-helpline',
+      'icon': 'depression',
+      'tags': ['sad', 'depression', 'low mood', 'helpline', 'support'],
+    },
+    {
+      'id': 'breathing_verywellmind',
+      'title': 'Breathing Exercises',
+      'description':
+          'Step-by-step breathing techniques to calm your mind and reduce racing thoughts.',
+      'category': 'Mindfulness',
+      'url':
+          'https://www.verywellmind.com/breathing-exercises-for-anxiety-3144786',
+      'icon': 'breathing',
+      'tags': ['breathing', 'anxiety', 'panic', 'calm', 'stress'],
+    },
+    {
+      'id': 'exercise_mental_health_foundation',
+      'title': 'Exercise and Mental Health',
+      'description':
+          'How regular physical activity can support mood, stress relief, and emotional well-being.',
+      'category': 'Wellness',
+      'url':
+          'https://www.mentalhealth.org/our-work/mental-health-movement/exercise',
+      'icon': 'exercise',
+      'tags': ['exercise', 'movement', 'energy', 'mood', 'stress'],
+    },
+    {
+      'id': 'nutrition_psychiatry',
+      'title': 'Nutrition for Mood',
+      'description':
+          'Discover foods and nutrients that support emotional health and brain function.',
+      'category': 'Wellness',
+      'url':
+          'https://www.psychiatry.org/patients-families/what-is-mental-illness/eating-disorders-and-mental-health',
+      'icon': 'nutrition',
+      'tags': ['nutrition', 'food', 'mood', 'wellness', 'energy'],
+    },
+    {
+      'id': 'social_connection_apa',
+      'title': 'Social Connection Matters',
+      'description':
+          'The importance of maintaining healthy relationships and social bonds for mental health.',
+      'category': 'Social',
+      'url': 'https://www.apa.org/science/about/psa/social-connection',
+      'icon': 'social',
+      'tags': ['lonely', 'social', 'friends', 'support', 'connection'],
+    },
+    {
+      'id': 'grounding_healthline',
+      'title': 'Grounding Techniques',
+      'description':
+          'Practical grounding methods for moments when emotions feel intense or hard to manage.',
+      'category': 'Mindfulness',
+      'url': 'https://www.healthline.com/health/grounding-techniques',
+      'icon': 'breathing',
+      'tags': ['grounding', 'overwhelmed', 'panic', 'stress', 'anxiety'],
+    },
+    {
+      'id': 'anger_apa',
+      'title': 'Controlling Anger Before It Controls You',
+      'description':
+          'Healthy ways to understand anger signals and respond without escalating the moment.',
+      'category': 'Mental Health',
+      'url': 'https://www.apa.org/topics/anger/control',
+      'icon': 'anxiety',
+      'tags': ['anger', 'irritated', 'mad', 'conflict', 'stress'],
+    },
+    {
+      'id': 'self_compassion_berkeley',
+      'title': 'Self-Compassion Break',
+      'description':
+          'A short guided practice for responding to yourself with more patience and care.',
+      'category': 'Mindfulness',
+      'url': 'https://ggia.berkeley.edu/practice/self_compassion_break',
+      'icon': 'meditation',
+      'tags': ['self compassion', 'shame', 'sad', 'stress', 'kindness'],
+    },
+    {
+      'id': 'stress_cdc',
+      'title': 'Coping with Stress',
+      'description':
+          'Simple, practical actions for handling stress and knowing when to seek extra support.',
+      'category': 'Mental Health',
+      'url': 'https://www.cdc.gov/mental-health/living-with/index.html',
+      'icon': 'anxiety',
+      'tags': ['stress', 'overwhelmed', 'support', 'coping', 'mental health'],
+    },
   ];
 
   /// Port of the API's buildUserResourceContext.
   Json? _resourceContext(String? userId) {
     if (userId == null) return null;
-    final logs = (_store.where(Col.moods, (m) => m['userId'] == userId).toList()
-          ..sort((a, b) => _str(b['dateKey']).compareTo(_str(a['dateKey']))))
-        .take(14)
-        .toList();
+    final logs =
+        (_store.where(Col.moods, (m) => m['userId'] == userId).toList()..sort(
+              (a, b) => _str(b['dateKey']).compareTo(_str(a['dateKey'])),
+            ))
+            .take(14)
+            .toList();
     final journals = _recentJournals(userId, 4);
     if (logs.isEmpty && journals.isEmpty) return null;
     final indexes = logs.map(_moodIndex).whereType<int>().toList();
@@ -2266,12 +2746,21 @@ class DemoBackend {
     return {
       'avgMood': indexes.isEmpty
           ? null
-          : double.parse((indexes.reduce((a, b) => a + b) / indexes.length).toStringAsFixed(1)),
-      'recentMoodIndexes': logs.take(7).map(_moodIndex).toList().reversed.toList(),
-      'activities': (counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
-          .take(6)
-          .map((e) => e.key)
+          : double.parse(
+              (indexes.reduce((a, b) => a + b) / indexes.length)
+                  .toStringAsFixed(1),
+            ),
+      'recentMoodIndexes': logs
+          .take(7)
+          .map(_moodIndex)
+          .toList()
+          .reversed
           .toList(),
+      'activities':
+          (counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
+              .take(6)
+              .map((e) => e.key)
+              .toList(),
       'journalSnippets': [
         for (final j in journals)
           '${_isoDay(j['createdAt'])} [${_str(j['tag']).isEmpty ? 'okay' : j['tag']}] '
@@ -2291,12 +2780,19 @@ class DemoBackend {
         ...(context['journalSnippets'] as List),
       ].join(' ').toLowerCase();
       final tags = (resource['tags'] as List).cast<String>();
-      var total = tags.where((t) => haystack.contains(t.toLowerCase())).length * 3;
+      var total =
+          tags.where((t) => haystack.contains(t.toLowerCase())).length * 3;
       final avg = context['avgMood'] as double?;
-      if (avg != null && avg <= 4 && tags.any(const {'sad', 'depression', 'support', 'self compassion'}.contains)) {
+      if (avg != null &&
+          avg <= 4 &&
+          tags.any(
+            const {'sad', 'depression', 'support', 'self compassion'}.contains,
+          )) {
         total += 2;
       }
-      if (avg != null && avg >= 7 && tags.any(const {'exercise', 'social', 'wellness'}.contains)) {
+      if (avg != null &&
+          avg >= 7 &&
+          tags.any(const {'exercise', 'social', 'wellness'}.contains)) {
         total += 1;
       }
       return total;
@@ -2305,7 +2801,9 @@ class DemoBackend {
     final ranked = _resourceCatalog.map((r) => (r, score(r))).toList()
       ..sort((a, b) {
         final byScore = b.$2.compareTo(a.$2);
-        return byScore != 0 ? byScore : _str(a.$1['title']).compareTo(_str(b.$1['title']));
+        return byScore != 0
+            ? byScore
+            : _str(a.$1['title']).compareTo(_str(b.$1['title']));
       });
     return [
       for (var i = 0; i < ranked.length; i++)
@@ -2323,7 +2821,9 @@ class DemoBackend {
     final userId = req.userId;
     final context = _resourceContext(userId);
     final fallback = _scoreResources(context);
-    final recommendations = context == null ? null : await _ai.rankResources(context);
+    final recommendations = context == null
+        ? null
+        : await _ai.rankResources(context);
 
     // Port of applyRecommendations: the model's picks first, in its order,
     // then the rest of the catalog by the fallback score.
@@ -2341,12 +2841,14 @@ class DemoBackend {
         ordered.add({
           ...resource,
           'featured': ordered.length < 3,
-          'recommendationReason':
-              reason.isEmpty ? 'Suggested from your recent mood patterns.' : reason,
+          'recommendationReason': reason.isEmpty
+              ? 'Suggested from your recent mood patterns.'
+              : reason,
         });
       }
       for (final resource in fallback) {
-        if (!used.contains(resource['id'])) ordered.add({...resource, 'featured': false});
+        if (!used.contains(resource['id']))
+          ordered.add({...resource, 'featured': false});
       }
     }
     final personalized = [
@@ -2356,7 +2858,10 @@ class DemoBackend {
     var moodLinks = <Json>[];
     String? analysisScope;
     if (userId != null) {
-      final insight = _store.findOne(Col.moodInsights, (i) => i['userId'] == userId);
+      final insight = _store.findOne(
+        Col.moodInsights,
+        (i) => i['userId'] == userId,
+      );
       final analysis = (insight?['payload'] as Json?)?['analysis'] as Json?;
       if (analysis != null && analysis['links'] is List) {
         moodLinks = (analysis['links'] as List).whereType<Json>().toList();
@@ -2368,8 +2873,11 @@ class DemoBackend {
     final filtered = category == null
         ? personalized
         : personalized
-            .where((r) => _str(r['category']).toLowerCase() == category.toLowerCase())
-            .toList();
+              .where(
+                (r) =>
+                    _str(r['category']).toLowerCase() == category.toLowerCase(),
+              )
+              .toList();
     return {
       'resources': filtered,
       'total': filtered.length,
@@ -2391,7 +2899,10 @@ class DemoBackend {
         limit: req.query['limit'],
       );
     } on ArgumentError catch (error) {
-      throw DemoHttpError(400, error.message?.toString() ?? 'Unable to fetch nearby clinics');
+      throw DemoHttpError(
+        400,
+        error.message?.toString() ?? 'Unable to fetch nearby clinics',
+      );
     }
   }
 }

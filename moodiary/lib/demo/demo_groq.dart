@@ -46,7 +46,10 @@ class DemoGroq {
       'companionName': companionName,
       'message': message,
       'history': [
-        for (final m in history.length > 20 ? history.sublist(history.length - 20) : history)
+        for (final m
+            in history.length > 20
+                ? history.sublist(history.length - 20)
+                : history)
           {'role': m['role'], 'text': m['text']},
       ],
     });
@@ -73,11 +76,18 @@ class DemoGroq {
   }
 
   /// `{detectedMood, links}` for analyze-day.
-  Future<Json?> analyze({required String scope, required List<Json> moodHistory}) async {
-    final result = await _post('/analyze', {'scope': scope, 'moodHistory': moodHistory});
+  Future<Json?> analyze({
+    required String scope,
+    required List<Json> moodHistory,
+  }) async {
+    final result = await _post('/analyze', {
+      'scope': scope,
+      'moodHistory': moodHistory,
+    });
     final mood = result?['detectedMood'];
     final links = result?['links'];
-    if (mood is! String || mood.isEmpty || links is! List || links.length < 3) return null;
+    if (mood is! String || mood.isEmpty || links is! List || links.length < 3)
+      return null;
     return result;
   }
 

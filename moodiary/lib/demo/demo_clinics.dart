@@ -21,30 +21,52 @@ double _haversineMeters(double lat1, double lng1, double lat2, double lng2) {
   const earthRadius = 6371000.0;
   final dLat = rad(lat2 - lat1);
   final dLng = rad(lng2 - lng1);
-  final a = sin(dLat / 2) * sin(dLat / 2) +
+  final a =
+      sin(dLat / 2) * sin(dLat / 2) +
       cos(rad(lat1)) * cos(rad(lat2)) * sin(dLng / 2) * sin(dLng / 2);
   return 2 * earthRadius * atan2(sqrt(a), sqrt(1 - a));
 }
 
-String _text(Object? value) => value == null ? '' : value.toString().trim().toLowerCase();
+String _text(Object? value) =>
+    value == null ? '' : value.toString().trim().toLowerCase();
 
 bool _isRelevantClinic(Map<String, dynamic> tags) {
   final haystack = [
-    tags['name'], tags['brand'], tags['operator'], tags['amenity'],
-    tags['healthcare'], tags['healthcare:speciality'], tags['description'],
-    tags['note'], tags['website'],
+    tags['name'],
+    tags['brand'],
+    tags['operator'],
+    tags['amenity'],
+    tags['healthcare'],
+    tags['healthcare:speciality'],
+    tags['description'],
+    tags['note'],
+    tags['website'],
   ].map(_text).join(' ');
   const keywords = [
-    'mental health', 'psychi', 'psycholog', 'psychother', 'counsel', 'therapy',
-    'behavioral health', 'behavioural health', 'wellness center',
-    'wellness centre', 'behavioral medicine', 'addiction', 'therapy clinic',
+    'mental health',
+    'psychi',
+    'psycholog',
+    'psychother',
+    'counsel',
+    'therapy',
+    'behavioral health',
+    'behavioural health',
+    'wellness center',
+    'wellness centre',
+    'behavioral medicine',
+    'addiction',
+    'therapy clinic',
   ];
   return keywords.any(haystack.contains);
 }
 
 String _address(Map<String, dynamic> tags) => [
-  tags['addr:housenumber'], tags['addr:street'], tags['addr:suburb'],
-  tags['addr:city'], tags['addr:state'], tags['addr:country'],
+  tags['addr:housenumber'],
+  tags['addr:street'],
+  tags['addr:suburb'],
+  tags['addr:city'],
+  tags['addr:state'],
+  tags['addr:country'],
 ].map((v) => v?.toString().trim() ?? '').where((v) => v.isNotEmpty).join(', ');
 
 Json? _normalizeElement(Map<String, dynamic> element, double lat, double lng) {
@@ -55,12 +77,17 @@ Json? _normalizeElement(Map<String, dynamic> element, double lat, double lng) {
   final cLng = latOf(element['lon']) ?? latOf(center?['lon']);
   if (cLat == null || cLng == null) return null;
 
-  final specialty = tags['healthcare:speciality'] ?? tags['healthcare'] ?? tags['amenity'] ?? '';
+  final specialty =
+      tags['healthcare:speciality'] ??
+      tags['healthcare'] ??
+      tags['amenity'] ??
+      '';
   final address = _address(tags);
   return {
     'id': 'osm:${element['type']}:${element['id']}',
     'name': tags['name'] ?? tags['operator'] ?? 'Mental health clinic',
-    'description': tags['description'] ??
+    'description':
+        tags['description'] ??
         (specialty.toString().isNotEmpty
             ? specialty
             : 'Nearby mental health service and support provider.'),
@@ -96,8 +123,14 @@ List<Json> _dedupe(List<Json> clinics) {
   }).toList();
 }
 
-Future<List<Json>> _queryOverpass(http.Client client, double lat, double lng, int radius) async {
-  final query = '''
+Future<List<Json>> _queryOverpass(
+  http.Client client,
+  double lat,
+  double lng,
+  int radius,
+) async {
+  final query =
+      '''
 [out:json][timeout:20];
 (
   node(around:$radius,$lat,$lng)["healthcare"];
@@ -122,29 +155,53 @@ out center tags;''';
   final elements = payload is Map && payload['elements'] is List
       ? (payload['elements'] as List).whereType<Map<String, dynamic>>()
       : const <Map<String, dynamic>>[];
-  final clinics = elements
-      .map((e) => _normalizeElement(e, lat, lng))
-      .whereType<Json>()
-      .where((c) => c['relevance'] == 'high')
-      .toList()
-    ..sort((a, b) => (a['distanceMeters'] as double).compareTo(b['distanceMeters'] as double));
+  final clinics =
+      elements
+          .map((e) => _normalizeElement(e, lat, lng))
+          .whereType<Json>()
+          .where((c) => c['relevance'] == 'high')
+          .toList()
+        ..sort(
+          (a, b) => (a['distanceMeters'] as double).compareTo(
+            b['distanceMeters'] as double,
+          ),
+        );
   return _dedupe(clinics);
 }
 
-Future<List<Json>> _queryNominatim(http.Client client, double lat, double lng, int radius, int limit) async {
+Future<List<Json>> _queryNominatim(
+  http.Client client,
+  double lat,
+  double lng,
+  int radius,
+  int limit,
+) async {
   final delta = radius / 111000;
-  final viewbox = [lng - delta, lat + delta, lng + delta, lat - delta].join(',');
-  const queries = ['mental health clinic', 'psychiatrist', 'psychologist', 'therapy center', 'counselling center'];
+  final viewbox = [
+    lng - delta,
+    lat + delta,
+    lng + delta,
+    lat - delta,
+  ].join(',');
+  const queries = [
+    'mental health clinic',
+    'psychiatrist',
+    'psychologist',
+    'therapy center',
+    'counselling center',
+  ];
   final results = <Json>[];
   for (final query in queries) {
-    final uri = Uri.parse(_nominatimUrl).replace(queryParameters: {
-      'format': 'jsonv2',
-      'addressdetails': '1',
-      'limit': '$limit',
-      'bounded': '1',
-      'viewbox': viewbox,
-      'q': query,
-    });
+    final uri = Uri.parse(_nominatimUrl).replace(
+      queryParameters: {
+        'format': 'jsonv2',
+        'addressdetails': '1',
+        'limit': '$limit',
+        'bounded': '1',
+        'viewbox': viewbox,
+        'q': query,
+      },
+    );
     final response = await client.get(uri).timeout(const Duration(seconds: 15));
     if (response.statusCode < 200 || response.statusCode >= 300) continue;
     final payload = jsonDecode(response.body);
@@ -159,7 +216,8 @@ Future<List<Json>> _queryNominatim(http.Client client, double lat, double lng, i
         'name': displayName.split(',').first.trim().isNotEmpty
             ? displayName.split(',').first.trim()
             : (item['name'] ?? query),
-        'description': item['type'] ?? item['class'] ?? 'Mental health service nearby.',
+        'description':
+            item['type'] ?? item['class'] ?? 'Mental health service nearby.',
         'address': displayName,
         'phone': '',
         'website': '',
@@ -174,7 +232,11 @@ Future<List<Json>> _queryNominatim(http.Client client, double lat, double lng, i
     }
   }
   final unique = _dedupe(results)
-    ..sort((a, b) => (a['distanceMeters'] as double).compareTo(b['distanceMeters'] as double));
+    ..sort(
+      (a, b) => (a['distanceMeters'] as double).compareTo(
+        b['distanceMeters'] as double,
+      ),
+    );
   return unique.take(limit).toList();
 }
 
@@ -210,7 +272,13 @@ Future<Json> nearbyClinics(
   }
   if (clinics.isEmpty) {
     try {
-      clinics = await _queryNominatim(client, latitude, longitude, safeRadius, safeLimit);
+      clinics = await _queryNominatim(
+        client,
+        latitude,
+        longitude,
+        safeRadius,
+        safeLimit,
+      );
     } catch (_) {
       // An empty list renders the map's empty state.
     }
