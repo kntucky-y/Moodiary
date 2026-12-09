@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
+import '../demo/demo_config.dart';
+import '../demo/demo_realtime.dart';
 import '../utils/in_app_notifications.dart';
 import 'auth_service.dart';
 import 'local_notifications_service.dart';
@@ -20,6 +22,7 @@ class RealtimeNotifications {
       StreamController<Map<String, dynamic>>.broadcast();
 
   io.Socket? _socket;
+  StreamSubscription<Map<String, dynamic>>? _demoSubscription;
   String? _token;
   bool _connecting = false;
   DateTime? _lastIssueAt;
@@ -36,6 +39,15 @@ class RealtimeNotifications {
     final resolvedToken = token ?? _token ?? await _loadToken();
     if (resolvedToken == null) {
       disconnect();
+      return;
+    }
+    if (kDemoMode) {
+      // The demo API runs in this tab, so its notifications arrive on a
+      // local stream instead of a socket.
+      _token = resolvedToken;
+      _demoSubscription ??= DemoRealtime.instance.notifications.listen(
+        _handleNotification,
+      );
       return;
     }
     if (_socket != null && _socket!.connected && resolvedToken == _token) {
@@ -163,6 +175,8 @@ class RealtimeNotifications {
   }
 
   void disconnect() {
+    _demoSubscription?.cancel();
+    _demoSubscription = null;
     _socket?.dispose();
     _socket = null;
     _token = null;
