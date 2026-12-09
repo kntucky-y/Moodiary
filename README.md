@@ -11,7 +11,7 @@
 
 <br />
 
-<a href="https://kntucky-y.github.io/Moodiary/"><img alt="Live demo: try it in your browser" src="https://img.shields.io/badge/Live_demo-try_it_in_your_browser-8b74c8?style=for-the-badge&labelColor=2f2b3d" /></a>
+<a href="https://demo.moodiary.workers.dev/"><img alt="Live demo: try it in your browser" src="https://img.shields.io/badge/Live_demo-try_it_in_your_browser-8b74c8?style=for-the-badge&labelColor=2f2b3d" /></a>
 
 </div>
 
@@ -29,7 +29,7 @@ It is a full-stack project: a **Flutter** client for mobile, web and desktop, an
 
 ## Live demo
 
-**[Try Moodiary in your browser](https://kntucky-y.github.io/Moodiary/)** and tap
+**[Try Moodiary in your browser](https://demo.moodiary.workers.dev/)** and tap
 **Skip to the demo account**. There is nothing to install and no sign-up.
 
 The demo is the real Flutter app built for the web with `DEMO_MODE=true`. A Dart port of the
@@ -64,7 +64,7 @@ Accounts use JWT authentication with password reset by email.
 | AI | Groq: Llama 3.3 70B in the API, GPT-OSS 120B in the web demo |
 | Notifications | Firebase Admin (push), Nodemailer or Resend (email) |
 | Maps | OpenStreetMap and Nominatim |
-| Hosting | GitHub Pages (web demo), Cloudflare Workers (Groq proxy) |
+| Hosting | Cloudflare Workers (web demo and Groq proxy) |
 
 ## Getting started
 
@@ -151,9 +151,13 @@ npx wrangler secret put GROQ_API_KEY
 npx wrangler deploy
 ```
 
-List the sites allowed to call it in `ALLOWED_ORIGINS` in `ai-proxy/wrangler.toml`. The
-`Deploy web demo` workflow publishes `main` to GitHub Pages, reading the proxy URL from the
-`AI_PROXY_URL` repository variable.
+List the sites allowed to call it in `ALLOWED_ORIGINS` in `ai-proxy/wrangler.toml`.
+
+The demo itself is served as static files by a second Worker, set up in `moodiary/wrangler.toml`.
+After a build, `npx wrangler deploy` in `moodiary/` publishes it. The `Deploy web demo` workflow
+does the same for every push to `main`. It reads the proxy URL from the `AI_PROXY_URL`
+repository variable, and it needs a `CLOUDFLARE_API_TOKEN` secret and a `CLOUDFLARE_ACCOUNT_ID`
+variable.
 
 > [!WARNING]
 > Keep `backend/.env` out of version control, never put secrets in the Flutter source, and rotate

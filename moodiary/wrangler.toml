@@ -1,0 +1,13 @@
+# Serves the web demo as static files on Cloudflare at
+# https://demo.moodiary.workers.dev. Build it first:
+#   flutter build web --release --dart-define=DEMO_MODE=true \
+#     --dart-define=AI_PROXY_URL=<proxy url>
+# then run `npx wrangler deploy` here. Static file requests are free.
+name = "demo"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./build/web"
+not_found_handling = "single-page-application"
