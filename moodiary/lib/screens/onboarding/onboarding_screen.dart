@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../demo/demo_config.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../widgets/glass.dart';
 import '../auth/login_screen.dart';
@@ -36,6 +37,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         context,
       ).push(MaterialPageRoute(builder: (_) => const LoginScreen()));
     }
+  }
+
+  void _openDemo() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const LoginScreen(startDemo: true)),
+    );
   }
 
   void _back() {
@@ -78,6 +85,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             children: [
               _Page1(
                 onNext: _next,
+                onDemo: kDemoMode ? _openDemo : null,
                 dots: _Dots(current: _page),
               ),
               _Page2(
@@ -101,8 +109,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 // ─── Page 1 ───────────────────────────────────────────────────────────────────
 class _Page1 extends StatelessWidget {
   final VoidCallback onNext;
+  final VoidCallback? onDemo;
   final Widget dots;
-  const _Page1({required this.onNext, required this.dots});
+  const _Page1({required this.onNext, required this.dots, this.onDemo});
 
   @override
   Widget build(BuildContext context) {
@@ -121,58 +130,69 @@ class _Page1 extends StatelessWidget {
           bottom: h * sheetFraction,
           child: Padding(
             padding: EdgeInsets.only(top: h * 0.06),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 28),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      _FloatingImage(
-                        'assets/sad.png',
-                        size: iconSize,
-                        delayFraction: 0,
-                      ),
-                      _FloatingImage(
-                        'assets/confused.png',
-                        size: iconSize,
-                        delayFraction: 0.25,
-                      ),
-                    ],
+            // Short screens scale the artwork down instead of overflowing.
+            child: LayoutBuilder(
+              builder: (context, constraints) => Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SizedBox(
+                    width: constraints.maxWidth,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 28),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              _FloatingImage(
+                                'assets/sad.png',
+                                size: iconSize,
+                                delayFraction: 0,
+                              ),
+                              _FloatingImage(
+                                'assets/confused.png',
+                                size: iconSize,
+                                delayFraction: 0.25,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        const Text(
+                          'Welcome to',
+                          style: TextStyle(
+                            fontSize: 15,
+                            color: Color(0xFF666666),
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        const _MoodiaryLogo(),
+                        const SizedBox(height: 24),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 28),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              _FloatingImage(
+                                'assets/love.png',
+                                size: iconSize,
+                                delayFraction: 0.5,
+                              ),
+                              _FloatingImage(
+                                'assets/angry.png',
+                                size: iconSize,
+                                delayFraction: 0.75,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(height: 24),
-                const Text(
-                  'Welcome to',
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: Color(0xFF666666),
-                    letterSpacing: 0.5,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                const _MoodiaryLogo(),
-                const SizedBox(height: 24),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 28),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      _FloatingImage(
-                        'assets/love.png',
-                        size: iconSize,
-                        delayFraction: 0.5,
-                      ),
-                      _FloatingImage(
-                        'assets/angry.png',
-                        size: iconSize,
-                        delayFraction: 0.75,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -197,7 +217,12 @@ class _Page1 extends StatelessWidget {
                 ),
                 const Spacer(),
                 _PurpleButton(label: 'Next', onPressed: onNext),
-                const SizedBox(height: 20),
+                if (onDemo != null) ...[
+                  const SizedBox(height: 4),
+                  _DemoLink(onPressed: onDemo!),
+                  const SizedBox(height: 4),
+                ] else
+                  const SizedBox(height: 20),
                 dots,
                 SizedBox(height: MediaQuery.of(context).padding.bottom + 16),
               ],
@@ -603,6 +628,31 @@ class _Sheet extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DemoLink extends StatelessWidget {
+  final VoidCallback onPressed;
+  const _DemoLink({required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 44,
+      child: TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          foregroundColor: _kPurple,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        child: const Text(
+          'Skip to the demo account',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
     );
