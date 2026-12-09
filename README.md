@@ -57,7 +57,7 @@ Accounts use JWT authentication with password reset by email.
 | API | Node.js, Express, JWT, bcrypt |
 | Data | MongoDB with Mongoose |
 | Realtime | Socket.io |
-| AI | Groq SDK (Llama 3.3 70B) |
+| AI | Groq: Llama 3.3 70B in the API, GPT-OSS 120B in the web demo |
 | Notifications | Firebase Admin (push), Nodemailer or Resend (email) |
 | Maps | OpenStreetMap and Nominatim |
 | Hosting | GitHub Pages (web demo), Cloudflare Workers (Groq proxy) |
