@@ -9,10 +9,20 @@ import '../auth/login_screen.dart';
 
 // ─── Palette ──────────────────────────────────────────────────────────────────
 const _kPurple = Color(0xFF9B7FDB);
-const _kDark = Color(0xFF1A1A2E);
 const _kGreen = Color(0xFF5DB87A);
 const _kTeal = Color(0xFF44BBCC);
 const _kYellow = Color(0xFFE8B84B);
+
+// Onboarding was designed light-first: its greys keep their original light
+// values and switch to the shared text tokens when the app theme is dark.
+extension _OnboardingColors on BuildContext {
+  Color get obWordmark => isDarkMode ? mdPrimaryText : const Color(0xFF374151);
+  Color get obSubtitle =>
+      isDarkMode ? mdSecondaryText : const Color(0xFF444444);
+  Color get obBody => isDarkMode ? mdSecondaryText : const Color(0xFF666666);
+  Color get obIcon => isDarkMode ? mdSecondaryText : const Color(0xFF888888);
+  Color get obInactive => isDarkMode ? mdInputBorder : const Color(0xFFCCCCCC);
+}
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 class OnboardingScreen extends StatefulWidget {
@@ -159,11 +169,11 @@ class _Page1 extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 24),
-                        const Text(
+                        Text(
                           'Welcome to',
                           style: TextStyle(
                             fontSize: 15,
-                            color: Color(0xFF666666),
+                            color: context.obBody,
                             letterSpacing: 0.5,
                           ),
                         ),
@@ -205,13 +215,13 @@ class _Page1 extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 const Spacer(),
-                const Text(
+                Text(
                   "We're here to\ntrack your\nmood journey",
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 26,
                     fontWeight: FontWeight.bold,
-                    color: _kDark,
+                    color: context.mdPrimaryText,
                     height: 1.35,
                   ),
                 ),
@@ -252,7 +262,7 @@ class _Page2 extends StatelessWidget {
     return Stack(
       children: [
         // Subtitle
-        const Positioned(
+        Positioned(
           top: 90,
           left: 28,
           right: 28,
@@ -261,7 +271,7 @@ class _Page2 extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 14,
-              color: Color(0xFF444444),
+              color: context.obSubtitle,
               fontStyle: FontStyle.italic,
               height: 1.5,
             ),
@@ -293,43 +303,46 @@ class _Page2 extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 RichText(
-                  text: const TextSpan(
-                    style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold),
+                  text: TextSpan(
+                    style: const TextStyle(
+                      fontSize: 36,
+                      fontWeight: FontWeight.bold,
+                    ),
                     children: [
                       TextSpan(
                         text: 'T',
-                        style: TextStyle(color: _kDark),
+                        style: TextStyle(color: context.mdPrimaryText),
                       ),
-                      TextSpan(
+                      const TextSpan(
                         text: 'r',
                         style: TextStyle(color: _kPurple),
                       ),
-                      TextSpan(
+                      const TextSpan(
                         text: 'a',
                         style: TextStyle(color: _kGreen),
                       ),
-                      TextSpan(
+                      const TextSpan(
                         text: 'c',
                         style: TextStyle(color: _kTeal),
                       ),
                       TextSpan(
                         text: 'k',
-                        style: TextStyle(color: _kDark),
+                        style: TextStyle(color: context.mdPrimaryText),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'how you feel, every day',
-                  style: TextStyle(fontSize: 16, color: _kDark),
+                  style: TextStyle(fontSize: 16, color: context.mdPrimaryText),
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Tap on doodle moods, write your thoughts, and understand your emotional patterns.',
                   style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF666666),
+                    color: context.obBody,
                     fontStyle: FontStyle.italic,
                     height: 1.5,
                   ),
@@ -348,11 +361,7 @@ class _Page2 extends StatelessWidget {
           top: MediaQuery.of(context).padding.top + 8,
           left: 8,
           child: IconButton(
-            icon: const Icon(
-              Icons.arrow_back_ios,
-              color: Color(0xFF888888),
-              size: 20,
-            ),
+            icon: Icon(Icons.arrow_back_ios, color: context.obIcon, size: 20),
             onPressed: onBack,
           ),
         ),
@@ -385,6 +394,7 @@ class _Page3 extends StatelessWidget {
           right: 0,
           bottom: h * sheetFraction,
           child: const _EmojiGrid(
+            lineArt: true,
             images: [
               'assets/doodle1.png',
               'assets/doodle2.png',
@@ -427,54 +437,57 @@ class _Page3 extends StatelessWidget {
                   ),
                 ),
                 RichText(
-                  text: const TextSpan(
-                    style: TextStyle(fontSize: 38, fontWeight: FontWeight.bold),
+                  text: TextSpan(
+                    style: const TextStyle(
+                      fontSize: 38,
+                      fontWeight: FontWeight.bold,
+                    ),
                     children: [
                       TextSpan(
                         text: 'M',
-                        style: TextStyle(color: _kDark),
+                        style: TextStyle(color: context.mdPrimaryText),
                       ),
-                      TextSpan(
+                      const TextSpan(
                         text: 'e',
                         style: TextStyle(color: _kPurple),
                       ),
-                      TextSpan(
+                      const TextSpan(
                         text: 'n',
                         style: TextStyle(color: _kTeal),
                       ),
-                      TextSpan(
+                      const TextSpan(
                         text: 't',
                         style: TextStyle(color: _kGreen),
                       ),
                       TextSpan(
                         text: 'al ',
-                        style: TextStyle(color: _kDark),
+                        style: TextStyle(color: context.mdPrimaryText),
                       ),
-                      TextSpan(
+                      const TextSpan(
                         text: 'C',
                         style: TextStyle(color: _kPurple),
                       ),
-                      TextSpan(
+                      const TextSpan(
                         text: 'l',
                         style: TextStyle(color: _kGreen),
                       ),
-                      TextSpan(
+                      const TextSpan(
                         text: 'a',
                         style: TextStyle(color: _kTeal),
                       ),
                       TextSpan(
                         text: 'r',
-                        style: TextStyle(color: _kDark),
+                        style: TextStyle(color: context.mdPrimaryText),
                       ),
-                      TextSpan(
+                      const TextSpan(
                         text: 'i',
                         style: TextStyle(color: _kPurple),
                       ),
-                      TextSpan(
+                      const TextSpan(
                         text: 't',
                         style: TextStyle(color: _kYellow),
                       ),
-                      TextSpan(
+                      const TextSpan(
                         text: 'y',
                         style: TextStyle(color: _kGreen),
                       ),
@@ -482,11 +495,11 @@ class _Page3 extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text(
+                Text(
                   'Visual insights and mood graphs help you see what affects your well-being. We also have companions to help you on your journey! Moodiary nudges you lovingly — like a note from your past self.',
                   style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF666666),
+                    color: context.obBody,
                     fontStyle: FontStyle.italic,
                     height: 1.5,
                   ),
@@ -505,11 +518,7 @@ class _Page3 extends StatelessWidget {
           top: MediaQuery.of(context).padding.top + 8,
           left: 8,
           child: IconButton(
-            icon: const Icon(
-              Icons.arrow_back_ios,
-              color: Color(0xFF888888),
-              size: 20,
-            ),
+            icon: Icon(Icons.arrow_back_ios, color: context.obIcon, size: 20),
             onPressed: onBack,
           ),
         ),
@@ -533,7 +542,7 @@ class _MoodiaryLogo extends StatelessWidget {
             style: GoogleFonts.lexend(
               fontSize: 44,
               fontWeight: FontWeight.w900,
-              color: const Color(0xFF374151),
+              color: context.obWordmark,
             ),
           ),
           TextSpan(
@@ -549,7 +558,7 @@ class _MoodiaryLogo extends StatelessWidget {
             style: GoogleFonts.playfairDisplay(
               fontSize: 44,
               fontWeight: FontWeight.w900,
-              color: const Color(0xFF374151),
+              color: context.obWordmark,
             ),
           ),
           TextSpan(
@@ -565,7 +574,7 @@ class _MoodiaryLogo extends StatelessWidget {
             style: GoogleFonts.playfairDisplay(
               fontSize: 44,
               fontWeight: FontWeight.w900,
-              color: const Color(0xFF374151),
+              color: context.obWordmark,
             ),
           ),
           TextSpan(
@@ -581,7 +590,7 @@ class _MoodiaryLogo extends StatelessWidget {
             style: GoogleFonts.caveat(
               fontSize: 58,
               fontWeight: FontWeight.w700,
-              color: const Color(0xFF374151),
+              color: context.obWordmark,
             ),
           ),
         ],
@@ -704,7 +713,7 @@ class _Dots extends StatelessWidget {
           width: i == current ? 20 : 8,
           height: 8,
           decoration: BoxDecoration(
-            color: i == current ? _kPurple : const Color(0xFFCCCCCC),
+            color: i == current ? _kPurple : context.obInactive,
             borderRadius: BorderRadius.circular(4),
           ),
         ),
@@ -715,7 +724,8 @@ class _Dots extends StatelessWidget {
 
 class _EmojiGrid extends StatelessWidget {
   final List<String> images;
-  const _EmojiGrid({required this.images});
+  final bool lineArt;
+  const _EmojiGrid({required this.images, this.lineArt = false});
 
   @override
   Widget build(BuildContext context) {
@@ -734,7 +744,7 @@ class _EmojiGrid extends StatelessWidget {
           .map(
             (path) => Padding(
               padding: const EdgeInsets.all(8),
-              child: _MoodImage(path),
+              child: _MoodImage(path, lineArt: lineArt),
             ),
           )
           .toList(),
@@ -786,7 +796,7 @@ class _FloatingImageState extends State<_FloatingImage>
         errorBuilder: (context, error, stackTrace) => Icon(
           Icons.sentiment_satisfied_alt_rounded,
           size: widget.size,
-          color: const Color(0xFFCCCCCC),
+          color: context.obInactive,
         ),
       ),
     );
@@ -795,7 +805,8 @@ class _FloatingImageState extends State<_FloatingImage>
 
 class _MoodImage extends StatelessWidget {
   final String path;
-  const _MoodImage(this.path);
+  final bool lineArt;
+  const _MoodImage(this.path, {this.lineArt = false});
 
   @override
   Widget build(BuildContext context) {
@@ -804,10 +815,14 @@ class _MoodImage extends StatelessWidget {
       path,
       width: moodSize,
       height: moodSize,
-      errorBuilder: (context, error, stackTrace) => const Icon(
+      // The doodles are black strokes on transparency, which vanish on the
+      // dark background, so dark mode repaints the strokes in a light grey.
+      color: lineArt && context.isDarkMode ? context.mdSecondaryText : null,
+      colorBlendMode: BlendMode.srcIn,
+      errorBuilder: (context, error, stackTrace) => Icon(
         Icons.sentiment_satisfied_alt_rounded,
         size: moodSize,
-        color: Color(0xFFCCCCCC),
+        color: context.obInactive,
       ),
     );
   }
