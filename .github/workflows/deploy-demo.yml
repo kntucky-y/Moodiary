@@ -1,0 +1,72 @@
+name: Deploy web demo
+
+# Builds the Flutter web app in demo mode (in-browser API with sample data)
+# and publishes it to GitHub Pages. AI features call the Groq proxy in
+# ai-proxy/ when the AI_PROXY_URL repository variable is set; without it they
+# use the on-device fallback.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'moodiary/**'
+      - '.github/workflows/deploy-demo.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.44.4
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: moodiary
+    steps:
+      - uses: actions/checkout@v4
+
+      # Cloned from the official repository at a fixed tag, so the build does
+      # not depend on a third-party setup action.
+      - name: Install Flutter
+        working-directory: ${{ runner.temp }}
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git
+          echo "${{ runner.temp }}/flutter/bin" >> "$GITHUB_PATH"
+
+      - run: flutter --version
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+
+      - name: Build
+        env:
+          AI_PROXY_URL: ${{ vars.AI_PROXY_URL }}
+        run: |
+          flutter build web --release \
+            --dart-define=DEMO_MODE=true \
+            --dart-define=AI_PROXY_URL="$AI_PROXY_URL" \
+            --base-href "/${GITHUB_REPOSITORY#*/}/"
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: moodiary/build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
