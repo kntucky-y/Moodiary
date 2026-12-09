@@ -86,8 +86,9 @@ class DemoGroq {
     });
     final mood = result?['detectedMood'];
     final links = result?['links'];
-    if (mood is! String || mood.isEmpty || links is! List || links.length < 3)
+    if (mood is! String || mood.isEmpty || links is! List || links.length < 3) {
       return null;
+    }
     return result;
   }
 
