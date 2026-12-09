@@ -18,6 +18,7 @@ import '../../utils/transitions.dart';
 import '../../utils/user_cache.dart';
 import '../../widgets/app_sidebar.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/motion.dart';
 import '../app_shell.dart';
 import '../calendar/calendar_screen.dart';
 import '../companion/companion_screen.dart';
@@ -1492,18 +1493,21 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        _AiInsightsCard(
-                          insights: _insights,
-                          loading: _insightsLoading,
-                          error: _insightsError,
-                          onRetry: _fetchAiInsights,
-                          analysis: _analysis,
-                          analysisLoading: _analysisLoading,
-                          analysisError: _analysisError,
-                          onAnalyzeDay: () => _fetchMoodAnalysis('day'),
-                          onAnalyzeWeek: () => _fetchMoodAnalysis('week'),
-                          onOpenResources: () =>
-                              _openShellTab(MoodiaryTab.resources),
+                        Reveal(
+                          id: 'home-insights',
+                          child: _AiInsightsCard(
+                            insights: _insights,
+                            loading: _insightsLoading,
+                            error: _insightsError,
+                            onRetry: _fetchAiInsights,
+                            analysis: _analysis,
+                            analysisLoading: _analysisLoading,
+                            analysisError: _analysisError,
+                            onAnalyzeDay: () => _fetchMoodAnalysis('day'),
+                            onAnalyzeWeek: () => _fetchMoodAnalysis('week'),
+                            onOpenResources: () =>
+                                _openShellTab(MoodiaryTab.resources),
+                          ),
                         ),
                         const SizedBox(height: 16),
                         Text(
@@ -1515,9 +1519,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        _MoodScoreCard(
-                          score: _moodScore,
-                          streakCount: _streakCount,
+                        Reveal(
+                          id: 'home-score',
+                          child: _MoodScoreCard(
+                            score: _moodScore,
+                            streakCount: _streakCount,
+                          ),
                         ),
                         const SizedBox(height: 12),
                         Container(
@@ -2741,8 +2748,9 @@ class _MoodScoreCard extends StatelessWidget {
               ),
               Row(
                 children: [
-                  Text(
-                    '$score pts',
+                  CountUp(
+                    value: score,
+                    suffix: ' pts',
                     style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
