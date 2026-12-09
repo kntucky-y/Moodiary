@@ -73,11 +73,23 @@ test('chat sends the persona, recent history and message to Groq', async () => {
   const { reply } = await res.json();
   assert.equal(reply, 'Hey there! That sounds lovely.');
   const [sent] = groqCalls;
-  assert.equal(sent.model, 'llama-3.3-70b-versatile');
-  assert.equal(sent.max_tokens, 100);
+  assert.equal(sent.model, 'openai/gpt-oss-120b');
+  assert.equal(sent.reasoning_effort, 'low');
+  assert.equal(sent.include_reasoning, false);
+  assert.equal(sent.max_tokens, 100 + 1024);
   assert.match(sent.messages[0].content, /^You are Zen/);
   assert.deepEqual(sent.messages.slice(1).map((m) => m.role), ['user', 'assistant', 'user']);
   assert.equal(sent.messages.at(-1).content, 'Had a calm walk today');
+});
+
+test('reasoning options are sent only to GPT-OSS models', async () => {
+  groqReply = 'Sounds good.';
+  await call('/chat', { message: 'hi' }, { env: { ...env, GROQ_MODEL: 'qwen/qwen3.8-27b' } });
+  const [sent] = groqCalls;
+  assert.equal(sent.model, 'qwen/qwen3.8-27b');
+  assert.equal(sent.max_tokens, 100);
+  assert.equal('reasoning_effort' in sent, false);
+  assert.equal('include_reasoning' in sent, false);
 });
 
 test('insights returns normalized tasks and a message', async () => {

@@ -4,7 +4,15 @@
 // be used as a general-purpose LLM endpoint.
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const DEFAULT_MODEL = 'llama-3.3-70b-versatile';
+// Groq retired llama-3.3-70b-versatile for free and developer accounts on
+// 2026-08-16 and named GPT-OSS 120B as its replacement.
+const DEFAULT_MODEL = 'openai/gpt-oss-120b';
+
+// GPT-OSS reasons before it answers, and those tokens count against the
+// completion budget. Short replies need little thought, so effort stays low
+// and the budget gets headroom so reasoning cannot leave the answer empty.
+const REASONING_MODEL = /^openai\/gpt-oss-/;
+const REASONING_HEADROOM = 1024;
 
 // Best effort only: each Worker isolate keeps its own window. Groq's own quota
 // is the hard ceiling, and the demo falls back to on-device replies past it.
@@ -124,6 +132,17 @@ const parseAiJson = (raw) => {
   }
 };
 
+const groqRequest = (model, messages, maxTokens, temperature) => {
+  const reasoning = REASONING_MODEL.test(model);
+  return {
+    model,
+    messages,
+    max_tokens: reasoning ? maxTokens + REASONING_HEADROOM : maxTokens,
+    ...(reasoning ? { reasoning_effort: 'low', include_reasoning: false } : {}),
+    ...(temperature === undefined ? {} : { temperature }),
+  };
+};
+
 async function groqChat(env, messages, { maxTokens, temperature }) {
   const response = await fetch(GROQ_URL, {
     method: 'POST',
@@ -131,12 +150,7 @@ async function groqChat(env, messages, { maxTokens, temperature }) {
       Authorization: `Bearer ${env.GROQ_API_KEY}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      model: env.GROQ_MODEL || DEFAULT_MODEL,
-      messages,
-      max_tokens: maxTokens,
-      ...(temperature === undefined ? {} : { temperature }),
-    }),
+    body: JSON.stringify(groqRequest(env.GROQ_MODEL || DEFAULT_MODEL, messages, maxTokens, temperature)),
     // The demo waits ~15s before using its on-device fallback; giving up
     // sooner here frees the Worker instead of finishing an unread reply.
     signal: AbortSignal.timeout(12000),
