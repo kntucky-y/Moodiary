@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'demo/demo_backend.dart';
+import 'demo/demo_config.dart';
 import 'screens/app_shell.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/reset_password_screen.dart';
@@ -51,6 +54,22 @@ final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 }
 
 Future<void> main() async {
+  if (!kDemoMode) return _run();
+
+  // Created outside the demo zone, so it still reaches the real network for
+  // fonts, map tiles, clinic search and the Groq proxy.
+  final network = http.Client();
+  // Every http call made inside this zone, including ones from tap handlers,
+  // goes to the in-browser API. The binding must start inside the zone so
+  // input events are delivered in it too.
+  return http.runWithClient(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+    await DemoBackend.init(network: network);
+    await _run();
+  }, () => DemoClient(DemoBackend.instance, network));
+}
+
+Future<void> _run() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ThemeController.instance.load();
   await DataSaverMode.load();
