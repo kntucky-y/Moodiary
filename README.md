@@ -53,7 +53,8 @@ Accounts use JWT authentication with password reset by email.
 
 ## Getting started
 
-You need **Node.js 18+**, the **Flutter SDK** (Dart 3.11+) and a MongoDB database (local or Atlas).
+You need **Node.js 20.19+**, the **Flutter SDK** (Dart 3.11+) and a MongoDB database (local or Atlas).
+The macOS desktop app targets **macOS 12.0+**.
 
 **1. API**
 
