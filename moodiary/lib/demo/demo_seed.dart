@@ -7,14 +7,42 @@ import 'demo_store.dart';
 /// Points per activity, copied from the calendar screen so seeded logs score
 /// the same way the app scores a real check-in.
 const Map<String, int> kActivityScores = {
-  'Work': -1, 'Exercise': 2, 'Yoga': 3, 'Meditation': 3, 'Good Sleep': 2,
-  'Ate Healthy': 1, 'Drank Water': 1, 'Social': 2, 'Family Time': 2,
-  'Date Night': 3, 'Party': 1, 'Deep Talk': 2, 'New Friend': 2, 'Hobby': 2,
-  'Creative': 2, 'Gaming': 1, 'Reading': 1, 'Movies': 1, 'Music': 1,
-  'Cooking': 2, 'Tidy Up': 1, 'Finished Task': 2, 'Planned Day': 1,
-  'Studying': 1, 'Self-care': 2, 'Rest': 1, 'Outdoors': 2, 'Journaling': 2,
-  'Bath': 1, 'Stressed': -2, 'Anxious': -2, 'Argument': -3, 'Bad Sleep': -2,
-  'Sick': -2, 'Busy Day': -1, 'Sad': -2,
+  'Work': -1,
+  'Exercise': 2,
+  'Yoga': 3,
+  'Meditation': 3,
+  'Good Sleep': 2,
+  'Ate Healthy': 1,
+  'Drank Water': 1,
+  'Social': 2,
+  'Family Time': 2,
+  'Date Night': 3,
+  'Party': 1,
+  'Deep Talk': 2,
+  'New Friend': 2,
+  'Hobby': 2,
+  'Creative': 2,
+  'Gaming': 1,
+  'Reading': 1,
+  'Movies': 1,
+  'Music': 1,
+  'Cooking': 2,
+  'Tidy Up': 1,
+  'Finished Task': 2,
+  'Planned Day': 1,
+  'Studying': 1,
+  'Self-care': 2,
+  'Rest': 1,
+  'Outdoors': 2,
+  'Journaling': 2,
+  'Bath': 1,
+  'Stressed': -2,
+  'Anxious': -2,
+  'Argument': -3,
+  'Bad Sleep': -2,
+  'Sick': -2,
+  'Busy Day': -1,
+  'Sad': -2,
 };
 
 const List<int> kMoodLevelPoints = [5, 10, 20, 35, 50];
@@ -61,11 +89,18 @@ Json buildDemoSeed() {
 
   String id() => newObjectId(at: DateTime(2026, 1, 1), random: rng);
   String at(int daysAgo, {int hour = 20, int minute = 0}) {
-    var value = DateTime(today.year, today.month, today.day - daysAgo, hour, minute);
+    var value = DateTime(
+      today.year,
+      today.month,
+      today.day - daysAgo,
+      hour,
+      minute,
+    );
     // Same-day items written for later in the day would sit in the future.
     if (value.isAfter(now)) value = now.subtract(const Duration(minutes: 20));
     return isoDate(value);
   }
+
   String keyFor(int daysAgo) =>
       dateKeyOf(DateTime(today.year, today.month, today.day - daysAgo));
 
@@ -221,30 +256,65 @@ Json buildDemoSeed() {
   // ── Mood logs ───────────────────────────────────────────────────────────
   final moods = <Json>[];
   const activityPools = {
-    5: ['Exercise', 'Outdoors', 'Social', 'Good Sleep', 'Family Time', 'Hobby', 'Music', 'Cooking'],
-    4: ['Exercise', 'Reading', 'Good Sleep', 'Finished Task', 'Journaling', 'Drank Water', 'Planned Day', 'Outdoors'],
-    3: ['Work', 'Studying', 'Rest', 'Movies', 'Drank Water', 'Tidy Up', 'Reading'],
+    5: [
+      'Exercise',
+      'Outdoors',
+      'Social',
+      'Good Sleep',
+      'Family Time',
+      'Hobby',
+      'Music',
+      'Cooking',
+    ],
+    4: [
+      'Exercise',
+      'Reading',
+      'Good Sleep',
+      'Finished Task',
+      'Journaling',
+      'Drank Water',
+      'Planned Day',
+      'Outdoors',
+    ],
+    3: [
+      'Work',
+      'Studying',
+      'Rest',
+      'Movies',
+      'Drank Water',
+      'Tidy Up',
+      'Reading',
+    ],
     2: ['Work', 'Busy Day', 'Stressed', 'Bad Sleep', 'Rest', 'Anxious'],
     1: ['Sad', 'Bad Sleep', 'Argument', 'Stressed'],
   };
-  void addMood(Json owner, int daysAgo, int level, {List<String>? activities, int taskScore = 0}) {
+  void addMood(
+    Json owner,
+    int daysAgo,
+    int level, {
+    List<String>? activities,
+    int taskScore = 0,
+  }) {
     final pool = activityPools[level]!;
-    final picked = activities ??
+    final picked =
+        activities ??
         (List<String>.of(pool)..shuffle(rng)).take(2 + rng.nextInt(2)).toList();
     final activityScore = picked.fold<int>(
       0,
       (sum, name) => sum + (kActivityScores[name] ?? 0),
     );
-    moods.add(buildMoodLog(
-      id: id(),
-      userId: uid(owner),
-      dateKey: keyFor(daysAgo),
-      moodLevel: level,
-      activities: picked,
-      activityScore: activityScore,
-      taskScore: taskScore,
-      createdAt: at(daysAgo, hour: 21, minute: rng.nextInt(50)),
-    ));
+    moods.add(
+      buildMoodLog(
+        id: id(),
+        userId: uid(owner),
+        dateKey: keyFor(daysAgo),
+        moodLevel: level,
+        activities: picked,
+        activityScore: activityScore,
+        taskScore: taskScore,
+        createdAt: at(daysAgo, hour: 21, minute: rng.nextInt(50)),
+      ),
+    );
   }
 
   // The last fortnight is fixed so the home screen always tells a clear story:
@@ -262,7 +332,11 @@ Json buildDemoSeed() {
   const skippedDays = {22, 29, 37, 44};
   for (var daysAgo = 15; daysAgo <= 46; daysAgo++) {
     if (skippedDays.contains(daysAgo)) continue;
-    final weekday = DateTime(today.year, today.month, today.day - daysAgo).weekday;
+    final weekday = DateTime(
+      today.year,
+      today.month,
+      today.day - daysAgo,
+    ).weekday;
     final weekend = weekday >= DateTime.saturday;
     final roll = rng.nextDouble();
     final level = (weekend ? 3.6 : 3.0) + (roll - 0.5) * 2.4;
@@ -286,7 +360,13 @@ Json buildDemoSeed() {
 
   // ── Journal ─────────────────────────────────────────────────────────────
   final journals = <Json>[];
-  void addJournal(int daysAgo, String tag, String title, String content, {bool archived = false}) {
+  void addJournal(
+    int daysAgo,
+    String tag,
+    String title,
+    String content, {
+    bool archived = false,
+  }) {
     journals.add({
       '_id': id(),
       'userId': uid(alex),
@@ -301,28 +381,56 @@ Json buildDemoSeed() {
     });
   }
 
-  addJournal(1, 'good', 'Small wins count',
-      'Finished the report a day early and actually took a proper lunch break. '
-      'Walked the long way home through the park. I keep forgetting how much '
-      'twenty minutes outside resets my head.');
-  addJournal(3, 'excellent', 'Sunday reset',
-      'Cooked a real dinner, called Mum for an hour and cleaned my desk. '
-      'Went to bed without scrolling. Feeling more like myself than I have in weeks.');
-  addJournal(5, 'okay', 'Busy but fine',
-      'Back-to-back meetings all afternoon. Not a bad day, just a full one. '
-      'Reminder to myself: block out focus time tomorrow.');
-  addJournal(9, 'bad', "Couldn't switch off",
-      'Deadline stress again. Lay awake replaying a conversation from work. '
-      'Tried the breathing exercise around 2am and it helped a little.');
-  addJournal(12, 'okay', 'Rainy day thoughts',
-      'Stayed in, read half a book, made soup. Quiet, a bit lonely, but '
-      'restful. Texted Priya and we are getting coffee next week.');
-  addJournal(16, 'good', 'Morning run',
-      'First run in a month. Slow, short and still worth it. Want to make '
-      'Tuesday and Friday mornings a thing again.');
-  addJournal(19, 'terrible', 'Draft vent',
-      'Just getting this out of my head so I can sleep.',
-      archived: true);
+  addJournal(
+    1,
+    'good',
+    'Small wins count',
+    'Finished the report a day early and actually took a proper lunch break. '
+        'Walked the long way home through the park. I keep forgetting how much '
+        'twenty minutes outside resets my head.',
+  );
+  addJournal(
+    3,
+    'excellent',
+    'Sunday reset',
+    'Cooked a real dinner, called Mum for an hour and cleaned my desk. '
+        'Went to bed without scrolling. Feeling more like myself than I have in weeks.',
+  );
+  addJournal(
+    5,
+    'okay',
+    'Busy but fine',
+    'Back-to-back meetings all afternoon. Not a bad day, just a full one. '
+        'Reminder to myself: block out focus time tomorrow.',
+  );
+  addJournal(
+    9,
+    'bad',
+    "Couldn't switch off",
+    'Deadline stress again. Lay awake replaying a conversation from work. '
+        'Tried the breathing exercise around 2am and it helped a little.',
+  );
+  addJournal(
+    12,
+    'okay',
+    'Rainy day thoughts',
+    'Stayed in, read half a book, made soup. Quiet, a bit lonely, but '
+        'restful. Texted Priya and we are getting coffee next week.',
+  );
+  addJournal(
+    16,
+    'good',
+    'Morning run',
+    'First run in a month. Slow, short and still worth it. Want to make '
+        'Tuesday and Friday mornings a thing again.',
+  );
+  addJournal(
+    19,
+    'terrible',
+    'Draft vent',
+    'Just getting this out of my head so I can sleep.',
+    archived: true,
+  );
 
   // ── Companion chat ──────────────────────────────────────────────────────
   final chatHistories = <Json>[
@@ -331,16 +439,21 @@ Json buildDemoSeed() {
       'userId': uid(alex),
       'companionName': 'Dreamer',
       'messages': [
-        {'role': 'user', 'text': 'Long week. I think I just need a slow evening.'},
+        {
+          'role': 'user',
+          'text': 'Long week. I think I just need a slow evening.',
+        },
         {
           'role': 'model',
-          'text': 'Then let tonight be soft and unhurried, like a cloud drifting '
+          'text':
+              'Then let tonight be soft and unhurried, like a cloud drifting '
               'nowhere in particular. What would a cosy evening look like for you?',
         },
         {'role': 'user', 'text': 'Tea, a book and an early night probably.'},
         {
           'role': 'model',
-          'text': 'That sounds like a lovely little nest to land in. Maybe let '
+          'text':
+              'That sounds like a lovely little nest to land in. Maybe let '
               'the book carry you off somewhere gentle before sleep.',
         },
       ],
@@ -353,7 +466,11 @@ Json buildDemoSeed() {
   // ── Friends ─────────────────────────────────────────────────────────────
   final friendships = <Json>[];
   final friendMessages = <Json>[];
-  Json friendship(Json other, {String role = 'friend', required int sinceDaysAgo}) {
+  Json friendship(
+    Json other, {
+    String role = 'friend',
+    required int sinceDaysAgo,
+  }) {
     final pair = [uid(alex), uid(other)]..sort();
     final doc = <String, dynamic>{
       '_id': id(),
@@ -387,7 +504,11 @@ Json buildDemoSeed() {
         'updatedAt': createdAt,
         '__v': 0,
       });
-      ship['lastMessage'] = {'text': text, 'sender': uid(sender), 'createdAt': createdAt};
+      ship['lastMessage'] = {
+        'text': text,
+        'sender': uid(sender),
+        'createdAt': createdAt,
+      };
       ship['updatedAt'] = createdAt;
     }
   }
@@ -397,7 +518,13 @@ Json buildDemoSeed() {
     (jordan, 'Did you finish that series I recommended?', 6, 19, 2),
     (alex, 'Two episodes left! No spoilers please', 6, 19, 15),
     (jordan, 'My lips are sealed. Mostly.', 6, 19, 16),
-    (alex, 'Also thanks for the playlist, it carried me through Monday', 4, 9, 40),
+    (
+      alex,
+      'Also thanks for the playlist, it carried me through Monday',
+      4,
+      9,
+      40,
+    ),
     (jordan, 'Anytime. Volume 2 drops this weekend', 4, 10, 2),
   ]);
 
@@ -443,7 +570,13 @@ Json buildDemoSeed() {
 
   // ── Notifications ───────────────────────────────────────────────────────
   final notifications = <Json>[];
-  void notify(int daysAgo, int hour, String type, Map<String, dynamic> payload, {bool read = false}) {
+  void notify(
+    int daysAgo,
+    int hour,
+    String type,
+    Map<String, dynamic> payload, {
+    bool read = false,
+  }) {
     notifications.add({
       '_id': id(),
       'recipient': uid(alex),
@@ -479,7 +612,18 @@ Json buildDemoSeed() {
 
   // ── Forums ──────────────────────────────────────────────────────────────
   final posts = <Json>[];
-  final everyone = [alex, mika, jordan, priya, leo, sofia, hana, diego, noor, ben];
+  final everyone = [
+    alex,
+    mika,
+    jordan,
+    priya,
+    leo,
+    sofia,
+    hana,
+    diego,
+    noor,
+    ben,
+  ];
   void post({
     required Json author,
     required int daysAgo,
@@ -534,100 +678,239 @@ Json buildDemoSeed() {
   }
 
   post(
-    author: leo, daysAgo: 0, hour: 9, companionId: 6, likes: 3,
+    author: leo,
+    daysAgo: 0,
+    hour: 9,
+    companionId: 6,
+    likes: 3,
     title: 'New here, hi everyone!',
-    content: 'Just started using Moodiary this week. Any tips for actually '
+    content:
+        'Just started using Moodiary this week. Any tips for actually '
         'sticking with daily check-ins?',
     comments: [
-      (mika, 'Welcome! I log right after brushing my teeth at night. Habit stacking works.', 'assets/good.png', false),
-      (priya, 'Do not worry about missing a day. Just pick it back up.', 'assets/okay.png', false),
+      (
+        mika,
+        'Welcome! I log right after brushing my teeth at night. Habit stacking works.',
+        'assets/good.png',
+        false,
+      ),
+      (
+        priya,
+        'Do not worry about missing a day. Just pick it back up.',
+        'assets/okay.png',
+        false,
+      ),
     ],
   );
   post(
-    author: priya, daysAgo: 1, hour: 8, companionId: 12, likes: 6, likedByAlex: true,
+    author: priya,
+    daysAgo: 1,
+    hour: 8,
+    companionId: 12,
+    likes: 6,
+    likedByAlex: true,
     title: 'Tiny habit that changed my mornings',
-    content: 'I started leaving my phone in the kitchen overnight. The first '
+    content:
+        'I started leaving my phone in the kitchen overnight. The first '
         'twenty minutes of my day are mine now. Anxiety before work is noticeably lower.',
     comments: [
-      (jordan, 'Trying this tonight. My phone is basically glued to my hand.', 'assets/good.png', false),
-      (noor, 'Same here, it helped more than I expected.', 'assets/excellent.png', true),
+      (
+        jordan,
+        'Trying this tonight. My phone is basically glued to my hand.',
+        'assets/good.png',
+        false,
+      ),
+      (
+        noor,
+        'Same here, it helped more than I expected.',
+        'assets/excellent.png',
+        true,
+      ),
     ],
   );
   post(
-    author: diego, daysAgo: 1, hour: 18, companionId: 8, likes: 4, anonymous: true,
+    author: diego,
+    daysAgo: 1,
+    hour: 18,
+    companionId: 8,
+    likes: 4,
+    anonymous: true,
     title: 'Anyone else exhausted after socialising?',
-    content: 'I love my friends, but after a big weekend I need two quiet days '
+    content:
+        'I love my friends, but after a big weekend I need two quiet days '
         'to recover. Is that normal or am I just antisocial?',
     comments: [
-      (hana, 'Totally normal. Some of us recharge alone and that is okay.', 'assets/okay.png', false),
-      (alex, 'Same! I block out a quiet evening after every big plan now.', 'assets/good.png', false),
-      (sofia, 'Scheduling recovery time helped me a lot.', 'assets/good.png', true),
+      (
+        hana,
+        'Totally normal. Some of us recharge alone and that is okay.',
+        'assets/okay.png',
+        false,
+      ),
+      (
+        alex,
+        'Same! I block out a quiet evening after every big plan now.',
+        'assets/good.png',
+        false,
+      ),
+      (
+        sofia,
+        'Scheduling recovery time helped me a lot.',
+        'assets/good.png',
+        true,
+      ),
     ],
   );
   post(
-    author: alex, daysAgo: 2, hour: 21, companionId: 7, likes: 5,
+    author: alex,
+    daysAgo: 2,
+    hour: 21,
+    companionId: 7,
+    likes: 5,
     title: 'What helps you wind down at night?',
-    content: 'My brain loves to replay the whole day at 11pm. Looking for things '
+    content:
+        'My brain loves to replay the whole day at 11pm. Looking for things '
         'that actually help you switch off. Mine so far: tea and a paper book.',
     comments: [
-      (mika, 'A short walk after dinner and no screens in bed.', 'assets/love.png', false),
-      (priya, 'Writing tomorrow\'s to-do list so it is out of my head.', 'assets/good.png', false),
+      (
+        mika,
+        'A short walk after dinner and no screens in bed.',
+        'assets/love.png',
+        false,
+      ),
+      (
+        priya,
+        'Writing tomorrow\'s to-do list so it is out of my head.',
+        'assets/good.png',
+        false,
+      ),
       (jordan, 'Lo-fi playlist and a podcast timer.', 'assets/okay.png', false),
     ],
   );
   post(
-    author: mika, daysAgo: 3, hour: 7, companionId: 6, likes: 8, likedByAlex: true,
+    author: mika,
+    daysAgo: 3,
+    hour: 7,
+    companionId: 6,
+    likes: 8,
+    likedByAlex: true,
     title: 'Gratitude thread: one good thing today',
-    content: 'I will start: the sunrise was pink and orange this morning and I '
+    content:
+        'I will start: the sunrise was pink and orange this morning and I '
         'actually saw it. Your turn.',
     comments: [
-      (alex, 'A friend checked in on me without me asking.', 'assets/love.png', false),
-      (hana, 'Fresh bread from the bakery on my street.', 'assets/excellent.png', false),
-      (diego, 'Finished a hike I had been putting off for months.', 'assets/excellent.png', false),
+      (
+        alex,
+        'A friend checked in on me without me asking.',
+        'assets/love.png',
+        false,
+      ),
+      (
+        hana,
+        'Fresh bread from the bakery on my street.',
+        'assets/excellent.png',
+        false,
+      ),
+      (
+        diego,
+        'Finished a hike I had been putting off for months.',
+        'assets/excellent.png',
+        false,
+      ),
       (leo, 'Found this community.', 'assets/good.png', false),
     ],
   );
   post(
-    author: noor, daysAgo: 4, hour: 12, companionId: 3, likes: 7, anonymous: true,
+    author: noor,
+    daysAgo: 4,
+    hour: 12,
+    companionId: 3,
+    likes: 7,
+    anonymous: true,
     title: 'First week back after burnout',
-    content: 'Went back to work part-time this week. Some days were fine, some '
+    content:
+        'Went back to work part-time this week. Some days were fine, some '
         'were hard. Trying to be patient with myself.',
     comments: [
-      (priya, 'Part-time is such a smart way to ease in. Proud of you.', 'assets/love.png', false),
-      (sofia, 'Patience is the hardest part. You are doing it.', 'assets/good.png', false),
+      (
+        priya,
+        'Part-time is such a smart way to ease in. Proud of you.',
+        'assets/love.png',
+        false,
+      ),
+      (
+        sofia,
+        'Patience is the hardest part. You are doing it.',
+        'assets/good.png',
+        false,
+      ),
     ],
   );
   post(
-    author: jordan, daysAgo: 5, hour: 9, companionId: 8, likes: 3,
+    author: jordan,
+    daysAgo: 5,
+    hour: 9,
+    companionId: 8,
+    likes: 3,
     title: 'Playlist that gets me through Mondays',
-    content: 'Upbeat but not chaotic, mostly instrumental. Happy to share the '
+    content:
+        'Upbeat but not chaotic, mostly instrumental. Happy to share the '
         'link if anyone wants it. What do you listen to when you need a lift?',
     comments: [
       (diego, 'Old film soundtracks for me.', 'assets/good.png', false),
     ],
   );
   post(
-    author: ben, daysAgo: 6, hour: 23, companionId: 2, likes: 9, anonymous: true,
+    author: ben,
+    daysAgo: 6,
+    hour: 23,
+    companionId: 2,
+    likes: 9,
+    anonymous: true,
     title: 'Struggling to ask for help',
-    content: 'I always tell people I am fine. I am not sure how to start being '
+    content:
+        'I always tell people I am fine. I am not sure how to start being '
         'honest without feeling like a burden.',
     comments: [
-      (mika, 'You are not a burden. Maybe start with one person and one sentence.', 'assets/love.png', false),
-      (hana, 'Writing it down first helped me find the words.', 'assets/okay.png', false),
+      (
+        mika,
+        'You are not a burden. Maybe start with one person and one sentence.',
+        'assets/love.png',
+        false,
+      ),
+      (
+        hana,
+        'Writing it down first helped me find the words.',
+        'assets/okay.png',
+        false,
+      ),
       (alex, 'Rooting for you. Small steps count.', 'assets/good.png', false),
     ],
   );
   post(
-    author: hana, daysAgo: 8, hour: 16, companionId: 7, likes: 4,
+    author: hana,
+    daysAgo: 8,
+    hour: 16,
+    companionId: 7,
+    likes: 4,
     title: 'Rainy day self-care ideas',
-    content: 'Mine: a long bath, a comfort film and soup. Add yours so we have a '
+    content:
+        'Mine: a long bath, a comfort film and soup. Add yours so we have a '
         'list for the next grey day.',
     comments: [
-      (priya, 'Baking something simple. The smell alone helps.', 'assets/good.png', false),
+      (
+        priya,
+        'Baking something simple. The smell alone helps.',
+        'assets/good.png',
+        false,
+      ),
     ],
   );
   post(
-    author: alex, daysAgo: 18, hour: 22, companionId: 7, archived: true,
+    author: alex,
+    daysAgo: 18,
+    hour: 22,
+    companionId: 7,
+    archived: true,
     title: 'Exam week stress',
     content: 'Old post from a rough week. Keeping it archived for now.',
   );

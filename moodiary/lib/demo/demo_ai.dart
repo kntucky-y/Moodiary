@@ -39,38 +39,156 @@ const _positive = {
 };
 
 const _crisisPhrases = [
-  'suicide', 'suicidal', 'kill myself', 'end my life', 'want to die',
-  'self harm', 'self-harm', 'hurt myself', 'no reason to live',
+  'suicide',
+  'suicidal',
+  'kill myself',
+  'end my life',
+  'want to die',
+  'self harm',
+  'self-harm',
+  'hurt myself',
+  'no reason to live',
 ];
 
 const _keywords = <_Feeling, List<String>>{
-  _Feeling.sad: ['sad', 'down', 'cry', 'crying', 'depressed', 'empty', 'hurt',
-    'heartbroken', 'miss', 'upset', 'awful', 'terrible', 'bad day', 'hopeless', 'low'],
-  _Feeling.lonely: ['lonely', 'alone', 'no one', 'nobody', 'isolated', 'left out'],
-  _Feeling.anxious: ['anxious', 'anxiety', 'worried', 'worry', 'nervous', 'panic',
-    'scared', 'overthinking', 'afraid', 'fear', 'uneasy'],
-  _Feeling.stressed: ['stress', 'stressed', 'overwhelmed', 'deadline', 'too much',
-    'pressure', 'busy', 'exam', 'swamped', 'behind'],
-  _Feeling.angry: ['angry', 'mad', 'furious', 'annoyed', 'frustrated', 'irritated',
-    'hate', 'pissed', 'unfair', 'rage'],
-  _Feeling.tired: ['tired', 'exhausted', 'sleepy', 'drained', "can't sleep",
-    'cant sleep', 'insomnia', 'burnt out', 'burned out', 'burnout', 'no energy'],
-  _Feeling.happy: ['happy', 'great', 'good', 'amazing', 'excited', 'awesome', 'proud',
-    'glad', 'fun', 'love', 'wonderful', 'better', 'calm', 'relaxed', 'grateful'],
+  _Feeling.sad: [
+    'sad',
+    'down',
+    'cry',
+    'crying',
+    'depressed',
+    'empty',
+    'hurt',
+    'heartbroken',
+    'miss',
+    'upset',
+    'awful',
+    'terrible',
+    'bad day',
+    'hopeless',
+    'low',
+  ],
+  _Feeling.lonely: [
+    'lonely',
+    'alone',
+    'no one',
+    'nobody',
+    'isolated',
+    'left out',
+  ],
+  _Feeling.anxious: [
+    'anxious',
+    'anxiety',
+    'worried',
+    'worry',
+    'nervous',
+    'panic',
+    'scared',
+    'overthinking',
+    'afraid',
+    'fear',
+    'uneasy',
+  ],
+  _Feeling.stressed: [
+    'stress',
+    'stressed',
+    'overwhelmed',
+    'deadline',
+    'too much',
+    'pressure',
+    'busy',
+    'exam',
+    'swamped',
+    'behind',
+  ],
+  _Feeling.angry: [
+    'angry',
+    'mad',
+    'furious',
+    'annoyed',
+    'frustrated',
+    'irritated',
+    'hate',
+    'pissed',
+    'unfair',
+    'rage',
+  ],
+  _Feeling.tired: [
+    'tired',
+    'exhausted',
+    'sleepy',
+    'drained',
+    "can't sleep",
+    'cant sleep',
+    'insomnia',
+    'burnt out',
+    'burned out',
+    'burnout',
+    'no energy',
+  ],
+  _Feeling.happy: [
+    'happy',
+    'great',
+    'good',
+    'amazing',
+    'excited',
+    'awesome',
+    'proud',
+    'glad',
+    'fun',
+    'love',
+    'wonderful',
+    'better',
+    'calm',
+    'relaxed',
+    'grateful',
+  ],
   _Feeling.thanks: ['thank', 'thanks', 'thx', 'appreciate'],
-  _Feeling.greeting: ['hi', 'hello', 'hey', 'good morning', 'good evening',
-    'good afternoon', 'yo', 'hiya'],
-  _Feeling.askCompanion: ['how are you', 'how about you', 'what about you',
-    'who are you', "how's it going", 'hows it going'],
+  _Feeling.greeting: [
+    'hi',
+    'hello',
+    'hey',
+    'good morning',
+    'good evening',
+    'good afternoon',
+    'yo',
+    'hiya',
+  ],
+  _Feeling.askCompanion: [
+    'how are you',
+    'how about you',
+    'what about you',
+    'who are you',
+    "how's it going",
+    'hows it going',
+  ],
   _Feeling.bored: ['bored', 'boring', 'nothing to do'],
 };
 
 const _topics = <String, List<String>>{
   'work': ['work', 'job', 'boss', 'meeting', 'office', 'shift', 'coworker'],
-  'school': ['exam', 'school', 'class', 'study', 'studying', 'homework', 'test', 'uni', 'college'],
+  'school': [
+    'exam',
+    'school',
+    'class',
+    'study',
+    'studying',
+    'homework',
+    'test',
+    'uni',
+    'college',
+  ],
   'sleep': ['sleep', 'insomnia', 'nap', 'bed', 'night'],
   'family': ['family', 'mum', 'mom', 'dad', 'parent', 'sister', 'brother'],
-  'relationship': ['partner', 'boyfriend', 'girlfriend', 'breakup', 'broke up', 'date', 'crush'],
+  'relationship': [
+    'partner',
+    'boyfriend',
+    'girlfriend',
+    'breakup',
+    'broke up',
+    'date',
+    'crush',
+  ],
   'friends': ['friend', 'friends', 'friendship'],
   'health': ['sick', 'ill', 'headache', 'pain', 'doctor'],
   'money': ['money', 'rent', 'bills', 'debt', 'budget'],
@@ -135,10 +253,14 @@ const _cores = <_Feeling, List<String>>{
 const _topicCores = <String, String>{
   'work': 'Work can take up so much space in your head, even after hours.',
   'school': 'Exams and deadlines can make everything feel urgent at once.',
-  'sleep': 'Sleep touches everything, so a calmer wind-down tonight could really help.',
-  'family': 'Family stuff can be complicated precisely because it matters so much.',
-  'relationship': "Relationships stir up big feelings, and it's okay to take time to sort them out.",
-  'friends': 'Friendships can lift us up or weigh on us, sometimes in the same week.',
+  'sleep':
+      'Sleep touches everything, so a calmer wind-down tonight could really help.',
+  'family':
+      'Family stuff can be complicated precisely because it matters so much.',
+  'relationship':
+      "Relationships stir up big feelings, and it's okay to take time to sort them out.",
+  'friends':
+      'Friendships can lift us up or weigh on us, sometimes in the same week.',
   'health': 'Your body is asking for care right now, so go easy on yourself.',
   'money': 'Money worries are stressful because they touch everything else.',
 };
@@ -162,73 +284,163 @@ const _personas = <String, _Persona>{
     positive: ['Yes!', 'Ooh, I love this!', 'Woohoo!'],
     negative: ['Oh, friend.', "Hey, I've got you.", 'Aw, okay.'],
     neutral: ['Hey hey!', 'Ooh, tell me!'],
-    closers: ["What's one tiny thing we can celebrate today?", 'Want to find a small bright spot together?', 'What made you smile even a little?'],
+    closers: [
+      "What's one tiny thing we can celebrate today?",
+      'Want to find a small bright spot together?',
+      'What made you smile even a little?',
+    ],
   ),
   'Gloomy Gus': _Persona(
     positive: ["That's really nice to hear.", 'Oh, that warms me up.'],
     negative: ["I'm here.", 'Mm, I hear you.', "That's a lot to hold."],
     neutral: ['Hello, friend.', "I'm listening."],
-    closers: ['Do you want to tell me more about it?', 'What part feels heaviest right now?', 'Would it help to just sit with it for a moment?'],
+    closers: [
+      'Do you want to tell me more about it?',
+      'What part feels heaviest right now?',
+      'Would it help to just sit with it for a moment?',
+    ],
   ),
   'Zen': _Persona(
     positive: ['How lovely.', 'Wonderful.'],
-    negative: ['Breathe with me for a second.', "Let's slow down together.", 'I hear you.'],
+    negative: [
+      'Breathe with me for a second.',
+      "Let's slow down together.",
+      'I hear you.',
+    ],
     neutral: ['Welcome back.', 'Hello.'],
-    closers: ['What do you notice in your body right now?', 'Can you name one thing you can see and one you can hear?', 'What would feel peaceful for the next ten minutes?'],
+    closers: [
+      'What do you notice in your body right now?',
+      'Can you name one thing you can see and one you can hear?',
+      'What would feel peaceful for the next ten minutes?',
+    ],
   ),
   'Rory': _Persona(
     positive: ['Now that is what I like to hear!', 'Heck yes!'],
-    negative: ['Nobody gets to make you feel small.', "I'm in your corner.", 'Okay, I hear you loud and clear.'],
+    negative: [
+      'Nobody gets to make you feel small.',
+      "I'm in your corner.",
+      'Okay, I hear you loud and clear.',
+    ],
     neutral: ['Hey, champ.', 'Talk to me.'],
-    closers: ["What's one move you can make right now?", 'Want to turn that energy into something useful?', 'Who or what needs a boundary here?'],
+    closers: [
+      "What's one move you can make right now?",
+      'Want to turn that energy into something useful?',
+      'Who or what needs a boundary here?',
+    ],
   ),
   'Anxie': _Persona(
-    positive: ['Oh, that is so good to hear.', 'That makes my heart settle a little too.'],
-    negative: ["It's okay, you're safe here.", 'Oh, I know that feeling.', 'Gently now.'],
+    positive: [
+      'Oh, that is so good to hear.',
+      'That makes my heart settle a little too.',
+    ],
+    negative: [
+      "It's okay, you're safe here.",
+      'Oh, I know that feeling.',
+      'Gently now.',
+    ],
     neutral: ['Hi, it is nice to see you.', 'Hello, take your time.'],
-    closers: ['Can you be a little kind to yourself today?', 'What is one thing that feels manageable right now?', 'Would a slow breath together help?'],
+    closers: [
+      'Can you be a little kind to yourself today?',
+      'What is one thing that feels manageable right now?',
+      'Would a slow breath together help?',
+    ],
   ),
   'Joy': _Persona(
     positive: ['Yay!', 'Eee, that is amazing!', 'Happy dance!'],
     negative: ['Oh no, come here!', 'Aww, big hug!', 'Hey, sunshine.'],
     neutral: ['Hiii!', 'Hello hello!'],
-    closers: ["What's something fun we could plan?", 'Want to hunt for one happy thing today?', 'What song would match this moment?'],
+    closers: [
+      "What's something fun we could plan?",
+      'Want to hunt for one happy thing today?',
+      'What song would match this moment?',
+    ],
   ),
   'Dreamer': _Persona(
     positive: ['Mmm, that sounds dreamy.', 'Oh, how lovely.'],
-    negative: ['Let us float for a moment.', 'Shh, it is okay.', 'Mm, soft breaths.'],
+    negative: [
+      'Let us float for a moment.',
+      'Shh, it is okay.',
+      'Mm, soft breaths.',
+    ],
     neutral: ['Oh, hello there.', 'Mm, welcome back.'],
-    closers: ['What would a cosy evening look like for you?', 'Could you give yourself an early night?', 'If today were a cloud, what shape would it be?'],
+    closers: [
+      'What would a cosy evening look like for you?',
+      'Could you give yourself an early night?',
+      'If today were a cloud, what shape would it be?',
+    ],
   ),
   'Witty': _Persona(
     positive: ['Look at you, thriving.', 'Well, would you look at that.'],
-    negative: ['Ah, the plot thickens.', 'Okay, the universe owes you one.', 'Rough script today.'],
+    negative: [
+      'Ah, the plot thickens.',
+      'Okay, the universe owes you one.',
+      'Rough script today.',
+    ],
     neutral: ['Ah, my favourite human.', 'Well, hello.'],
-    closers: ["What's the funniest tiny detail from today?", 'If this were a sitcom, what happens in the next scene?', 'Want me to roast your to-do list?'],
+    closers: [
+      "What's the funniest tiny detail from today?",
+      'If this were a sitcom, what happens in the next scene?',
+      'Want me to roast your to-do list?',
+    ],
   ),
   'Braveheart': _Persona(
     positive: ['That takes guts, and you did it.', 'Proud of you.'],
-    negative: ['You are stronger than this moment.', 'Stand tall, I am right here.', 'Hey, brave one.'],
+    negative: [
+      'You are stronger than this moment.',
+      'Stand tall, I am right here.',
+      'Hey, brave one.',
+    ],
     neutral: ['Ready when you are.', 'Hello, warrior.'],
-    closers: ["What's one brave little step you could take today?", 'What have you already survived that proves you can handle this?', 'Who could stand beside you on this?'],
+    closers: [
+      "What's one brave little step you could take today?",
+      'What have you already survived that proves you can handle this?',
+      'Who could stand beside you on this?',
+    ],
   ),
   'Curio': _Persona(
     positive: ['Ooh, fascinating.', 'How interesting!'],
-    negative: ['Hmm, that sounds hard.', 'I wonder what is underneath that.', 'Interesting, and heavy.'],
+    negative: [
+      'Hmm, that sounds hard.',
+      'I wonder what is underneath that.',
+      'Interesting, and heavy.',
+    ],
     neutral: ['Ooh, hello.', 'Curious to hear more.'],
-    closers: ['What do you think sparked that feeling?', 'What did today teach you about yourself?', 'If you could ask your feelings one question, what would it be?'],
+    closers: [
+      'What do you think sparked that feeling?',
+      'What did today teach you about yourself?',
+      'If you could ask your feelings one question, what would it be?',
+    ],
   ),
   'Grumbles': _Persona(
-    positive: ['Hmph, fine, that is actually good.', "Don't tell anyone, but I'm glad."],
-    negative: ['Ugh, the worst.', 'Yeah, that stinks.', 'Go on, vent. I can take it.'],
+    positive: [
+      'Hmph, fine, that is actually good.',
+      "Don't tell anyone, but I'm glad.",
+    ],
+    negative: [
+      'Ugh, the worst.',
+      'Yeah, that stinks.',
+      'Go on, vent. I can take it.',
+    ],
     neutral: ['Oh, it is you.', 'Hmph, hello.'],
-    closers: ['Want to grumble about it some more?', 'Who do we need to side-eye today?', 'Snacks first, then problems?'],
+    closers: [
+      'Want to grumble about it some more?',
+      'Who do we need to side-eye today?',
+      'Snacks first, then problems?',
+    ],
   ),
   'Shylo': _Persona(
     positive: ['That is really nice.', 'Mm, I am glad.'],
-    negative: ["I'm here, quietly.", 'Mm, that sounds hard.', 'Take your time.'],
+    negative: [
+      "I'm here, quietly.",
+      'Mm, that sounds hard.',
+      'Take your time.',
+    ],
     neutral: ['Hi.', 'Hello, no rush.'],
-    closers: ['Would some quiet time help?', 'Want to just sit together for a bit?', 'Is there a small, calm thing you could do?'],
+    closers: [
+      'Would some quiet time help?',
+      'Want to just sit together for a bit?',
+      'Is there a small, calm thing you could do?',
+    ],
   ),
 };
 
@@ -289,8 +501,12 @@ _Reading _read(String message) {
     scores[_Feeling.sad] = (scores[_Feeling.sad] ?? 0) + 2;
   }
 
-  final wordCount = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
-  if (scores.containsKey(_Feeling.greeting) && (scores.length > 1 || wordCount > 6)) {
+  final wordCount = text
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty)
+      .length;
+  if (scores.containsKey(_Feeling.greeting) &&
+      (scores.length > 1 || wordCount > 6)) {
     scores.remove(_Feeling.greeting);
   }
 
@@ -346,7 +562,9 @@ String companionReply({
   if (reading.feeling == _Feeling.crisis) return _crisisReply;
 
   final persona = _personas[companionName] ?? _defaultPersona;
-  final rng = Random(Object.hash(message.trim().toLowerCase(), history.length, companionName));
+  final rng = Random(
+    Object.hash(message.trim().toLowerCase(), history.length, companionName),
+  );
   T pick<T>(List<T> items) => items[rng.nextInt(items.length)];
 
   final valence = _negative.contains(reading.feeling)
@@ -375,7 +593,8 @@ String companionReply({
   final closer = pick(persona.closers);
   final shape = rng.nextInt(3);
   String reply;
-  if (reading.feeling == _Feeling.greeting || reading.feeling == _Feeling.askCompanion) {
+  if (reading.feeling == _Feeling.greeting ||
+      reading.feeling == _Feeling.askCompanion) {
     reply = '$core $closer';
   } else if (shape == 0) {
     reply = '$opener $core';
@@ -407,8 +626,9 @@ String friendReply({
     return "I'm really worried about you. Please talk to someone you trust or a "
         'crisis line right now. I care about you.';
   }
-  if (RegExp(r'\b(coffee|walk|lunch|dinner|meet|tomorrow|weekend|tonight|plans?)\b')
-      .hasMatch(text)) {
+  if (RegExp(
+    r'\b(coffee|walk|lunch|dinner|meet|tomorrow|weekend|tonight|plans?)\b',
+  ).hasMatch(text)) {
     return pick([
       "Yes! I'm in, just tell me when.",
       'Sounds perfect. Same place as last time?',
@@ -417,30 +637,65 @@ String friendReply({
   }
   switch (reading.feeling) {
     case _Feeling.greeting:
-      return pick(['Hey you! How is your day going?', 'Hiii! What is new?', 'Hey! Was just thinking about you.']);
+      return pick([
+        'Hey you! How is your day going?',
+        'Hiii! What is new?',
+        'Hey! Was just thinking about you.',
+      ]);
     case _Feeling.askCompanion:
-      return pick(['Pretty good actually! Had a slow morning. You?', 'Doing okay, a bit tired. How about you?']);
+      return pick([
+        'Pretty good actually! Had a slow morning. You?',
+        'Doing okay, a bit tired. How about you?',
+      ]);
     case _Feeling.thanks:
       return pick(['Anytime!', 'Of course, that is what friends are for.']);
     case _Feeling.happy:
-      return pick(['That is amazing, so happy for you!', 'Love that for you!', 'Yesss, you deserve it.']);
+      return pick([
+        'That is amazing, so happy for you!',
+        'Love that for you!',
+        'Yesss, you deserve it.',
+      ]);
     case _Feeling.sad:
     case _Feeling.lonely:
-      return pick(['I am sorry it is a rough one. Want to talk about it?', 'Sending you a big hug. I am here.', 'That sounds hard. Do you want company later?']);
+      return pick([
+        'I am sorry it is a rough one. Want to talk about it?',
+        'Sending you a big hug. I am here.',
+        'That sounds hard. Do you want company later?',
+      ]);
     case _Feeling.anxious:
     case _Feeling.stressed:
-      return pick(['That sounds like a lot. One thing at a time, okay?', 'Ugh, I get that. Want to vent?', 'You have got this. Take a breather first.']);
+      return pick([
+        'That sounds like a lot. One thing at a time, okay?',
+        'Ugh, I get that. Want to vent?',
+        'You have got this. Take a breather first.',
+      ]);
     case _Feeling.angry:
-      return pick(['Okay that would annoy me too.', 'Ugh, that is so frustrating. What happened?']);
+      return pick([
+        'Okay that would annoy me too.',
+        'Ugh, that is so frustrating. What happened?',
+      ]);
     case _Feeling.tired:
-      return pick(['Get some rest tonight, seriously.', 'Early night? I am cheering for it.']);
+      return pick([
+        'Get some rest tonight, seriously.',
+        'Early night? I am cheering for it.',
+      ]);
     case _Feeling.crisis:
     case _Feeling.bored:
     case _Feeling.neutral:
       if (text.trim().endsWith('?')) {
-        return pick(['Hmm, good question. What do you think?', 'Honestly? I would go for it.', 'Let me think and get back to you!']);
+        return pick([
+          'Hmm, good question. What do you think?',
+          'Honestly? I would go for it.',
+          'Let me think and get back to you!',
+        ]);
       }
-      return pick(['Haha fair.', 'That makes sense.', 'Tell me more!', 'Same here honestly.', 'Oh nice, I did not know that.']);
+      return pick([
+        'Haha fair.',
+        'That makes sense.',
+        'Tell me more!',
+        'Same here honestly.',
+        'Oh nice, I did not know that.',
+      ]);
   }
 }
 
@@ -452,38 +707,106 @@ class _TaskIdea {
   final String description;
   final int points;
 
-  Json toJson() => {'title': title, 'description': description, 'points': points};
+  Json toJson() => {
+    'title': title,
+    'description': description,
+    'points': points,
+  };
 }
 
 const _gentleTasks = [
-  _TaskIdea('Text someone you trust', 'Send a short message to a friend and tell them how you really are.', 10),
-  _TaskIdea('Step outside for 10 minutes', 'Get some daylight and fresh air, even just on a doorstep.', 10),
-  _TaskIdea('Write one kind sentence', 'Write down one thing you would say to a friend in your shoes.', 5),
+  _TaskIdea(
+    'Text someone you trust',
+    'Send a short message to a friend and tell them how you really are.',
+    10,
+  ),
+  _TaskIdea(
+    'Step outside for 10 minutes',
+    'Get some daylight and fresh air, even just on a doorstep.',
+    10,
+  ),
+  _TaskIdea(
+    'Write one kind sentence',
+    'Write down one thing you would say to a friend in your shoes.',
+    5,
+  ),
 ];
 const _calmTasks = [
-  _TaskIdea('Try 4-7-8 breathing', 'Do three slow rounds: in for 4, hold for 7, out for 8.', 10),
-  _TaskIdea('Brain-dump for 10 minutes', 'Write every worry down without editing, then close the page.', 15),
-  _TaskIdea('5-4-3-2-1 grounding', 'Name five things you see, four you feel and three you hear.', 10),
+  _TaskIdea(
+    'Try 4-7-8 breathing',
+    'Do three slow rounds: in for 4, hold for 7, out for 8.',
+    10,
+  ),
+  _TaskIdea(
+    'Brain-dump for 10 minutes',
+    'Write every worry down without editing, then close the page.',
+    15,
+  ),
+  _TaskIdea(
+    '5-4-3-2-1 grounding',
+    'Name five things you see, four you feel and three you hear.',
+    10,
+  ),
 ];
 const _movementTasks = [
-  _TaskIdea('Take a 15-minute walk', 'Walk somewhere green if you can and leave your phone in your pocket.', 15),
-  _TaskIdea('Stretch for 10 minutes', 'Loosen your neck, shoulders and back with slow stretches.', 10),
+  _TaskIdea(
+    'Take a 15-minute walk',
+    'Walk somewhere green if you can and leave your phone in your pocket.',
+    15,
+  ),
+  _TaskIdea(
+    'Stretch for 10 minutes',
+    'Loosen your neck, shoulders and back with slow stretches.',
+    10,
+  ),
 ];
 const _connectionTasks = [
-  _TaskIdea('Plan a short catch-up', 'Message a friend and pencil in a coffee or a call this week.', 15),
+  _TaskIdea(
+    'Plan a short catch-up',
+    'Message a friend and pencil in a coffee or a call this week.',
+    15,
+  ),
 ];
 const _restTasks = [
-  _TaskIdea('Screens off before bed', 'Put devices away 30 minutes before sleep and read instead.', 15),
-  _TaskIdea('Make a warm drink', 'Make tea or cocoa and drink it slowly, without multitasking.', 5),
+  _TaskIdea(
+    'Screens off before bed',
+    'Put devices away 30 minutes before sleep and read instead.',
+    15,
+  ),
+  _TaskIdea(
+    'Make a warm drink',
+    'Make tea or cocoa and drink it slowly, without multitasking.',
+    5,
+  ),
 ];
 const _reflectTasks = [
-  _TaskIdea('Journal for 10 minutes', 'Write about one moment from today and how it felt.', 15),
-  _TaskIdea('Write 3 gratitudes', 'Note three small wins or moments you appreciated today.', 15),
+  _TaskIdea(
+    'Journal for 10 minutes',
+    'Write about one moment from today and how it felt.',
+    15,
+  ),
+  _TaskIdea(
+    'Write 3 gratitudes',
+    'Note three small wins or moments you appreciated today.',
+    15,
+  ),
 ];
 const _baseTasks = [
-  _TaskIdea('Drink a full glass of water', 'Refill your glass and finish it before your next task.', 5),
-  _TaskIdea('Tidy one small space', 'Spend 10 minutes clearing a desk, shelf or bedside table.', 10),
-  _TaskIdea('Spend 20 minutes on a hobby', 'Do something just because you enjoy it.', 15),
+  _TaskIdea(
+    'Drink a full glass of water',
+    'Refill your glass and finish it before your next task.',
+    5,
+  ),
+  _TaskIdea(
+    'Tidy one small space',
+    'Spend 10 minutes clearing a desk, shelf or bedside table.',
+    10,
+  ),
+  _TaskIdea(
+    'Spend 20 minutes on a hobby',
+    'Do something just because you enjoy it.',
+    15,
+  ),
 ];
 
 /// Builds `aiMessage` and three `tasks` from the same inputs the Groq prompt
@@ -499,15 +822,26 @@ Json moodInsightsBundle({
 }) {
   final rng = Random(dateKey.hashCode ^ last7.join().hashCode);
   final logged = last7.whereType<int>().toList();
-  final avg = logged.isEmpty ? null : logged.reduce((a, b) => a + b) / logged.length;
+  final avg = logged.isEmpty
+      ? null
+      : logged.reduce((a, b) => a + b) / logged.length;
   final lower = activities.map((a) => a.toLowerCase()).toSet();
-  final booster = boosters.isNotEmpty ? boosters.first['activity'] as String : 'a walk';
-  final stressSignals = lower.intersection({'stressed', 'anxious', 'busy day', 'work'}).isNotEmpty ||
+  final booster = boosters.isNotEmpty
+      ? boosters.first['activity'] as String
+      : 'a walk';
+  final stressSignals =
+      lower.intersection({
+        'stressed',
+        'anxious',
+        'busy day',
+        'work',
+      }).isNotEmpty ||
       journalTags.any((t) => t == 'bad' || t == 'terrible');
 
   String message;
   if (avg == null) {
-    message = 'Log a few moods this week and I will start spotting patterns for you. '
+    message =
+        'Log a few moods this week and I will start spotting patterns for you. '
         'How are you feeling right now?';
   } else if (trendDirection == 'improving') {
     message = trendPercent != 0
@@ -516,7 +850,8 @@ Json moodInsightsBundle({
         : 'Things are trending up this week. Keep leaning on ${booster.toLowerCase()}; '
               'what made today feel lighter?';
   } else if (trendDirection == 'declining') {
-    message = 'This week has felt heavier than last, and that is okay. '
+    message =
+        'This week has felt heavier than last, and that is okay. '
         '${_capitalize(booster.toLowerCase())} has helped before; could you fit a little in today?';
   } else {
     message = avg >= 6
@@ -529,9 +864,14 @@ Json moodInsightsBundle({
   final pool = <_TaskIdea>[
     if (avg != null && avg <= 5) ..._gentleTasks,
     if (stressSignals) ..._calmTasks,
-    if (lower.contains('exercise') || lower.contains('outdoors') || booster == 'Exercise') ..._movementTasks,
-    if (lower.contains('bad sleep') || lower.contains('good sleep')) ..._restTasks,
-    if (lower.contains('social') || lower.contains('family time')) ..._connectionTasks,
+    if (lower.contains('exercise') ||
+        lower.contains('outdoors') ||
+        booster == 'Exercise')
+      ..._movementTasks,
+    if (lower.contains('bad sleep') || lower.contains('good sleep'))
+      ..._restTasks,
+    if (lower.contains('social') || lower.contains('family time'))
+      ..._connectionTasks,
     ..._reflectTasks,
     ..._baseTasks,
   ];
@@ -558,14 +898,33 @@ String detectMood(List<Json> history) {
   }
   final avg = levels.reduce((a, b) => a + b) / levels.length;
   final activities = history
-      .expand((h) => (h['activities'] as List? ?? const []).map((a) => a.toString().toLowerCase()))
+      .expand(
+        (h) => (h['activities'] as List? ?? const []).map(
+          (a) => a.toString().toLowerCase(),
+        ),
+      )
       .toSet();
-  final stressed = activities.intersection({'stressed', 'anxious', 'busy day', 'argument'}).isNotEmpty;
+  final stressed = activities.intersection({
+    'stressed',
+    'anxious',
+    'busy day',
+    'argument',
+  }).isNotEmpty;
   final low = activities.intersection({'sad', 'bad sleep', 'sick'}).isNotEmpty;
 
-  if (avg >= 4.3) return stressed ? 'Upbeat overall, with a little stress at the edges' : 'Bright and upbeat';
-  if (avg >= 3.5) return stressed ? 'Mostly positive, with some stress mixed in' : 'Mostly positive and steady';
-  if (avg >= 2.7) return stressed ? 'Mixed, with ups and downs and some stress' : 'Mixed, with ups and downs';
-  if (avg >= 1.8) return low ? 'A bit low and drained' : 'Low energy and a little flat';
+  if (avg >= 4.3)
+    return stressed
+        ? 'Upbeat overall, with a little stress at the edges'
+        : 'Bright and upbeat';
+  if (avg >= 3.5)
+    return stressed
+        ? 'Mostly positive, with some stress mixed in'
+        : 'Mostly positive and steady';
+  if (avg >= 2.7)
+    return stressed
+        ? 'Mixed, with ups and downs and some stress'
+        : 'Mixed, with ups and downs';
+  if (avg >= 1.8)
+    return low ? 'A bit low and drained' : 'Low energy and a little flat';
   return 'Heavy and low, a tough stretch';
 }
