@@ -109,10 +109,18 @@ function normalizeReply(text) {
     .replace(/^['"\s]+|['"\s]+$/g, '')
     .trim();
   if (!clean) return 'I hear you. Want to tell me a bit more?';
-  const sentences = clean.match(/[^.!?]+[.!?]?/g) || [clean];
-  // Each match keeps its leading space, so trim before joining to avoid
-  // double spaces between sentences.
-  let shortReply = sentences.slice(0, 2).map((s) => s.trim()).join(' ') || clean;
+  const sentences = (clean.match(/[^.!?]+[.!?]?/g) || [clean]).map((s) => s.trim()).filter(Boolean);
+  // Keep whole sentences while they fit. GPT-OSS writes long sentences, and
+  // dropping the second one reads better than cutting it off mid-thought.
+  let fitted = '';
+  for (const sentence of sentences.slice(0, 2)) {
+    const next = fitted ? `${fitted} ${sentence}` : sentence;
+    if (next.length > 220 || next.split(' ').length > 34) break;
+    fitted = next;
+  }
+  if (fitted) return fitted;
+  // Only a first sentence that is too long on its own gets clipped.
+  let shortReply = sentences[0] || clean;
   if (shortReply.length > 220) {
     const clipped = shortReply.slice(0, 217);
     const atWord = clipped.slice(0, clipped.lastIndexOf(' ')).trim();

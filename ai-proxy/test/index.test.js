@@ -82,6 +82,19 @@ test('chat sends the persona, recent history and message to Groq', async () => {
   assert.equal(sent.messages.at(-1).content, 'Had a calm walk today');
 });
 
+test('chat drops a second sentence that would not fit instead of cutting it', async () => {
+  const first = 'Congratulations on the finish, let the quiet after a big push settle into something gentle and slow.';
+  groqReply = `${first} How do you usually like to unwind and recharge once a long, demanding project finally wraps up and the evening is yours again?`;
+  const { reply } = await (await call('/chat', { message: 'hi' })).json();
+  assert.equal(reply, first);
+
+  groqReply = `${'word '.repeat(60).trim()}.`;
+  const clipped = (await (await call('/chat', { message: 'hi' })).json()).reply;
+  assert.ok(clipped.endsWith('...'));
+  assert.ok(clipped.length <= 220);
+  assert.ok(clipped.split(' ').length <= 34);
+});
+
 test('reasoning options are sent only to GPT-OSS models', async () => {
   groqReply = 'Sounds good.';
   await call('/chat', { message: 'hi' }, { env: { ...env, GROQ_MODEL: 'qwen/qwen3.8-27b' } });
