@@ -3,9 +3,13 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../demo/demo_config.dart';
+
 const String kBackendBaseUrl = String.fromEnvironment(
   'BACKEND_BASE_URL',
-  defaultValue: 'https://moodiary-3meam.ondigitalocean.app',
+  defaultValue: kDemoMode
+      ? kDemoApiBaseUrl
+      : 'https://moodiary-3meam.ondigitalocean.app',
 );
 
 class AuthException implements Exception {
