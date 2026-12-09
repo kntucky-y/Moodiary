@@ -1,9 +1,14 @@
 name: Deploy web demo
 
 # Builds the Flutter web app in demo mode (in-browser API with sample data)
-# and publishes it to GitHub Pages. AI features call the Groq proxy in
-# ai-proxy/ when the AI_PROXY_URL repository variable is set; without it they
-# use the on-device fallback.
+# and publishes it to Cloudflare at https://demo.moodiary.workers.dev, as set
+# in moodiary/wrangler.toml. AI features call the Groq proxy in ai-proxy/ when
+# the AI_PROXY_URL repository variable is set; without it they use the
+# on-device fallback.
+#
+# Deploying needs the CLOUDFLARE_API_TOKEN secret and the
+# CLOUDFLARE_ACCOUNT_ID variable. Without the token the app is still built and
+# tested, and only the deploy step is skipped.
 
 on:
   push:
@@ -15,22 +20,24 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: demo-deploy
   cancel-in-progress: true
 
 env:
   FLUTTER_VERSION: 3.44.4
+  WRANGLER_VERSION: 4.86.0
 
 jobs:
-  build:
+  deploy:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: moodiary
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v4
 
@@ -53,20 +60,17 @@ jobs:
         run: |
           flutter build web --release \
             --dart-define=DEMO_MODE=true \
-            --dart-define=AI_PROXY_URL="$AI_PROXY_URL" \
-            --base-href "/${GITHUB_REPOSITORY#*/}/"
+            --dart-define=AI_PROXY_URL="$AI_PROXY_URL"
 
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/setup-node@v4
+        if: env.CLOUDFLARE_API_TOKEN != ''
         with:
-          path: moodiary/build/web
+          node-version: 22
 
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Deploy to Cloudflare
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: npx --yes "wrangler@$WRANGLER_VERSION" deploy
+
+      - name: Note the skipped deploy
+        if: env.CLOUDFLARE_API_TOKEN == ''
+        run: echo "::notice::CLOUDFLARE_API_TOKEN is not set, so the build was not deployed."
