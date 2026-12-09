@@ -19,6 +19,7 @@ import '../../utils/transitions.dart';
 import '../../utils/user_cache.dart';
 import '../../widgets/app_sidebar.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/motion.dart';
 import '../app_shell.dart';
 import '../calendar/calendar_screen.dart';
 import '../companion/companion_screen.dart';
@@ -865,9 +866,12 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
         separatorBuilder: (context, index) => const SizedBox(width: 12),
         itemBuilder: (context, index) {
           final resource = _featuredResources[index];
-          return _GuideCard(
-            resource: resource,
-            onTap: () => _launchUrl(resource['url'] as String? ?? ''),
+          return Reveal(
+            id: 'guide-${resource['id']}',
+            child: _GuideCard(
+              resource: resource,
+              onTap: () => _launchUrl(resource['url'] as String? ?? ''),
+            ),
           );
         },
       ),
@@ -917,55 +921,58 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
         .map(
           (resource) => Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            child: GlassCard(
-              borderRadius: BorderRadius.circular(20),
-              backgroundColor: context.mdGlassSurface,
-              borderColor: context.mdGlassBorder,
-              onTap: () => _launchUrl(resource['url'] as String? ?? ''),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              resource['title'] as String? ?? '',
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: context.mdPrimaryText,
-                                  ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              resource['category'] as String? ?? '',
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(color: context.mdSecondaryText),
-                            ),
-                          ],
+            child: Reveal(
+              id: 'resource-${resource['id']}',
+              child: GlassCard(
+                borderRadius: BorderRadius.circular(20),
+                backgroundColor: context.mdGlassSurface,
+                borderColor: context.mdGlassBorder,
+                onTap: () => _launchUrl(resource['url'] as String? ?? ''),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                resource['title'] as String? ?? '',
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: context.mdPrimaryText,
+                                    ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                resource['category'] as String? ?? '',
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(color: context.mdSecondaryText),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      Icon(
-                        Icons.open_in_new,
-                        size: 20,
-                        color: context.mdSecondaryText,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    resource['description'] as String? ?? '',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: context.mdSecondaryText,
-                      height: 1.35,
+                        Icon(
+                          Icons.open_in_new,
+                          size: 20,
+                          color: context.mdSecondaryText,
+                        ),
+                      ],
                     ),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
+                    const SizedBox(height: 8),
+                    Text(
+                      resource['description'] as String? ?? '',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: context.mdSecondaryText,
+                        height: 1.35,
+                      ),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
