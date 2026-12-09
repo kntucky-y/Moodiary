@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
 import '../../services/session_store.dart';
+import '../../widgets/motion.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -255,40 +256,43 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             ),
                           ),
                           onDismissed: (_) => _deleteItem(id),
-                          child: ListTile(
-                            leading: Icon(_icon(item)),
-                            title: Text(
-                              _title(item),
-                              style: TextStyle(
-                                fontWeight: isRead
-                                    ? FontWeight.w500
-                                    : FontWeight.w800,
+                          child: Reveal(
+                            id: 'notification-$id',
+                            child: ListTile(
+                              leading: Icon(_icon(item)),
+                              title: Text(
+                                _title(item),
+                                style: TextStyle(
+                                  fontWeight: isRead
+                                      ? FontWeight.w500
+                                      : FontWeight.w800,
+                                ),
                               ),
-                            ),
-                            subtitle: Text(
-                              _subtitle(item),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            trailing: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                if (createdAt != null)
-                                  Text(
-                                    '${createdAt.month.toString().padLeft(2, '0')}/${createdAt.day.toString().padLeft(2, '0')}',
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.bodySmall,
-                                  ),
-                                if (!isRead)
-                                  TextButton(
-                                    onPressed: id.isEmpty
-                                        ? null
-                                        : () => _markAsRead(id),
-                                    child: const Text('Mark read'),
-                                  ),
-                              ],
+                              subtitle: Text(
+                                _subtitle(item),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  if (createdAt != null)
+                                    Text(
+                                      '${createdAt.month.toString().padLeft(2, '0')}/${createdAt.day.toString().padLeft(2, '0')}',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodySmall,
+                                    ),
+                                  if (!isRead)
+                                    TextButton(
+                                      onPressed: id.isEmpty
+                                          ? null
+                                          : () => _markAsRead(id),
+                                      child: const Text('Mark read'),
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
                         );
