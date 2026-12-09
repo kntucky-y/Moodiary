@@ -9,6 +9,10 @@
 <img alt="MongoDB" src="https://img.shields.io/badge/MongoDB-Mongoose-47a248?style=flat-square&labelColor=2f2b3d&logo=mongodb&logoColor=white" />
 <img alt="Socket.io" src="https://img.shields.io/badge/Socket.io-realtime-a68cf0?style=flat-square&labelColor=2f2b3d&logo=socketdotio&logoColor=white" />
 
+<br />
+
+<a href="https://kntucky-y.github.io/Moodiary/"><img alt="Live demo: try it in your browser" src="https://img.shields.io/badge/Live_demo-try_it_in_your_browser-8b74c8?style=for-the-badge&labelColor=2f2b3d" /></a>
+
 </div>
 
 <br />
