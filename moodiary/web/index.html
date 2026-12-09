@@ -18,21 +18,105 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Moodiary is a mood journal with AI companions, mood insights and a supportive community.">
+  <meta name="theme-color" content="#F7F5F2">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="moodiary">
+  <meta name="apple-mobile-web-app-title" content="Moodiary">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>moodiary</title>
+  <title>Moodiary</title>
   <link rel="manifest" href="manifest.json">
+
+  <script>
+    // Pick the theme before the first paint so the loading screen matches
+    // the app: the saved choice wins, otherwise the app's light default.
+    (function () {
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem('flutter.app_theme_mode')); } catch (e) {}
+      var dark = saved === 'dark' ||
+        (saved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      if (dark) {
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0C0F17');
+      }
+    })();
+  </script>
+
+  <style>
+    :root {
+      --bg: #F7F5F2;
+      --text: #2C2C2C;
+      --muted: #6B6B76;
+      --accent: #9B7FDB;
+    }
+    :root[data-theme="dark"] {
+      --bg: #0C0F17;
+      --text: #ECEFEA;
+      --muted: #A3A7B4;
+      --accent: #B49CF0;
+    }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+    }
+    #loading {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      transition: opacity 300ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #loading.done {
+      opacity: 0;
+      pointer-events: none;
+    }
+    #loading img {
+      width: 72px;
+      height: 72px;
+      border-radius: 20px;
+      animation: breathe 1600ms cubic-bezier(0.22, 1, 0.36, 1) infinite alternate;
+    }
+    #loading p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    @keyframes breathe {
+      from { transform: scale(0.94); opacity: 0.7; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #loading img { animation: none; }
+      #loading { transition: none; }
+    }
+  </style>
 </head>
 <body>
+  <div id="loading" role="status" aria-live="polite">
+    <img src="icons/Icon-192.png" alt="">
+    <p>Loading Moodiary…</p>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var loading = document.getElementById('loading');
+      loading.classList.add('done');
+      setTimeout(function () { loading.remove(); }, 400);
+    });
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader
