@@ -15,6 +15,7 @@ const { normalizeEmail } = require('../utils/email');
 const User = require('../models/User');
 const Friendship = require('../models/Friendship');
 const MoodLog = require('../models/Mood');
+const PendingSignup = require('../models/PendingSignup');
 
 const userId = '507f1f77bcf86cd799439011';
 const token = jwt.sign({ userId }, process.env.JWT_SECRET);
@@ -129,8 +130,9 @@ test('deleting an account clears every collection that holds user data', async (
   const removed = t.mock.method(User, 'findByIdAndDelete', async () => ({}));
   const cleanup = t.mock.method(mongoose.model('ForumPost'), 'updateMany', async () => ({}));
 
-  // A new model fails this test until account deletion covers it.
-  const names = mongoose.modelNames().filter((name) => name !== 'User');
+  // A new model fails this test until account deletion covers it. A pending
+  // sign-up belongs to no account and expires by itself.
+  const names = mongoose.modelNames().filter((name) => !['User', 'PendingSignup'].includes(name));
   const deletes = names.map((name) => [
     name,
     t.mock.method(mongoose.model(name), 'deleteMany', async () => ({})),
@@ -215,4 +217,66 @@ test('resetting the password signs out every device', async (t) => {
 test('logins stop working when the account is gone', async (t) => {
   t.mock.method(User, 'findById', async () => null);
   assert.equal((await send('POST', '/api/moods', {})).status, 401);
+});
+
+test('sign-up creates the account only after the emailed code', async (t) => {
+  process.env.MAILGUN_API_KEY = 'test-only';
+  process.env.MAILGUN_DOMAIN = 'mg.example.com';
+  const realFetch = globalThis.fetch;
+  let mailWorks = true;
+  let sent;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (!String(url).startsWith('https://api.mailgun.net/')) return realFetch(url, options);
+    sent = options.body;
+    return new Response('', { status: mailWorks ? 200 : 500 });
+  });
+
+  let row;
+  t.mock.method(User, 'findOne', async () => null);
+  const waiting = t.mock.method(PendingSignup, 'countDocuments', async () => 0);
+  const dropped = t.mock.method(PendingSignup, 'deleteOne', async () => ({}));
+  t.mock.method(PendingSignup, 'deleteMany', async () => ({}));
+  t.mock.method(PendingSignup, 'create', async (doc) => (row = new PendingSignup(doc)));
+  t.mock.method(PendingSignup, 'findOneAndUpdate', async (filter) => {
+    if (filter._id !== row._id || row.attempts >= filter.attempts.$lt) return null;
+    row.attempts += 1;
+    return row;
+  });
+  const created = t.mock.method(User, 'create', async (doc) => new User(doc));
+
+  const form = { name: 'Buy <b>now</b>', email: 'Ana@Example.com', password: 'long-enough' };
+  const signUp = () => send('POST', '/api/auth/register', form);
+  const verify = (signupId, code) => send('POST', '/api/auth/verify-email', { signupId, code });
+
+  const res = await signUp();
+  assert.equal(res.status, 202);
+  const body = await res.json();
+  assert.deepEqual(Object.keys(body).sort(), ['email', 'signupId']);
+  assert.equal(created.mock.callCount(), 0);
+  assert.equal(sent.get('to'), 'ana@example.com');
+  assert.ok(!sent.get('html').includes('Buy'));
+  const code = sent.get('html').match(/\b\d{6}\b/)[0];
+  assert.ok(!JSON.stringify(row).includes(code));
+
+  const wrong = code === '111111' ? '222222' : '111111';
+  assert.equal((await verify({ $ne: '' }, code)).status, 400);
+  assert.equal((await verify(body.signupId, wrong)).status, 400);
+  assert.equal(created.mock.callCount(), 0);
+
+  const good = await verify(body.signupId, code);
+  assert.equal(good.status, 201);
+  assert.ok((await good.json()).token);
+  assert.equal(created.mock.calls[0].arguments[0].email, 'ana@example.com');
+
+  // The right code is refused once the guesses are used up.
+  row.attempts = 5;
+  assert.equal((await verify(body.signupId, code)).status, 400);
+
+  mailWorks = false;
+  t.mock.method(console, 'error', () => {});
+  assert.equal((await signUp()).status, 502);
+  assert.equal(dropped.mock.callCount(), 1);
+
+  waiting.mock.mockImplementation(async () => 3);
+  assert.equal((await signUp()).status, 429);
 });

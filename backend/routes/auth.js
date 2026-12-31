@@ -4,11 +4,20 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 
 const User = require('../models/User');
+const PendingSignup = require('../models/PendingSignup');
 const auth = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rate_limit');
-const { normalizeEmail, sendPasswordResetEmail } = require('../utils/email');
+const {
+  normalizeEmail,
+  sendPasswordResetEmail,
+  sendVerificationEmail,
+} = require('../utils/email');
 const { endSessions, signToken } = require('../utils/session');
 const { disconnectUser } = require('../socket');
+
+const CODE_LIFETIME_MS = 10 * 60 * 1000;
+const MAX_CODE_ATTEMPTS = 5;
+const MAX_PENDING_PER_EMAIL = 3;
 
 const loginLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
@@ -19,9 +28,17 @@ const loginLimiter = createRateLimiter({
 
 const registerLimiter = createRateLimiter({
   windowMs: 60 * 60 * 1000,
-  max: 3,
+  // Asking for a new code counts too.
+  max: 10,
   message: 'Too many sign-up attempts. Please try again later.',
   keyGenerator: (req) => `register:${req.ip}`,
+});
+
+const verifyEmailLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  message: 'Too many attempts. Please try again later.',
+  keyGenerator: (req) => `verify-email:${req.ip}`,
 });
 
 const passwordResetLimiter = createRateLimiter({
@@ -57,7 +74,7 @@ const respondWithAuth = (res, user, status = 200) => {
 const hashToken = (token) =>
   crypto.createHash('sha256').update(token).digest('hex');
 
-const generateResetCode = () =>
+const generateCode = () =>
   crypto.randomInt(100000, 1000000).toString();
 
 const ensurePasswordStrength = (password) =>
@@ -95,18 +112,88 @@ router.post('/register', registerLimiter, async (req, res) => {
       return res.status(409).json({ error: 'Email already in use' });
     }
 
-    const hashed = await bcrypt.hash(password, 12);
-    const user = await User.create({
+    const waiting = await PendingSignup.countDocuments({
+      email,
+      expiresAt: { $gt: new Date() },
+    });
+    if (waiting >= MAX_PENDING_PER_EMAIL) {
+      return res
+        .status(429)
+        .json({ error: 'Too many codes sent. Please try again in 10 minutes.' });
+    }
+
+    // Each sign-up gets its own ID and code, so nobody can change the password
+    // of a sign-up someone else started for the same email.
+    const code = generateCode();
+    const pending = await PendingSignup.create({
       name,
       email,
-      password: hashed,
-      provider: 'local',
+      password: await bcrypt.hash(password, 12),
+      codeHash: hashToken(code),
+      expiresAt: new Date(Date.now() + CODE_LIFETIME_MS),
     });
 
-    respondWithAuth(res, user, 201);
+    try {
+      await sendVerificationEmail({ to: email, code });
+    } catch (err) {
+      console.error('Verification email send failed', err);
+      await PendingSignup.deleteOne({ _id: pending._id });
+      return res
+        .status(502)
+        .json({ error: 'We could not send the code. Please try again.' });
+    }
+
+    res.status(202).json({ signupId: pending._id, email });
   } catch (err) {
     console.error('Registration error', err);
     res.status(500).json({ error: 'Unable to register at this time' });
+  }
+});
+
+// POST /api/auth/verify-email
+router.post('/verify-email', verifyEmailLimiter, async (req, res) => {
+  try {
+    const { signupId, code } = req.body;
+    if (typeof signupId !== 'string' || typeof code !== 'string' ||
+        !/^\d{6}$/.test(code)) {
+      return res.status(400).json({ error: 'Enter the 6-digit code' });
+    }
+
+    // Counting the attempt in the same step stops parallel guesses.
+    const pending = await PendingSignup.findOneAndUpdate(
+      {
+        _id: signupId,
+        attempts: { $lt: MAX_CODE_ATTEMPTS },
+        expiresAt: { $gt: new Date() },
+      },
+      { $inc: { attempts: 1 } },
+    );
+    if (!pending) {
+      return res
+        .status(400)
+        .json({ error: 'This code no longer works. Please ask for a new one.' });
+    }
+    if (pending.codeHash !== hashToken(code)) {
+      return res.status(400).json({
+        error: 'That code is not right. Check the newest email from us.',
+      });
+    }
+
+    const user = await User.create({
+      name: pending.name,
+      email: pending.email,
+      password: pending.password,
+      provider: 'local',
+    });
+    await PendingSignup.deleteMany({ email: pending.email });
+
+    respondWithAuth(res, user, 201);
+  } catch (err) {
+    if (err?.code === 11000) {
+      return res.status(409).json({ error: 'Email already in use' });
+    }
+    console.error('Email verification error', err);
+    res.status(500).json({ error: 'Unable to confirm your email at this time' });
   }
 });
 
@@ -158,9 +245,9 @@ router.post('/forgot-password', passwordResetLimiter, async (req, res) => {
       });
     }
 
-    const resetCode = generateResetCode();
+    const resetCode = generateCode();
     user.resetToken = hashToken(resetCode);
-    user.resetTokenExpires = new Date(Date.now() + 10 * 60 * 1000);
+    user.resetTokenExpires = new Date(Date.now() + CODE_LIFETIME_MS);
     await user.save();
 
     sendPasswordResetEmail({
