@@ -163,6 +163,10 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                     onPressed: _isBusy || _codeController.text.length != 6
                         ? null
                         : _submit,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: theme.colorScheme.primary,
+                      foregroundColor: theme.colorScheme.onPrimary,
+                    ),
                     child: _isSubmitting
                         ? const SizedBox(
                             width: 22,
