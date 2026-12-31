@@ -280,3 +280,13 @@ test('sign-up creates the account only after the emailed code', async (t) => {
   waiting.mock.mockImplementation(async () => 3);
   assert.equal((await signUp()).status, 429);
 });
+
+test('an account cannot move to an unconfirmed email', async (t) => {
+  const user = { _id: userId, email: 'ana@example.com', save: async () => {} };
+  t.mock.method(User, 'findById', async () => user);
+  const res = await send('PATCH', `/api/users/${userId}`, {
+    email: 'someone@example.com', currentPassword: 'long-enough',
+  });
+  assert.equal(res.status, 400);
+  assert.equal(user.email, 'ana@example.com');
+});

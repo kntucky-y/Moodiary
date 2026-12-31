@@ -581,26 +581,11 @@ router.patch('/:id', auth, async (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    // Check current password if trying to change email
+    // The new address would be unconfirmed, and the app has no code step for it.
     if (email && email !== user.email) {
-      if (!currentPassword) {
-        return res
-          .status(400)
-          .json({ error: 'Current password required to change email' });
-      }
-
-      const match = await bcrypt.compare(currentPassword, user.password);
-      if (!match) {
-        return res.status(401).json({ error: 'Incorrect current password' });
-      }
-
-      // Check if new email is already in use
-      const existing = await User.findOne({ email });
-      if (existing) {
-        return res.status(409).json({ error: 'Email already in use' });
-      }
-
-      user.email = email;
+      return res
+        .status(400)
+        .json({ error: 'Changing your email is not available yet' });
     }
 
     // Update name
