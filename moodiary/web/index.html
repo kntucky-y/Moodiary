@@ -163,6 +163,8 @@
 
       .device {
         position: relative;
+        /* Fixed, since .device-box is already the scaled size. */
+        width: 417px;
         padding: 12px;
         border-radius: calc(var(--screen-h) * 0.0645 + 12px);
         background: var(--bezel);
