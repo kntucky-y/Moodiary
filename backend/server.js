@@ -44,7 +44,6 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     groqKeyLoaded: !!groqKey,
-    groqKeyPrefix: groqKey ? groqKey.slice(0, 8) + '...' : null,
     groqModel: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
   });
 });
