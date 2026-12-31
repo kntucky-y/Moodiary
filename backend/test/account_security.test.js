@@ -233,7 +233,6 @@ test('sign-up creates the account only after the emailed code', async (t) => {
 
   let row;
   t.mock.method(User, 'findOne', async () => null);
-  const waiting = t.mock.method(PendingSignup, 'countDocuments', async () => 0);
   const dropped = t.mock.method(PendingSignup, 'deleteOne', async () => ({}));
   t.mock.method(PendingSignup, 'deleteMany', async () => ({}));
   t.mock.method(PendingSignup, 'create', async (doc) => (row = new PendingSignup(doc)));
@@ -276,9 +275,16 @@ test('sign-up creates the account only after the emailed code', async (t) => {
   t.mock.method(console, 'error', () => {});
   assert.equal((await signUp()).status, 502);
   assert.equal(dropped.mock.callCount(), 1);
+});
 
-  waiting.mock.mockImplementation(async () => 3);
-  assert.equal((await signUp()).status, 429);
+test('one email address can only be sent so many codes', async () => {
+  // Every call comes from a new address and stops at the password check.
+  const statuses = await Promise.all(Array.from({ length: 21 }, async () =>
+    (await send('POST', '/api/auth/register', {
+      name: 'Ana', email: 'flood@example.com', password: 'short',
+    })).status));
+  assert.equal(statuses.filter((status) => status === 400).length, 20);
+  assert.equal(statuses.filter((status) => status === 429).length, 1);
 });
 
 test('an account cannot move to an unconfirmed email', async (t) => {

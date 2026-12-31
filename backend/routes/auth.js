@@ -17,7 +17,6 @@ const { disconnectUser } = require('../socket');
 
 const CODE_LIFETIME_MS = 10 * 60 * 1000;
 const MAX_CODE_ATTEMPTS = 5;
-const MAX_PENDING_PER_EMAIL = 3;
 
 const loginLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
@@ -32,6 +31,16 @@ const registerLimiter = createRateLimiter({
   max: 10,
   message: 'Too many sign-up attempts. Please try again later.',
   keyGenerator: (req) => `register:${req.ip}`,
+});
+
+// Limits emails to one address from many places. Kept above registerLimiter's
+// max, so one client alone cannot block someone else's sign-up.
+const registerEmailLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  message: 'Too many codes sent to this email. Please try again later.',
+  keyGenerator: (req) =>
+    `register-email:${normalizeEmail(req.body.email) || req.ip}`,
 });
 
 const verifyEmailLimiter = createRateLimiter({
@@ -84,7 +93,7 @@ const normalizePushToken = (token) =>
   typeof token === 'string' ? token.trim() : '';
 
 // POST /api/auth/register
-router.post('/register', registerLimiter, async (req, res) => {
+router.post('/register', registerLimiter, registerEmailLimiter, async (req, res) => {
   try {
     const { name, password } = req.body;
 
@@ -110,16 +119,6 @@ router.post('/register', registerLimiter, async (req, res) => {
     const existing = await User.findOne({ email });
     if (existing) {
       return res.status(409).json({ error: 'Email already in use' });
-    }
-
-    const waiting = await PendingSignup.countDocuments({
-      email,
-      expiresAt: { $gt: new Date() },
-    });
-    if (waiting >= MAX_PENDING_PER_EMAIL) {
-      return res
-        .status(429)
-        .json({ error: 'Too many codes sent. Please try again in 10 minutes.' });
     }
 
     // Each sign-up gets its own ID and code, so nobody can change the password
