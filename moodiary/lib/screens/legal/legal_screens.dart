@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../demo/demo_config.dart';
+
 class LegalScreens {
   static Widget privacyPolicy() {
     return SingleChildScrollView(
@@ -12,36 +14,44 @@ class LegalScreens {
             style: Theme.of(_context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 16),
+          if (kDemoMode)
+            _buildSection(
+              'This Demo',
+              'The demo has no accounts server. What you enter stays in this browser, except for the AI and map requests described under "Services We Use".',
+            ),
           _buildSection(
             'Introduction',
-            'Moodiary ("we" or "us" or "our") operates the Moodiary mobile application (the "Service"). This page informs you of our policies regarding the collection, use, and disclosure of personal data when you use our Service and the choices you have associated with that data.',
+            'Moodiary is a student project for tracking your mood and writing a journal. This page explains what we keep, who else handles it, and how to delete it.',
           ),
           _buildSection(
-            'Information Collection and Use',
-            'We collect several different types of information for various purposes to provide and improve our Service to you.',
+            'What We Keep',
+            '• Account: name, email address and a scrambled (hashed) password\n'
+                '• Profile: bio, photo and personality test results\n'
+                '• Moods and journal: your entries and activities\n'
+                '• Messages: chats with friends and with your AI companion\n'
+                '• Community: forum posts, comments, likes and reports\n'
+                '• Notifications: past notifications and, on phones, a token that lets us send them',
           ),
           _buildSection(
-            'Types of Data Collected:',
-            '• Account Information: Name, email address, password\n'
-                '• Profile Data: Bio, avatar image, location\n'
-                '• Mood & Journal Data: Mood entries, journal posts, activity logs\n'
-                '• Device Information: Device type, OS version, unique device identifiers\n'
-                '• Usage Data: Pages visited, time spent, features used\n'
-                '• Push Notification Tokens: For delivering notifications',
+            'What Other People Can See',
+            'Your email address and journal are never shown to other users. People can find you in suggestions, by name, or by typing your full email address. They can see your name, photo and bio. Friends can also see your latest mood. Forum posts and comments show your name unless you post anonymously. If you make your profile public, anyone can see your latest mood, streak, personality type, partner and forum posts that are not anonymous.',
           ),
           _buildSection(
-            'Use of Data',
-            'Moodiary uses the collected data for various purposes:\n'
-                '• To provide and maintain our Service\n'
-                '• To notify you about changes to our Service\n'
-                '• To allow you to participate in interactive features\n'
-                '• To provide customer support\n'
-                '• To gather analysis or valuable information for improving the Service\n'
-                '• To monitor the usage of our Service',
+            'Services We Use',
+            '• Groq creates the AI replies, insights and suggestions. It receives your messages to the AI companion, your recent moods and activities, and short parts of recent journal entries. We do not send your name or email address, but please leave out details you do not want to share.\n'
+                '• OpenStreetMap services show the map and find nearby clinics. They receive the location you search. We do not save your location.\n'
+                '• MongoDB Atlas stores the data and Railway runs the server.\n'
+                '• Mailgun sends account emails and weekly reports.\n'
+                '• Google Firebase delivers phone notifications, which can include message text.\n'
+                'We do not sell your data or show ads.',
           ),
           _buildSection(
-            'Security of Data',
-            'The security of your data is important to us but remember that no method of transmission over the Internet or method of electronic storage is 100% secure. While we strive to use commercially acceptable means to protect your Personal Data, we cannot guarantee its absolute security.',
+            'Deleting Your Data',
+            'You can delete your account in Settings, under Account management. This removes your profile, moods, journal, posts, comments and chats, including the chats your friends see. We keep reports other people made about your account, for safety.',
+          ),
+          _buildSection(
+            'Security',
+            'Data is encrypted while it travels between the app and our server. Journals and chats are not end-to-end encrypted, so whoever runs Moodiary could technically read them. No service can promise perfect security.',
           ),
           _buildSection(
             'Contact Us',
