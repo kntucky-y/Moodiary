@@ -44,6 +44,9 @@ test('people never see internal error text', async (t) => {
   const journal = await send('GET', '/api/journal');
   assert.equal(journal.status, 500);
   assert.doesNotMatch(await journal.text(), /E11000/);
+  const logged = JSON.stringify(console.error.mock.calls.at(-1).arguments);
+  assert.match(logged, /journal\.js/);
+  assert.doesNotMatch(logged, /E11000/, 'values stay out of the log too');
 
   t.mock.method(ChatHistory, 'findOne', async () => null);
   const realFetch = globalThis.fetch;
