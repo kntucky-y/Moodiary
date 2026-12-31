@@ -1,127 +1,21 @@
-const nodemailer = require('nodemailer');
-
-let transporter;
 const MAIL_SEND_TIMEOUT_MS = Number(process.env.MAIL_SEND_TIMEOUT_MS || 15000);
-const RESEND_API_URL = 'https://api.resend.com/emails';
+const MAILGUN_API_URL = 'https://api.mailgun.net/v3';
 
-const readEnv = (keys) => {
-  for (const key of keys) {
-    const value = process.env[key];
-    if (typeof value === 'string' && value.trim()) {
-      return value.trim();
-    }
-  }
-  return '';
-};
+const readEnv = (key) => (process.env[key] || '').trim();
 
-const isGmailAccount = (email) => /@gmail\.com$/i.test(email);
-
-const normalizeMailPassword = ({ user, service, pass }) => {
-  const isGmail = service === 'gmail' || isGmailAccount(user);
-  if (!isGmail) return pass;
-  // Google displays app passwords in grouped chunks; pasted values may contain spaces.
-  return pass.replace(/\s+/g, '');
-};
-
-const getMailConfig = () => {
-  const user = readEnv(['MAIL_USER', 'GMAIL_USER']);
-  const rawPass = readEnv(['MAIL_PASS', 'GMAIL_APP_PASSWORD']);
-  const service = readEnv(['MAIL_SERVICE']).toLowerCase();
-  const host = readEnv(['MAIL_HOST']);
-  const port = Number(readEnv(['MAIL_PORT']) || 587);
-  const secureEnv = readEnv(['MAIL_SECURE']);
-  const from = readEnv(['MAIL_FROM']);
-  const pass = normalizeMailPassword({ user, service, pass: rawPass });
-
-  if (!user || !pass) {
-    return null;
-  }
-
-  if (service === 'gmail') {
-    const gmailPort = Number(readEnv(['MAIL_PORT']) || 465);
-    const gmailSecure =
-      secureEnv === 'true' || (secureEnv === '' && gmailPort === 465);
-    return {
-      transport: {
-        host: 'smtp.gmail.com',
-        port: gmailPort,
-        secure: gmailSecure,
-        requireTLS: !gmailSecure,
-        connectionTimeout: MAIL_SEND_TIMEOUT_MS,
-        greetingTimeout: MAIL_SEND_TIMEOUT_MS,
-        socketTimeout: MAIL_SEND_TIMEOUT_MS,
-        auth: { user, pass },
-      },
-      from: from || `Moodiary <${user}>`,
-    };
-  }
-
-  if (service) {
-    return {
-      transport: {
-        service,
-        connectionTimeout: MAIL_SEND_TIMEOUT_MS,
-        greetingTimeout: MAIL_SEND_TIMEOUT_MS,
-        socketTimeout: MAIL_SEND_TIMEOUT_MS,
-        auth: { user, pass },
-      },
-      from: from || `Moodiary <${user}>`,
-    };
-  }
-
-  if (host) {
-    return {
-      transport: {
-        host,
-        port,
-        secure:
-          secureEnv === 'true' || (secureEnv === '' && port === 465),
-        connectionTimeout: MAIL_SEND_TIMEOUT_MS,
-        greetingTimeout: MAIL_SEND_TIMEOUT_MS,
-        socketTimeout: MAIL_SEND_TIMEOUT_MS,
-        auth: { user, pass },
-      },
-      from: from || `Moodiary <${user}>`,
-    };
-  }
-
-  if (isGmailAccount(user)) {
-    const gmailPort = Number(readEnv(['MAIL_PORT']) || 465);
-    const gmailSecure =
-      secureEnv === 'true' || (secureEnv === '' && gmailPort === 465);
-    return {
-      transport: {
-        host: 'smtp.gmail.com',
-        port: gmailPort,
-        secure: gmailSecure,
-        requireTLS: !gmailSecure,
-        connectionTimeout: MAIL_SEND_TIMEOUT_MS,
-        greetingTimeout: MAIL_SEND_TIMEOUT_MS,
-        socketTimeout: MAIL_SEND_TIMEOUT_MS,
-        auth: { user, pass },
-      },
-      from: from || `Moodiary <${user}>`,
-    };
-  }
-
-  return null;
-};
-
-const getTransporter = () => {
-  if (transporter) {
-    return transporter;
-  }
-
-  const config = getMailConfig();
-  if (!config) {
+const getMailgunConfig = () => {
+  const apiKey = readEnv('MAILGUN_API_KEY');
+  const domain = readEnv('MAILGUN_DOMAIN');
+  if (!apiKey || !domain) {
     throw new Error(
-      'Email credentials are not configured. Set MAIL_SERVICE=gmail and provide MAIL_USER/MAIL_PASS, or configure MAIL_HOST/MAIL_PORT.'
+      'Email is not configured. Set MAILGUN_API_KEY and MAILGUN_DOMAIN.'
     );
   }
-
-  transporter = nodemailer.createTransport(config.transport);
-
-  return transporter;
+  return {
+    apiKey,
+    domain,
+    from: readEnv('MAIL_FROM') || `Moodiary <noreply@${domain}>`,
+  };
 };
 
 const buildResetHtml = ({ name, code }) => `
@@ -132,81 +26,39 @@ const buildResetHtml = ({ name, code }) => `
   <p>This code will expire in 10 minutes. If you did not request a reset, you can safely ignore this email.</p>
 `;
 
-const getResendConfig = () => {
-  const apiKey = readEnv(['RESEND_API_KEY']);
-  const from = readEnv(['MAIL_FROM']) || 'Moodiary <no-reply@moodiary.app>';
-  if (!apiKey) return null;
-  return { apiKey, from };
-};
-
-async function sendViaResendApi({ to, resendConfig, html }) {
-  if (typeof fetch !== 'function') {
-    throw new Error('Fetch API is unavailable in current Node runtime');
-  }
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), MAIL_SEND_TIMEOUT_MS);
+async function sendEmail({ to, subject, html }) {
+  const { apiKey, domain, from } = getMailgunConfig();
 
   try {
-    const response = await fetch(RESEND_API_URL, {
+    const response = await fetch(`${MAILGUN_API_URL}/${domain}/messages`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${resendConfig.apiKey}`,
-        'Content-Type': 'application/json',
+        Authorization: `Basic ${Buffer.from(`api:${apiKey}`).toString('base64')}`,
       },
-      body: JSON.stringify({
-        from: resendConfig.from,
-        to: [to],
-        subject: 'Reset your Moodiary password',
-        html,
-      }),
-      signal: controller.signal,
+      body: new URLSearchParams({ from, to, subject, html }),
+      signal: AbortSignal.timeout(MAIL_SEND_TIMEOUT_MS),
     });
 
     if (!response.ok) {
       const details = await response.text();
-      throw new Error(`Resend API failed (${response.status}): ${details}`);
+      throw new Error(`Mailgun API failed (${response.status}): ${details}`);
     }
   } catch (error) {
-    if (error && error.name === 'AbortError') {
+    if (error && error.name === 'TimeoutError') {
       throw new Error('Email send timed out. Please try again.');
     }
     throw error;
-  } finally {
-    clearTimeout(timeoutId);
   }
+
+  return { delivered: true, provider: 'mailgun' };
 }
 
 async function sendPasswordResetEmail({ to, name, code }) {
-  const html = buildResetHtml({ name, code });
-
-  const resendConfig = getResendConfig();
-  if (resendConfig) {
-    await sendViaResendApi({ to, resendConfig, html });
-    return { delivered: true, provider: 'resend' };
-  }
-
-  const mailer = getTransporter();
-  const config = getMailConfig();
-  const from = config?.from || 'Moodiary <no-reply@moodiary.app>';
-
-  const mailTask = mailer.sendMail({
-    from,
+  return sendEmail({
     to,
     subject: 'Reset your Moodiary password',
-    html,
+    html: buildResetHtml({ name, code }),
   });
-
-  const timeoutTask = new Promise((_, reject) => {
-    setTimeout(
-      () => reject(new Error('Email send timed out. Please try again.')),
-      MAIL_SEND_TIMEOUT_MS
-    );
-  });
-
-  await Promise.race([mailTask, timeoutTask]);
-
-  return { delivered: true, provider: 'smtp' };
 }
 
 async function sendWeeklyReportEmail({ to, name, reportHtml }) {
@@ -216,49 +68,7 @@ async function sendWeeklyReportEmail({ to, name, reportHtml }) {
     ${reportHtml}
   `;
 
-  const resendConfig = getResendConfig();
-  if (resendConfig) {
-    if (typeof fetch !== 'function') {
-      throw new Error('Fetch API is unavailable in current Node runtime');
-    }
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), MAIL_SEND_TIMEOUT_MS);
-    try {
-      const response = await fetch(RESEND_API_URL, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendConfig.apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: resendConfig.from,
-          to: [to],
-          subject: 'Your Moodiary weekly report',
-          html,
-        }),
-        signal: controller.signal,
-      });
-      if (!response.ok) {
-        const details = await response.text();
-        throw new Error(`Resend API failed (${response.status}): ${details}`);
-      }
-      return { delivered: true, provider: 'resend' };
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  }
-
-  const mailer = getTransporter();
-  const config = getMailConfig();
-  const from = config?.from || 'Moodiary <no-reply@moodiary.app>';
-
-  await mailer.sendMail({
-    from,
-    to,
-    subject: 'Your Moodiary weekly report',
-    html,
-  });
-  return { delivered: true, provider: 'smtp' };
+  return sendEmail({ to, subject: 'Your Moodiary weekly report', html });
 }
 
 module.exports = {
