@@ -3,6 +3,17 @@ const MAILGUN_API_URL = 'https://api.mailgun.net/v3';
 
 const readEnv = (key) => (process.env[key] || '').trim();
 
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+// Mailgun reads commas in "to" as extra recipients, so allow one plain address only.
+const SINGLE_ADDRESS = /^[^\s@,;:<>()"]+@[^\s@,;:<>()"]+$/;
+
 const getMailgunConfig = () => {
   const apiKey = readEnv('MAILGUN_API_KEY');
   const domain = readEnv('MAILGUN_DOMAIN');
@@ -19,7 +30,7 @@ const getMailgunConfig = () => {
 };
 
 const buildResetHtml = ({ name, code }) => `
-  <p>Hi ${name || 'there'},</p>
+  <p>Hi ${escapeHtml(name || 'there')},</p>
   <p>We received a request to reset the password for your Moodiary account.</p>
   <p>Use this verification code in the app to continue:</p>
   <p style="font-family:monospace;background:#f3f4f6;padding:12px;border-radius:6px;word-break:break-all;font-size:20px;letter-spacing:0.2em">${code}</p>
@@ -27,6 +38,10 @@ const buildResetHtml = ({ name, code }) => `
 `;
 
 async function sendEmail({ to, subject, html }) {
+  if (typeof to !== 'string' || !SINGLE_ADDRESS.test(to)) {
+    throw new Error('Invalid email recipient');
+  }
+
   const { apiKey, domain, from } = getMailgunConfig();
 
   try {
@@ -63,7 +78,7 @@ async function sendPasswordResetEmail({ to, name, code }) {
 
 async function sendWeeklyReportEmail({ to, name, reportHtml }) {
   const html = `
-    <p>Hi ${name || 'there'},</p>
+    <p>Hi ${escapeHtml(name || 'there')},</p>
     <p>Here is your Moodiary weekly report.</p>
     ${reportHtml}
   `;
@@ -72,6 +87,7 @@ async function sendWeeklyReportEmail({ to, name, reportHtml }) {
 }
 
 module.exports = {
+  escapeHtml,
   sendPasswordResetEmail,
   sendWeeklyReportEmail,
 };
