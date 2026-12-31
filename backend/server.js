@@ -16,6 +16,7 @@ const resourceRoutes = require('./routes/resources');
 const aiRoutes = require('./routes/ai');
 
 const { initSocket } = require('./socket');
+const clientIp = require('./middleware/client_ip');
 const { allowedOrigins } = require('./utils/cors');
 const { GROQ_MODEL } = require('./utils/groq');
 
@@ -24,6 +25,7 @@ const server = http.createServer(app);
 initSocket(server);
 
 app.set('trust proxy', 1);
+app.use(clientIp);
 app.use(cors({ origin: allowedOrigins }));
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
