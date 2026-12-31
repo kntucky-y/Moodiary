@@ -99,8 +99,8 @@ MAILGUN_DOMAIN=mg.example.com
 <br />
 
 ```bash
-# AI model (defaults to llama-3.3-70b-versatile)
-GROQ_MODEL=llama-3.3-70b-versatile
+# AI model (defaults to openai/gpt-oss-120b)
+GROQ_MODEL=openai/gpt-oss-120b
 
 # Email sender. Defaults to noreply@MAILGUN_DOMAIN
 MAIL_FROM="Moodiary <noreply@mg.example.com>"
