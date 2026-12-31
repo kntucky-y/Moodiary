@@ -12,6 +12,7 @@ const {
   sendPasswordResetEmail,
   sendVerificationEmail,
 } = require('../utils/email');
+const { verifyGoogleToken } = require('../utils/google');
 const { endSessions, signToken } = require('../utils/session');
 const { disconnectUser } = require('../socket');
 
@@ -23,6 +24,13 @@ const loginLimiter = createRateLimiter({
   max: 5,
   message: 'Too many login attempts. Please try again in 15 minutes.',
   keyGenerator: (req) => `login:${req.ip}`,
+});
+
+const googleLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: 'Too many login attempts. Please try again in 15 minutes.',
+  keyGenerator: (req) => `google:${req.ip}`,
 });
 
 const registerLimiter = createRateLimiter({
@@ -213,7 +221,7 @@ router.post('/login', loginLimiter, async (req, res) => {
 
     if (user.provider !== 'local') {
       return res.status(400).json({
-        error: 'This account previously used social login. Please reset your password to continue.',
+        error: 'This account uses Google. Continue with Google, or use Forgot password to set a password.',
       });
     }
 
@@ -226,6 +234,48 @@ router.post('/login', loginLimiter, async (req, res) => {
   } catch (err) {
     console.error('Login error', err);
     res.status(500).json({ error: 'Unable to log in at this time' });
+  }
+});
+
+// POST /api/auth/google
+router.post('/google', googleLimiter, async (req, res) => {
+  try {
+    const google = await verifyGoogleToken(req.body.idToken);
+    if (!google) {
+      return res
+        .status(401)
+        .json({ error: 'Google sign-in did not work. Please try again.' });
+    }
+
+    const known = await User.findOne({ providerId: google.id });
+    if (known) return respondWithAuth(res, known);
+
+    const sameEmail = await User.findOne({ email: google.email });
+    if (sameEmail) {
+      if (!google.ownsEmail || sameEmail.providerId) {
+        return res.status(409).json({
+          error: 'This email already has an account. Log in with your password.',
+        });
+      }
+      sameEmail.providerId = google.id;
+      await sameEmail.save();
+      return respondWithAuth(res, sameEmail);
+    }
+
+    const user = await User.create({
+      name: google.name,
+      email: google.email,
+      avatarUrl: google.picture,
+      provider: 'google',
+      providerId: google.id,
+    });
+    respondWithAuth(res, user, 201);
+  } catch (err) {
+    if (err?.code === 11000) {
+      return res.status(409).json({ error: 'Please try again.' });
+    }
+    console.error('Google sign-in error', err);
+    res.status(500).json({ error: 'Unable to sign in with Google at this time' });
   }
 });
 
