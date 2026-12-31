@@ -728,9 +728,8 @@ router.delete('/:id', auth, profileUpdateLimiter, async (req, res) => {
         },
         { timestamps: false },
       ),
-      UserReport.deleteMany({
-        $or: [{ reporterId: req.userId }, { targetUserId: req.userId }],
-      }),
+      // Reports about this user stay, so leaving can't erase them.
+      UserReport.deleteMany({ reporterId: req.userId }),
       MbtiTestAttempt.deleteMany({ userId: req.userId }),
       JournalEntry.deleteMany({ userId: req.userId }),
       // Friends' notifications hold the text of messages this user sent.

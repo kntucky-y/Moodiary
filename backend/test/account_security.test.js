@@ -141,6 +141,9 @@ test('deleting an account clears every collection that holds user data', async (
   }
   assert.equal(removed.mock.callCount(), 1);
 
+  const reports = deletes.find(([name]) => name === 'UserReport')[1];
+  assert.deepEqual(reports.mock.calls[0].arguments[0], { reporterId: userId });
+
   // Mongoose must accept the comment and like cleanup as written.
   const [filter, update] = cleanup.mock.calls[0].arguments;
   cleanup.mock.restore();
