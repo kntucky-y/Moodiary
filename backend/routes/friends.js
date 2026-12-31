@@ -288,6 +288,14 @@ router.get('/', auth, async (req, res) => {
   }
 });
 
+const isBlockedBetween = (a, b) =>
+  User.exists({
+    $or: [
+      { _id: a, blockedUsers: b },
+      { _id: b, blockedUsers: a },
+    ],
+  });
+
 router.post('/request', auth, friendRequestLimiter, async (req, res) => {
   const { userId } = req.body;
   const email = normalizeEmail(req.body.email);
@@ -301,7 +309,8 @@ router.post('/request', auth, friendRequestLimiter, async (req, res) => {
       ? await User.findById(userId)
       : await User.findOne({ email });
 
-    if (!recipient) {
+    // Same answer for a block as for a missing user, so a block stays private.
+    if (!recipient || (await isBlockedBetween(requesterId, recipient._id))) {
       return res.status(404).json({
         error: userId ? 'User not found' : 'No user found with that email',
       });

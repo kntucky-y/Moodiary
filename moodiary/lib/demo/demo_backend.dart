@@ -1587,7 +1587,8 @@ class DemoBackend {
     final recipient = userId.isEmpty
         ? _store.findOne(Col.users, (u) => u['email'] == email)
         : _store.findById(Col.users, userId);
-    if (recipient == null) {
+    if (recipient == null ||
+        _ids(_user(req.userId), 'blockedUsers').contains(recipient['_id'])) {
       throw DemoHttpError(
         404,
         userId.isEmpty ? 'No user found with that email' : 'User not found',

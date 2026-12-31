@@ -334,3 +334,18 @@ test('a friend request takes a user ID but no query object', async (t) => {
   assert.equal(
     (await send('POST', '/api/friends/request', { userId: { $gt: '' } })).status, 400);
 });
+
+test('a block stops friend requests in both directions', async (t) => {
+  const other = '507f1f77bcf86cd799439012';
+  t.mock.method(User, 'findById', async (id) => ({ _id: id, tokenVersion: 0 }));
+  t.mock.method(User, 'findOne', async () => ({ _id: other }));
+  const blocked = t.mock.method(User, 'exists', async () => ({ _id: other }));
+
+  for (const body of [{ userId: other }, { email: 'bob@example.com' }]) {
+    assert.equal((await send('POST', '/api/friends/request', body)).status, 404);
+  }
+  assert.deepEqual(blocked.mock.calls[0].arguments[0].$or, [
+    { _id: userId, blockedUsers: other },
+    { _id: other, blockedUsers: userId },
+  ]);
+});
