@@ -139,7 +139,8 @@ The demo needs no API. Build it with the in-browser backend:
 
 ```bash
 cd moodiary
-flutter build web --dart-define=DEMO_MODE=true --dart-define=AI_PROXY_URL=https://<your-worker>.workers.dev
+flutter build web --web-define=MODE=demo --dart-define=DEMO_MODE=true \
+  --dart-define=AI_PROXY_URL=https://<your-worker>.workers.dev
 ```
 
 Leave out `AI_PROXY_URL` to use the on-device AI fallback. The proxy in `ai-proxy/` is a

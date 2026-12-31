@@ -58,7 +58,7 @@ jobs:
         env:
           AI_PROXY_URL: ${{ vars.AI_PROXY_URL }}
         run: |
-          flutter build web --release \
+          flutter build web --release --web-define=MODE=demo \
             --dart-define=DEMO_MODE=true \
             --dart-define=AI_PROXY_URL="$AI_PROXY_URL"
 
