@@ -155,3 +155,18 @@ test('a Google user without a password is told how to set one', async (t) => {
   assert.equal(res.status, 400);
   assert.match((await res.json()).error, /Forgot password/);
 });
+
+test('resetting the password removes the Google link', async (t) => {
+  const user = {
+    _id: userId, email: 'ana@outlook.com', provider: 'google', providerId: 'g-1',
+    tokenVersion: 0, save: t.mock.fn(async () => {}),
+  };
+  t.mock.method(User, 'findOne', async () => user);
+  const res = await send('POST', '/api/auth/reset-password', {
+    email: user.email, code: '123456', password: 'long-enough',
+  });
+  assert.equal(res.status, 200);
+  assert.equal(user.save.mock.callCount(), 1);
+  assert.equal(user.providerId, undefined);
+  assert.ok(user.password);
+});

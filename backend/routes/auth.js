@@ -363,6 +363,9 @@ router.post('/reset-password', passwordResetLimiter, async (req, res) => {
     user.resetToken = undefined;
     user.resetTokenExpires = undefined;
     user.provider = 'local';
+    // A reset must also shut out a past owner of the address who used Google.
+    // Gmail users are linked again the next time they continue with Google.
+    user.providerId = undefined;
     endSessions(user);
     await user.save();
     disconnectUser(user._id);
