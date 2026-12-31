@@ -94,7 +94,7 @@ MAILGUN_DOMAIN=mg.example.com
 ```
 
 <details>
-<summary><b>Optional settings: email sender, push notifications, AI model</b></summary>
+<summary><b>Optional settings: email sender, Google sign-in, push notifications, AI model</b></summary>
 
 <br />
 
@@ -104,6 +104,9 @@ GROQ_MODEL=openai/gpt-oss-120b
 
 # Email sender. Defaults to noreply@MAILGUN_DOMAIN
 MAIL_FROM="Moodiary <noreply@mg.example.com>"
+
+# Google sign-in: the web client ID from Google Cloud. The app build needs the same one
+GOOGLE_CLIENT_ID=your_client_id.apps.googleusercontent.com
 
 # Push notifications (Firebase Admin)
 FIREBASE_SERVICE_ACCOUNT_JSON={...}
@@ -120,6 +123,9 @@ cd moodiary
 flutter pub get
 flutter run --dart-define=BACKEND_BASE_URL=http://localhost:5000
 ```
+
+To show the Google button in the web app, add `--dart-define=GOOGLE_CLIENT_ID=<client id>`. It is
+web only for now.
 
 For a release build, pass your deployed API the same way:
 
