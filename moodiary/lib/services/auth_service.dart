@@ -74,6 +74,8 @@ class AuthService {
     );
   }
 
+  /// Returns a `signupId` when the server emailed a code to confirm, or the
+  /// login response when no code is needed (the demo).
   Future<Map<String, dynamic>> register({
     required String name,
     required String email,
@@ -82,6 +84,16 @@ class AuthService {
     return _postJson(
       '/api/auth/register',
       body: {'name': name, 'email': email, 'password': password},
+    );
+  }
+
+  Future<Map<String, dynamic>> verifyEmail({
+    required String signupId,
+    required String code,
+  }) async {
+    return _postJson(
+      '/api/auth/verify-email',
+      body: {'signupId': signupId, 'code': code},
     );
   }
 
