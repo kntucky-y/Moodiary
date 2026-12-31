@@ -55,7 +55,7 @@ class LegalScreens {
           ),
           _buildSection(
             'Contact Us',
-            'If you have any questions about this Privacy Policy, please contact us at: support@moodiary.app',
+            'If you have any questions about this Privacy Policy, please contact us at: jestergatchalian@gmail.com',
           ),
         ],
       ),
@@ -117,7 +117,7 @@ class LegalScreens {
           ),
           _buildSection(
             'Contact Us',
-            'If you have any questions about these Terms of Service, please contact us at: support@moodiary.app',
+            'If you have any questions about these Terms of Service, please contact us at: jestergatchalian@gmail.com',
           ),
         ],
       ),
