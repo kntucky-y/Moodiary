@@ -86,6 +86,8 @@ MONGO_URI=mongodb+srv://<user>:<pass>@cluster.example.mongodb.net/moodiary
 JWT_SECRET=replace_with_a_strong_secret
 GROQ_API_KEY=your_groq_api_key
 PORT=5000
+# Websites allowed to call the API, comma-separated. Mobile and desktop apps need no entry
+ALLOWED_ORIGINS=http://localhost:8080
 ```
 
 <details>

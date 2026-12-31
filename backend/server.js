@@ -16,13 +16,14 @@ const resourceRoutes = require('./routes/resources');
 const aiRoutes = require('./routes/ai');
 
 const { initSocket } = require('./socket');
+const { allowedOrigins } = require('./utils/cors');
 
 const app = express();
 const server = http.createServer(app);
 initSocket(server);
 
 app.set('trust proxy', 1);
-app.use(cors());
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
@@ -43,7 +44,6 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     groqKeyLoaded: !!groqKey,
-    groqKeyPrefix: groqKey ? groqKey.slice(0, 8) + '...' : null,
     groqModel: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
   });
 });

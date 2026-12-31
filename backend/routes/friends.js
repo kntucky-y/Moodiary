@@ -13,6 +13,7 @@ const {
   ensureFriendshipAccess,
   isValidObjectId,
 } = require('../utils/friendships');
+const { normalizeEmail } = require('../utils/email');
 const { getIO, emitNotification } = require('../socket');
 
 const router = express.Router();
@@ -290,7 +291,7 @@ router.get('/', auth, async (req, res) => {
 });
 
 router.post('/request', auth, friendRequestLimiter, async (req, res) => {
-  const email = (req.body.email || '').toLowerCase().trim();
+  const email = normalizeEmail(req.body.email);
   if (!email) {
     return res.status(400).json({ error: 'Email is required' });
   }

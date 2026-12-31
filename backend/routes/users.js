@@ -15,11 +15,13 @@ const FriendChatState = require('../models/FriendChatState');
 const FriendMessage = require('../models/FriendMessage');
 const JournalEntry = require('../models/JournalEntry');
 const NotificationHistory = require('../models/NotificationHistory');
+const ChatHistory = require('../models/ChatHistory');
+const MoodInsight = require('../models/MoodInsight');
 const auth = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rate_limit');
 const { scoreMbti } = require('../utils/mbti');
 const { getIO, emitNotification } = require('../socket');
-const { escapeHtml, sendWeeklyReportEmail } = require('../utils/email');
+const { escapeHtml, normalizeEmail, sendWeeklyReportEmail } = require('../utils/email');
 
 const sanitizeUser = (user) => ({
   id: user._id,
@@ -555,12 +557,16 @@ router.patch('/:id', auth, async (req, res) => {
       name,
       bio,
       avatarUrl,
-      email,
       currentPassword,
       newPassword,
       mbtiLatestType,
       isProfilePublic,
     } = req.body;
+
+    const email = normalizeEmail(req.body.email);
+    if (req.body.email && !email) {
+      return res.status(400).json({ error: 'Enter a valid email address' });
+    }
 
     const updatesOnlyVisibility = req.body && Object.keys(req.body).length === 1 &&
       Object.prototype.hasOwnProperty.call(req.body, 'isProfilePublic');
@@ -696,18 +702,46 @@ router.delete('/:id', auth, profileUpdateLimiter, async (req, res) => {
       return res.status(401).json({ error: 'Incorrect password' });
     }
 
+    const friendshipIds = await Friendship.find({
+      members: req.userId,
+    }).distinct('_id');
+
     await Promise.all([
       MoodLog.deleteMany({ userId: req.userId }),
+      MoodInsight.deleteMany({ userId: req.userId }),
+      ChatHistory.deleteMany({ userId: req.userId }),
       ForumPost.deleteMany({ userId: req.userId }),
+      ForumPost.updateMany(
+        {
+          $or: [
+            { 'comments.userId': req.userId },
+            { likedBy: req.userId },
+            { 'reports.reporterId': req.userId },
+          ],
+        },
+        {
+          $pull: {
+            comments: { userId: req.userId },
+            likedBy: req.userId,
+            reports: { reporterId: req.userId },
+          },
+        },
+        { timestamps: false },
+      ),
+      // Reports about this user stay, so leaving can't erase them.
+      UserReport.deleteMany({ reporterId: req.userId }),
       MbtiTestAttempt.deleteMany({ userId: req.userId }),
       JournalEntry.deleteMany({ userId: req.userId }),
-      NotificationHistory.deleteMany({ recipient: req.userId }),
+      // Friends' notifications hold the text of messages this user sent.
+      NotificationHistory.deleteMany({
+        $or: [{ recipient: req.userId }, { 'payload.from.id': req.userId }],
+      }),
       Friendship.deleteMany({ members: req.userId }),
       FriendRequest.deleteMany({
         $or: [{ requester: req.userId }, { recipient: req.userId }],
       }),
-      FriendMessage.deleteMany({ sender: req.userId }),
-      FriendChatState.deleteMany({ user: req.userId }),
+      FriendMessage.deleteMany({ friendship: { $in: friendshipIds } }),
+      FriendChatState.deleteMany({ friendship: { $in: friendshipIds } }),
       User.updateMany({}, {
         $pull: {
           blockedUsers: req.userId,

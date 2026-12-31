@@ -93,6 +93,10 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'Message is required' });
   }
 
+  if (typeof message !== 'string' || typeof companionName !== 'string') {
+    return res.status(400).json({ error: 'Invalid message' });
+  }
+
   const systemPrompt = personalities[companionName] || defaultPersonality;
 
   // Load full history from DB for context
