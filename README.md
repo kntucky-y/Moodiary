@@ -11,6 +11,7 @@
 
 <br />
 
+<a href="https://app.moodiary.workers.dev/"><img alt="Open the app: create an account" src="https://img.shields.io/badge/Open_the_app-create_an_account-8b74c8?style=for-the-badge&labelColor=2f2b3d" /></a>
 <a href="https://demo.moodiary.workers.dev/"><img alt="Live demo: try it in your browser" src="https://img.shields.io/badge/Live_demo-try_it_in_your_browser-8b74c8?style=for-the-badge&labelColor=2f2b3d" /></a>
 
 </div>
@@ -27,13 +28,23 @@ It is a full-stack project: a **Flutter** client for mobile, web and desktop, an
 > [!IMPORTANT]
 > Moodiary is a wellness tool, not a clinical or diagnostic one.
 
-## Live demo
+## Try it
+
+| Site | Account | Data |
+| --- | --- | --- |
+| **[The app](https://app.moodiary.workers.dev/)** | Your own, by email or Google | Saved to your account |
+| **[The demo](https://demo.moodiary.workers.dev/)** | None needed | Sample data, kept in your browser |
+
+The app has public [privacy](https://app.moodiary.workers.dev/privacy) and
+[terms](https://app.moodiary.workers.dev/terms) pages.
+
+### Live demo
 
 **[Try Moodiary in your browser](https://demo.moodiary.workers.dev/)** and tap
 **Skip to the demo account**. There is nothing to install and no sign-up.
 
 The demo is the real Flutter app built for the web with `DEMO_MODE=true`. A Dart port of the
-Express API runs inside the browser tab against a month of sample data, so every screen works:
+Express API runs inside the browser tab against six weeks of sample data, so every screen works:
 moods, journal, forums, friends with live replies, notifications and the MBTI quiz. AI features
 call Groq through a small proxy that keeps the API key server-side, with on-device replies as a
 fallback. Changes stay in your browser, and **Settings › Reset demo data** starts over.
@@ -48,23 +59,25 @@ fallback. Changes stay in your browser, and **Settings › Reset demo data** sta
 | --- | --- | --- |
 | One-tap mood check-ins, five levels | Journal entries with mood tags | Friends with realtime chat |
 | Mood calendar and trend chart | AI weekly pulse and day or week analysis | Community forums |
-| Daily mood score, tasks and streaks | Companion chat, matched by an MBTI-style quiz | Push notifications |
+| Daily mood score, tasks and streaks | Companion chat, matched by an MBTI-style quiz | Notifications |
 | | | Nearby resources on an OpenStreetMap map |
 
-Accounts use JWT authentication with password reset by email.
+Accounts use JWT authentication. Sign-up confirms the email address with a 6-digit code, and
+password reset sends a code too. The web app also has Google sign-in. People can delete their
+account and its data from inside the app.
 
 ## Tech stack
 
 | Layer | Tools |
 | --- | --- |
 | Client | Flutter (Dart 3.11), shared preferences, secure storage |
-| API | Node.js, Express, JWT, bcrypt |
-| Data | MongoDB with Mongoose |
+| API | Node.js, Express 5, JWT, bcrypt |
+| Data | MongoDB with Mongoose 9 |
 | Realtime | Socket.io |
-| AI | Groq: Llama 3.3 70B in the API, GPT-OSS 120B in the web demo |
-| Notifications | Firebase Admin (push), Mailgun (email) |
+| AI | Groq: GPT-OSS 120B, through the API in the app and through a proxy in the web demo |
+| Notifications | Mailgun (email), Firebase Admin (phone push, not yet tested on the current setup) |
 | Maps | OpenStreetMap and Nominatim |
-| Hosting | Cloudflare Workers (web demo and Groq proxy) |
+| Hosting | Cloudflare Workers (web app, web demo and Groq proxy), Railway (API), MongoDB Atlas (database) |
 
 ## Getting started
 
@@ -124,6 +137,9 @@ flutter pub get
 flutter run --dart-define=BACKEND_BASE_URL=http://localhost:5000
 ```
 
+Always pass `BACKEND_BASE_URL`; the built-in default is an old address. To run in Chrome, add
+`-d chrome --web-port=8080 --web-define=MODE=app`, so the address matches `ALLOWED_ORIGINS`.
+
 To show the Google button in the web app, add `--dart-define=GOOGLE_CLIENT_ID=<client id>`. It is
 web only for now.
 
@@ -133,13 +149,43 @@ For a release build, pass your deployed API the same way:
 flutter build apk --dart-define=BACKEND_BASE_URL=https://api.your-domain.com
 ```
 
-**3. Web demo (optional)**
+**3. Tests**
+
+```bash
+(cd backend && npm test)
+(cd ai-proxy && npm test)
+(cd moodiary && flutter analyze --no-fatal-infos && flutter test)
+```
+
+Run these from the repository root. GitHub Actions runs the `backend/` and `ai-proxy/` tests
+when those folders change, and the Flutter checks before each demo deploy.
+
+## Deployment
+
+**API**
+
+The API runs on Railway with a MongoDB Atlas database, and a merge to `main` redeploys it. Set the
+same variables there as in `backend/.env`, and list the web app's address in `ALLOWED_ORIGINS`.
+
+**Web app**
+
+The web app is published by hand. Build it, then deploy it with its own Worker config:
+
+```bash
+cd moodiary
+flutter build web --release --web-define=MODE=app --output=build/web-app \
+  --dart-define=BACKEND_BASE_URL=https://api.your-domain.com \
+  --dart-define=GOOGLE_CLIENT_ID=<client id>
+npx wrangler deploy -c wrangler.app.toml
+```
+
+**Web demo**
 
 The demo needs no API. Build it with the in-browser backend:
 
 ```bash
 cd moodiary
-flutter build web --web-define=MODE=demo --dart-define=DEMO_MODE=true \
+flutter build web --release --web-define=MODE=demo --dart-define=DEMO_MODE=true \
   --dart-define=AI_PROXY_URL=https://<your-worker>.workers.dev
 ```
 
@@ -154,11 +200,11 @@ npx wrangler deploy
 
 List the sites allowed to call it in `ALLOWED_ORIGINS` in `ai-proxy/wrangler.toml`.
 
-The demo itself is served as static files by a second Worker, set up in `moodiary/wrangler.toml`.
+The demo itself is served as static files by its own Worker, set up in `moodiary/wrangler.toml`.
 After a build, `npx wrangler deploy` in `moodiary/` publishes it. The `Deploy web demo` workflow
-does the same for every push to `main`. It reads the proxy URL from the `AI_PROXY_URL`
-repository variable, and it needs a `CLOUDFLARE_API_TOKEN` secret and a `CLOUDFLARE_ACCOUNT_ID`
-variable.
+does the same when a push to `main` changes `moodiary/`. It reads the proxy URL from
+the `AI_PROXY_URL` repository variable, and it needs a `CLOUDFLARE_API_TOKEN` secret and a
+`CLOUDFLARE_ACCOUNT_ID` variable.
 
 > [!WARNING]
 > Keep `backend/.env` out of version control, never put secrets in the Flutter source, and rotate
@@ -168,14 +214,18 @@ variable.
 
 ```text
 backend/            Express API
-  routes/           auth, moods, journal, friends, chat, forums, notifications, resources, ai
+  routes/           auth, moods, journal, friends, chat, forums, notifications, resources, users, ai
   models/           Mongoose schemas
   socket.js         realtime messaging
+  test/             API tests
 moodiary/           Flutter app
   lib/screens/      onboarding, home, calendar, journal, companion, friends, forums, profile, ...
   lib/services/     API, session and realtime clients
   lib/demo/         in-browser API, sample data and AI fallback for the web demo
-  docs/             product and methodology notes
+  web/              web page around the app, plus the privacy and terms pages
+  docs/             companion quiz method
+  wrangler.app.toml Cloudflare config for the web app
+  wrangler.toml     Cloudflare config for the web demo
 ai-proxy/           Cloudflare Worker that calls Groq for the web demo
 ```
 
