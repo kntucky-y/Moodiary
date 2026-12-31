@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,6 +14,7 @@ import '../../services/session_store.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/transitions.dart';
 import '../../utils/user_cache.dart';
+import '../../widgets/google_button.dart';
 import '../app_shell.dart';
 import '../companion/companion_screen.dart';
 import '../profile/mbti_test_screen.dart';
@@ -220,6 +222,22 @@ class _LoginScreenState extends State<LoginScreen> {
       _showError(error.message);
     } catch (_) {
       _showError('Cannot connect to the server right now');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _signInWithGoogle(String idToken) async {
+    if (_isLoading) return;
+    setState(() => _isLoading = true);
+    try {
+      await _finalizeLogin(
+        await AuthService.instance.signInWithGoogle(idToken: idToken),
+      );
+    } on AuthException catch (error) {
+      if (mounted) _showError(error.message);
+    } catch (_) {
+      if (mounted) _showError('Cannot connect to the server right now');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -561,6 +579,26 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                           ),
+                          if (kGoogleSignIn) ...[
+                            const SizedBox(height: 16),
+                            Center(
+                              child: Text(
+                                'or',
+                                style: TextStyle(color: subtleText),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Center(
+                              child: GoogleButton(
+                                // The form's width: 420 at most, less its
+                                // 28 of padding on each side.
+                                width:
+                                    min(MediaQuery.sizeOf(context).width, 420) -
+                                    56,
+                                onToken: _signInWithGoogle,
+                              ),
+                            ),
+                          ],
                           SizedBox(height: sectionGap),
                           // Sign up link
                           Row(

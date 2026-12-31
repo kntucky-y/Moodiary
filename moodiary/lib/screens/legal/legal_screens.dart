@@ -25,7 +25,7 @@ class LegalScreens {
           ),
           _buildSection(
             'What We Keep',
-            '• Account: name, email address and a scrambled (hashed) password\n'
+            '• Account: name, email address and a scrambled (hashed) password. If you use Google to sign in, we get your name, email address, profile picture link and Google account ID instead of a password\n'
                 '• Profile: bio, photo and personality test results\n'
                 '• Moods and journal: your entries and activities\n'
                 '• Messages: chats with friends and with your AI companion\n'
@@ -42,6 +42,7 @@ class LegalScreens {
                 '• OpenStreetMap services show the map and find nearby clinics. They receive the location you search. We do not save your location.\n'
                 '• MongoDB Atlas stores the data and Railway runs the server.\n'
                 '• Mailgun sends account emails and weekly reports.\n'
+                '• Google handles sign-in if you choose it. We cannot see your Google password or anything else in your Google account.\n'
                 '• Google Firebase delivers phone notifications, which can include message text.\n'
                 'We do not sell your data or show ads.',
           ),

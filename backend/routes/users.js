@@ -22,6 +22,9 @@ const { scoreMbti } = require('../utils/mbti');
 const { disconnectUser, getIO, emitNotification } = require('../socket');
 const { endSessions, resolveUserId, signToken } = require('../utils/session');
 const { escapeHtml, normalizeEmail, sendWeeklyReportEmail } = require('../utils/email');
+const { verifyGoogleToken } = require('../utils/google');
+
+const GOOGLE_CONFIRM_MS = 5 * 60 * 1000;
 
 const sanitizeUser = (user) => ({
   id: user._id,
@@ -628,6 +631,12 @@ router.patch('/:id', auth, async (req, res) => {
 
     // Change password if requested
     if (newPassword) {
+      if (!user.password) {
+        return res.status(400).json({
+          error: 'This account uses Google. Log out and use Forgot password to set a password.',
+        });
+      }
+
       if (!currentPassword) {
         return res
           .status(400)
@@ -671,8 +680,8 @@ router.delete('/:id', auth, profileUpdateLimiter, async (req, res) => {
       return res.status(403).json({ error: 'Unauthorized' });
     }
 
-    const { password } = req.body;
-    if (!password) {
+    const { password, googleToken } = req.body;
+    if (!password && !googleToken) {
       return res
         .status(400)
         .json({ error: 'Password required to delete account' });
@@ -683,9 +692,20 @@ router.delete('/:id', auth, profileUpdateLimiter, async (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    // Verify password
-    const match = await bcrypt.compare(password, user.password);
-    if (!match) {
+    if (googleToken) {
+      // Only a sign-in from the last few minutes counts as confirming.
+      const google = await verifyGoogleToken(googleToken);
+      if (!google || google.id !== user.providerId ||
+          Date.now() - google.issuedAt > GOOGLE_CONFIRM_MS) {
+        return res.status(401).json({
+          error: 'Confirm with the Google account you use for Moodiary',
+        });
+      }
+    } else if (!user.password) {
+      return res
+        .status(400)
+        .json({ error: 'This account uses Google. Confirm with Google instead.' });
+    } else if (!(await bcrypt.compare(password, user.password))) {
       return res.status(401).json({ error: 'Incorrect password' });
     }
 

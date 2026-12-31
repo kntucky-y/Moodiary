@@ -74,6 +74,12 @@ class AuthService {
     );
   }
 
+  Future<Map<String, dynamic>> signInWithGoogle({
+    required String idToken,
+  }) async {
+    return _postJson('/api/auth/google', body: {'idToken': idToken});
+  }
+
   /// Returns a `signupId` when the server emailed a code to confirm, or the
   /// login response when no code is needed (the demo).
   Future<Map<String, dynamic>> register({
@@ -216,16 +222,18 @@ class AuthService {
     );
   }
 
+  /// Needs either the password or a fresh Google token to confirm.
   Future<void> deleteAccount({
     required String userId,
     required String authToken,
-    required String password,
+    String? password,
+    String? googleToken,
   }) async {
     await _sendAuthedJson(
       '/api/users/$userId',
       authToken: authToken,
       method: 'DELETE',
-      body: {'password': password},
+      body: {'password': ?password, 'googleToken': ?googleToken},
     );
   }
 
