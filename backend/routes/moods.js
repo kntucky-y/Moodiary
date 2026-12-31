@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rate_limit');
+const { sendError } = require('../utils/errors');
 const MoodLog = require('../models/Mood');
 
 const moodWriteLimiter = createRateLimiter({
@@ -17,7 +18,7 @@ router.get('/', auth, async (req, res) => {
     const logs = await MoodLog.find({ userId: req.userId }).sort({ dateKey: 1 });
     res.json(logs);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -57,7 +58,7 @@ router.post('/', auth, moodWriteLimiter, async (req, res) => {
     );
     res.json(log);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 

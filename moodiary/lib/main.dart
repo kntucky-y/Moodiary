@@ -73,7 +73,7 @@ Future<void> main() async {
 Future<void> _run() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ThemeController.instance.load();
-  if (kDemoMode) connectHostPage(ThemeController.instance);
+  connectHostPage(ThemeController.instance);
   await DataSaverMode.load();
   InAppNotifications.instance.configure(_rootNavigatorKey);
   final startupRoute = _resolveStartupResetRoute(Uri.base);

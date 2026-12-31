@@ -5,6 +5,7 @@ const auth = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rate_limit');
 const ChatHistory = require('../models/ChatHistory');
 const { groqModelOptions } = require('../utils/groq');
+const { sendError } = require('../utils/errors');
 
 if (!process.env.GROQ_API_KEY) {
   console.error('FATAL: GROQ_API_KEY environment variable is not set.');
@@ -82,7 +83,7 @@ router.get('/:companionName', async (req, res) => {
     });
     res.json({ messages: record ? record.messages : [] });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -141,7 +142,8 @@ router.post('/', async (req, res) => {
     res.json({ reply });
   } catch (err) {
     console.error('Groq error:', err.message);
-    res.status(500).json({ error: err.message });
+    // The app shows this as the companion's reply.
+    res.status(500).json({ error: 'I cannot reply right now. Please try again in a little while.' });
   }
 });
 

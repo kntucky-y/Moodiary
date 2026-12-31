@@ -1,0 +1,6 @@
+# Cloudflare reads this file. Only the real app has accounts to protect from
+# being framed by another site; the demo may be embedded.
+https://app.moodiary.workers.dev/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
