@@ -5,11 +5,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
+import '../../services/push_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
 import '../../services/theme_controller.dart';
 import '../../utils/transitions.dart';
 import '../../utils/user_cache.dart';
+import '../app_shell.dart';
 import '../onboarding/onboarding_screen.dart';
 
 class AccountManagementScreen extends StatefulWidget {
@@ -135,7 +137,7 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
     });
 
     try {
-      await AuthService.instance.updateUserProfile(
+      final updated = await AuthService.instance.updateUserProfile(
         userId: _userId,
         authToken: _authToken,
         currentPassword: _currentPasswordController.text,
@@ -148,6 +150,9 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
         _newPasswordController.clear();
         _confirmPasswordController.clear();
       }
+
+      final newToken = updated['token'] as String?;
+      if (newToken != null) await _continueWithToken(newToken);
     } catch (e) {
       if (mounted) {
         _showError('Error: $e');
@@ -159,6 +164,36 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
         });
       }
     }
+  }
+
+  /// The server ends every session on a password change and sends this device a
+  /// new token. The open tabs hold the old one, so they are rebuilt.
+  Future<void> _continueWithToken(String token) async {
+    await SessionStore.instance.setToken(token);
+    _authToken = token;
+    unawaited(RealtimeNotifications.instance.ensureConnected(token: token));
+    unawaited(
+      PushNotificationsService.instance
+          .syncWithAuthToken(token)
+          .catchError((_) {}),
+    );
+
+    final prefs = await SharedPreferences.getInstance();
+    final companionId = prefs.getInt('companion_id');
+    final companionName = prefs.getString('companion_name');
+    if (!mounted || companionId == null || companionName == null) return;
+    unawaited(
+      Navigator.of(context).pushAndRemoveUntil(
+        FadeSlideRoute(
+          page: MoodiaryShell(
+            userName: prefs.getString('user_name') ?? 'Friend',
+            companionId: companionId,
+            companionName: companionName,
+          ),
+        ),
+        (_) => false,
+      ),
+    );
   }
 
   Future<void> _deleteAccount() async {

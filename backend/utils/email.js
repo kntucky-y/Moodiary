@@ -18,7 +18,7 @@ const SINGLE_ADDRESS = /^[^\s@,;:<>()"]+@[^\s@,;:<>()"]+$/;
 // objects a JSON body can smuggle in (for example { "$gt": "" }).
 const normalizeEmail = (value) => {
   const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  return SINGLE_ADDRESS.test(email) ? email : '';
+  return email.length <= 254 && SINGLE_ADDRESS.test(email) ? email : '';
 };
 
 const getMailgunConfig = () => {
@@ -83,6 +83,21 @@ async function sendPasswordResetEmail({ to, name, code }) {
   });
 }
 
+// Goes to addresses nobody has confirmed yet, so it carries no text from the
+// sign-up form that a stranger could use to send their own message.
+async function sendVerificationEmail({ to, code }) {
+  return sendEmail({
+    to,
+    subject: 'Confirm your email for Moodiary',
+    html: `
+      <p>Hi there,</p>
+      <p>Enter this code in the app to finish creating your Moodiary account:</p>
+      <p style="font-family:monospace;background:#f3f4f6;padding:12px;border-radius:6px;font-size:20px;letter-spacing:0.2em">${code}</p>
+      <p>This code will expire in 10 minutes. If you did not sign up, you can safely ignore this email.</p>
+    `,
+  });
+}
+
 async function sendWeeklyReportEmail({ to, name, reportHtml }) {
   const html = `
     <p>Hi ${escapeHtml(name || 'there')},</p>
@@ -97,5 +112,6 @@ module.exports = {
   escapeHtml,
   normalizeEmail,
   sendPasswordResetEmail,
+  sendVerificationEmail,
   sendWeeklyReportEmail,
 };

@@ -88,10 +88,13 @@ GROQ_API_KEY=your_groq_api_key
 PORT=5000
 # Websites allowed to call the API, comma-separated. Mobile and desktop apps need no entry
 ALLOWED_ORIGINS=http://localhost:8080
+# Email through Mailgun (US region). Sign-up needs it to send the confirmation code
+MAILGUN_API_KEY=your_mailgun_sending_key
+MAILGUN_DOMAIN=mg.example.com
 ```
 
 <details>
-<summary><b>Optional settings: email, push notifications, AI model</b></summary>
+<summary><b>Optional settings: email sender, push notifications, AI model</b></summary>
 
 <br />
 
@@ -99,9 +102,7 @@ ALLOWED_ORIGINS=http://localhost:8080
 # AI model (defaults to llama-3.3-70b-versatile)
 GROQ_MODEL=llama-3.3-70b-versatile
 
-# Email through Mailgun (US region). MAIL_FROM defaults to noreply@MAILGUN_DOMAIN
-MAILGUN_API_KEY=your_mailgun_sending_key
-MAILGUN_DOMAIN=mg.example.com
+# Email sender. Defaults to noreply@MAILGUN_DOMAIN
 MAIL_FROM="Moodiary <noreply@mg.example.com>"
 
 # Push notifications (Firebase Admin)

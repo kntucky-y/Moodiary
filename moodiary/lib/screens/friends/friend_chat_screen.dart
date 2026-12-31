@@ -258,6 +258,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       _kBaseUrl,
       io.OptionBuilder()
           .setTransports(['websocket', 'polling'])
+          // Without this the library reuses an old connection and its login.
+          .enableForceNew()
           .setAuth({'token': _token})
           .enableReconnection()
           .setReconnectionAttempts(5)

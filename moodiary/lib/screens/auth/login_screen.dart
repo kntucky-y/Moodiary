@@ -17,6 +17,7 @@ import '../app_shell.dart';
 import '../companion/companion_screen.dart';
 import '../profile/mbti_test_screen.dart';
 import 'reset_password_screen.dart';
+import 'verify_email_screen.dart';
 
 const _kPurple = Color(0xFF9B7FDB);
 
@@ -189,13 +190,30 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final data = _isLogin
+      var data = _isLogin
           ? await AuthService.instance.login(email: email, password: password)
           : await AuthService.instance.register(
               name: name,
               email: email,
               password: password,
             );
+
+      final signupId = data['signupId'] as String?;
+      if (signupId != null) {
+        if (!mounted) return;
+        final verified = await Navigator.of(context).push(
+          MaterialPageRoute<Map<String, dynamic>>(
+            builder: (_) => VerifyEmailScreen(
+              signupId: signupId,
+              name: name,
+              email: email,
+              password: password,
+            ),
+          ),
+        );
+        if (verified == null) return;
+        data = verified;
+      }
 
       await _finalizeLogin(data);
     } on AuthException catch (error) {

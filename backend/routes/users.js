@@ -2,7 +2,6 @@ const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
-const jwt = require('jsonwebtoken');
 
 const User = require('../models/User');
 const MoodLog = require('../models/Mood');
@@ -20,7 +19,8 @@ const MoodInsight = require('../models/MoodInsight');
 const auth = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rate_limit');
 const { scoreMbti } = require('../utils/mbti');
-const { getIO, emitNotification } = require('../socket');
+const { disconnectUser, getIO, emitNotification } = require('../socket');
+const { endSessions, resolveUserId, signToken } = require('../utils/session');
 const { escapeHtml, normalizeEmail, sendWeeklyReportEmail } = require('../utils/email');
 
 const sanitizeUser = (user) => ({
@@ -195,16 +195,10 @@ function serializePartner(friendship, userId) {
   };
 }
 
-function getOptionalRequesterId(req) {
+async function getOptionalRequesterId(req) {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) return null;
-  const token = header.slice(7);
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    return decoded?.userId ? String(decoded.userId) : null;
-  } catch (_) {
-    return null;
-  }
+  return resolveUserId(header.slice(7));
 }
 
 // GET /api/users/profile/:id - Get user profile
@@ -215,7 +209,7 @@ router.get('/profile/:id', async (req, res) => {
       return res.status(400).json({ error: 'Invalid user ID' });
     }
 
-    const requesterId = getOptionalRequesterId(req);
+    const requesterId = await getOptionalRequesterId(req);
     const [user, latestMood, publicPosts, moodLogs, partnerFriendship] = await Promise.all([
       User.findById(id).select(
         'name email avatarUrl bio isProfilePublic createdAt mbtiLatestType mbtiLastTestedAt mbtiAttemptsCount',
@@ -587,26 +581,11 @@ router.patch('/:id', auth, async (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    // Check current password if trying to change email
+    // The new address would be unconfirmed, and the app has no code step for it.
     if (email && email !== user.email) {
-      if (!currentPassword) {
-        return res
-          .status(400)
-          .json({ error: 'Current password required to change email' });
-      }
-
-      const match = await bcrypt.compare(currentPassword, user.password);
-      if (!match) {
-        return res.status(401).json({ error: 'Incorrect current password' });
-      }
-
-      // Check if new email is already in use
-      const existing = await User.findOne({ email });
-      if (existing) {
-        return res.status(409).json({ error: 'Email already in use' });
-      }
-
-      user.email = email;
+      return res
+        .status(400)
+        .json({ error: 'Changing your email is not available yet' });
     }
 
     // Update name
@@ -666,10 +645,17 @@ router.patch('/:id', auth, async (req, res) => {
       }
 
       user.password = await bcrypt.hash(newPassword, 12);
+      endSessions(user);
     }
 
     await user.save();
-    res.json({ user: sanitizeUser(user) });
+    if (!newPassword) {
+      return res.json({ user: sanitizeUser(user) });
+    }
+
+    // The new token keeps the device that made the change signed in.
+    disconnectUser(user._id);
+    res.json({ user: sanitizeUser(user), token: signToken(user) });
   } catch (err) {
     console.error('Update profile error', err);
     res.status(500).json({ error: 'Unable to update profile' });
