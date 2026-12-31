@@ -1,0 +1,16 @@
+# Serves the real app, with accounts, as static files at
+# https://app.moodiary.workers.dev. The demo has its own wrangler.toml.
+# Build it first:
+#   flutter build web --release --web-define=MODE=app --output=build/web-app \
+#     --dart-define=BACKEND_BASE_URL=<api url> \
+#     --dart-define=GOOGLE_CLIENT_ID=<client id>
+# then run `npx wrangler deploy -c wrangler.app.toml` here. The API must list
+# this address in ALLOWED_ORIGINS.
+name = "app"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./build/web-app"
+not_found_handling = "single-page-application"
