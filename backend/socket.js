@@ -7,6 +7,7 @@ const User = require('./models/User');
 const NotificationHistory = require('./models/NotificationHistory');
 const { ensureFriendshipAccess } = require('./utils/friendships');
 const { sendPushNotification } = require('./utils/push_notifications');
+const { allowedOrigins } = require('./utils/cors');
 
 let ioInstance;
 
@@ -62,7 +63,7 @@ const formatMessage = (doc, friendshipId) => {
 const initSocket = (server) => {
   ioInstance = new Server(server, {
     cors: {
-      origin: '*',
+      origin: allowedOrigins,
       methods: ['GET', 'POST'],
     },
   });
