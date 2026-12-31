@@ -17,6 +17,7 @@ const aiRoutes = require('./routes/ai');
 
 const { initSocket } = require('./socket');
 const { allowedOrigins } = require('./utils/cors');
+const { GROQ_MODEL } = require('./utils/groq');
 
 const app = express();
 const server = http.createServer(app);
@@ -44,7 +45,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     groqKeyLoaded: !!groqKey,
-    groqModel: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
+    groqModel: GROQ_MODEL,
   });
 });
 
