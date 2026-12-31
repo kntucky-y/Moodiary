@@ -12,12 +12,12 @@ app, full screen, with no frame.
 
 - One website that picks its layout from the window width, and switches when the window is resized.
 - A laptop layout that uses the space: a fixed menu, lists beside their details, and the companion
-  always within reach.
+  open beside the day on Home.
 - The same look as today: Lexend, the hand-drawn faces, cream and near-black, one soft purple.
 
 **Not goals**
 
-- New features, new server endpoints or changes to stored data.
+- New features, new server endpoints or changes to stored data, except the one fix under Calendar.
 - Changes to how the phone layout looks or works.
 - Changes to the portfolio demo. It keeps its phone frame.
 - Phone or desktop builds outside the browser. They keep the layout they have.
@@ -51,6 +51,9 @@ Kent chose between three drawings of Home on 2027-01-01.
 Two ideas from B and C are used where they fit best: the lined page in Journal, and the wall of
 faces in Calendar. This was proposed to Kent, not asked for by him.
 
+The pictures show the look and the arrangement. Where a picture and the text differ, the text wins.
+Nothing people can do today is removed.
+
 ## The shared frame
 
 - **Menu, left, 232px** (200px below 1280px): logo, Home, Journal, Calendar, Buddies, Forums,
@@ -58,7 +61,9 @@ faces in Calendar. This was proposed to Kent, not asked for by him.
   The menu stays visible in every section. Buddies shows the number of waiting friend requests.
 - **Change companion and Log out** sit in Settings. Log out still asks first.
 - The bottom bar, the slide-out menu and its button do not appear on laptops.
-- **Full page, without the menu:** the personality quiz and choosing a companion.
+- **Full page, without the menu:** the personality quiz and choosing a companion. They keep today's
+  centered layout, with the new colors and corners.
+- The companion's chat panel is on Home only. The other sections need that space for their details.
 - Details open beside their list, not as a new page or a bottom sheet. Short forms and
   confirmations open as centered dialogs.
 - The browser's Back button closes the open detail first, then returns to the previous section.
@@ -68,8 +73,10 @@ faces in Calendar. This was proposed to Kent, not asked for by him.
 **Home** ([light](laptop-layout/home.png), [dark](laptop-layout/home-dark.png)). Two parts:
 
 - The day: greeting and date, mood check-in, today's tasks beside the latest journal entry, and this
-  week. Score and streak sit at the top right. This week holds the weekly message and the buttons
-  "Look at my day" and "Look at my week". The result opens under them.
+  week. The mood score, its message and the streak sit at the top right.
+- Tasks show their points. Choosing one opens today's detail dialog, where it is marked as done.
+- This week holds the last seven days as faces, the weekly message, its refresh button, and the
+  buttons "Look at my day" and "Look at my week". The result opens under them.
 - The companion, right, 376px (320px below 1280px): the existing companion chat, always open. Below
   1280px, tasks and journal stack in one column.
 - Loading, empty and error states keep today's messages, inside the card they belong to.
@@ -80,12 +87,18 @@ first: the space says "Choose a buddy to start chatting". Find friends opens in 
 
 **Journal** ([picture](laptop-layout/journal.png)). Entries beside a lined page. Choosing an entry
 opens it ready to edit; "New entry" opens a blank page. Saving is by button, as today. Leaving a
-page with unsaved changes asks whether to save, discard or stay. Archived entries stay behind the
+page for another entry with unsaved changes asks whether to save, discard or stay. Archived entries stay behind the
 archive button.
 
 **Calendar** ([picture](laptop-layout/calendar.png)). A month of faces beside the chosen day: its
-mood, activities and score, with the form to log or change it. Journal text and tasks in the drawing
-appear only if the calendar already has that data. The trend chart sits under the month.
+mood, activities and score, with the form to log or change it. The drawing's journal text, tasks and
+companion are not included. The trend chart sits under the month. Choosing another day with unsaved
+changes asks first.
+
+*A fix this needs.* Today, finishing a task on a day without a mood saves that day as "Okay" and adds
+its 20 points (`backend/routes/moods.js`). The wall would show a face nobody chose. The server will
+save such a day without a mood, and the calendar will show its score with an empty circle. Phones
+get the same fix. Days already saved this way cannot be told apart from a real "Okay", so they stay.
 
 **Forums** ([light](laptop-layout/forums.png), [dark](laptop-layout/forums-dark.png)). Posts beside
 the open post and its comments. Writing a post and reporting open as dialogs. Nothing is open at
@@ -99,6 +112,15 @@ introduction slides: the message and faces on the left, the form on the right. I
 The left side also says that Moodiary is a student project, not a medical service, and has the
 light/dark switch. Email code and password reset use the same right side. The Google button keeps
 Google's own look, without today's white box in dark mode.
+
+## Text people are writing
+
+- Unsent messages and comments are kept for each buddy, post and the companion until the page is
+  closed or the person logs out.
+- An unsaved journal page or calendar log stays as it was when the person opens another section and
+  comes back. Nothing asks in the way.
+- Closing or refreshing the browser tab, or logging out, warns if a journal page or calendar log is
+  unsaved.
 
 ## Look
 
@@ -132,9 +154,11 @@ Google's own look, without today's white box in dark mode.
 
 Three pull requests. Each one works alone and is merged and published only with Kent's approval.
 
-1. Frame removed, shared menu, Home. Kent sees pictures before step 2 starts.
+1. Frame removed, shared menu, Home, and Welcome, login and sign-up. The welcome page is in this step
+   because the "not a medical service" notice and the policy links are on the page being replaced.
+   The quiz and companion pages are adjusted here too. Kent sees pictures before step 2 starts.
 2. Buddies, Forums, Journal.
-3. Calendar, Resources, Profile, Settings, Account, Notifications, and Welcome, login and sign-up.
+3. The mood fix, Calendar, Resources, Profile, Settings, Account and Notifications.
 
 Until its step ships, a section shows today's layout beside the new menu, centered.
 
@@ -142,7 +166,8 @@ Until its step ships, a section shows today's layout beside the new menu, center
 
 - Automated tests at 375, 800, 1024 and 1440px wide, in light and dark: nothing overflows, and the
   right layout shows.
-- Tests that resizing keeps the section, open item and unsaved text.
+- Tests that resizing and changing section keep the section, open item and unsaved text.
+- Server and demo tests that a day with only tasks has no mood.
 - Phone pictures before and after each step, compared to show nothing changed.
 - A full run in a browser with made-up people, at phone and laptop size, before each publish.
 
