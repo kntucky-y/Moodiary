@@ -62,6 +62,7 @@ test('normalizeEmail keeps one plain address and nothing else', () => {
   for (const bad of [
     { $gt: '' }, ['a@example.com'], null, undefined, 5, '', 'ana',
     'a@example.com,b@example.com', 'Ana <a@example.com>',
+    `${'a'.repeat(250)}@example.com`,
   ]) {
     assert.equal(normalizeEmail(bad), '');
   }

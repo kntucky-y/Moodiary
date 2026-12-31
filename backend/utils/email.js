@@ -18,7 +18,7 @@ const SINGLE_ADDRESS = /^[^\s@,;:<>()"]+@[^\s@,;:<>()"]+$/;
 // objects a JSON body can smuggle in (for example { "$gt": "" }).
 const normalizeEmail = (value) => {
   const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  return SINGLE_ADDRESS.test(email) ? email : '';
+  return email.length <= 254 && SINGLE_ADDRESS.test(email) ? email : '';
 };
 
 const getMailgunConfig = () => {
