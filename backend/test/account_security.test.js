@@ -297,3 +297,55 @@ test('an account cannot move to an unconfirmed email', async (t) => {
   assert.equal(res.status, 400);
   assert.equal(user.email, 'ana@example.com');
 });
+
+test('other people never receive an email address', async (t) => {
+  const ana = {
+    _id: new mongoose.Types.ObjectId(userId), name: 'Ana', email: 'ana@example.com',
+  };
+  const list = (docs) => {
+    const query = { then: (done) => done(docs), lean: async () => docs };
+    for (const step of ['select', 'sort', 'skip', 'limit']) query[step] = () => query;
+    return query;
+  };
+  t.mock.method(User, 'findById', () =>
+    Object.assign(Promise.resolve({ tokenVersion: 0 }), { lean: async () => ({}) }));
+  t.mock.method(User, 'countDocuments', async () => 1);
+  const find = t.mock.method(User, 'find', () => list([ana]));
+
+  const res = await fetch(`${baseUrl}/api/users/search/query?query=@Example`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const text = await res.text();
+  assert.equal(res.status, 200);
+  assert.ok(text.includes('Ana') && !text.includes('ana@example.com'));
+  // Part of an address must not match.
+  assert.deepEqual(find.mock.calls[0].arguments[0].$or[1], { email: '@example' });
+});
+
+test('a friend request takes a user ID but no query object', async (t) => {
+  const other = '507f1f77bcf86cd799439012';
+  const asked = [];
+  t.mock.method(User, 'findById', async (id) => {
+    asked.push(String(id));
+    return String(id) === userId ? { tokenVersion: 0 } : null;
+  });
+  assert.equal((await send('POST', '/api/friends/request', { userId: other })).status, 404);
+  assert.ok(asked.includes(other));
+  assert.equal(
+    (await send('POST', '/api/friends/request', { userId: { $gt: '' } })).status, 400);
+});
+
+test('a block stops friend requests in both directions', async (t) => {
+  const other = '507f1f77bcf86cd799439012';
+  t.mock.method(User, 'findById', async (id) => ({ _id: id, tokenVersion: 0 }));
+  t.mock.method(User, 'findOne', async () => ({ _id: other }));
+  const blocked = t.mock.method(User, 'exists', async () => ({ _id: other }));
+
+  for (const body of [{ userId: other }, { email: 'bob@example.com' }]) {
+    assert.equal((await send('POST', '/api/friends/request', body)).status, 404);
+  }
+  assert.deepEqual(blocked.mock.calls[0].arguments[0].$or, [
+    { _id: userId, blockedUsers: other },
+    { _id: other, blockedUsers: userId },
+  ]);
+});

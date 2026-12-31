@@ -98,7 +98,6 @@ const formatFriendship = async (doc, viewerId) => {
     friend: {
       id: friend?._id?.toString() ?? '',
       name: friend?.name ?? 'Friend',
-      email: friend?.email ?? '',
       avatarUrl: friend?.avatarUrl ?? '',
     },
     relationship: relationshipForViewer(doc, viewerId),
@@ -120,7 +119,6 @@ const formatRequest = (doc, type) => {
     friend: {
       id: counterpart?._id?.toString() ?? '',
       name: counterpart?.name ?? 'Friend',
-      email: counterpart?.email ?? '',
       avatarUrl: counterpart?.avatarUrl ?? '',
     },
   };
@@ -234,14 +232,14 @@ router.get('/', auth, async (req, res) => {
 
     const [friendships, incoming, outgoing] = await Promise.all([
       Friendship.find({ members: userId, ...activeFriendshipFilter })
-        .populate('members', 'name email avatarUrl')
+        .populate('members', 'name avatarUrl')
         .sort({ updatedAt: -1 })
         .lean(),
       FriendRequest.find({ recipient: userId, status: 'pending' })
-        .populate('requester', 'name email avatarUrl')
+        .populate('requester', 'name avatarUrl')
         .lean(),
       FriendRequest.find({ requester: userId, status: 'pending' })
-        .populate('recipient', 'name email avatarUrl')
+        .populate('recipient', 'name avatarUrl')
         .lean(),
     ]);
 
@@ -290,18 +288,32 @@ router.get('/', auth, async (req, res) => {
   }
 });
 
+const isBlockedBetween = (a, b) =>
+  User.exists({
+    $or: [
+      { _id: a, blockedUsers: b },
+      { _id: b, blockedUsers: a },
+    ],
+  });
+
 router.post('/request', auth, friendRequestLimiter, async (req, res) => {
+  const { userId } = req.body;
   const email = normalizeEmail(req.body.email);
-  if (!email) {
-    return res.status(400).json({ error: 'Email is required' });
+  if (userId ? !isValidObjectId(userId) : !email) {
+    return res.status(400).json({ error: 'Choose a user or enter an email' });
   }
 
   try {
     const requesterId = req.userId;
-    const recipient = await User.findOne({ email });
+    const recipient = userId
+      ? await User.findById(userId)
+      : await User.findOne({ email });
 
-    if (!recipient) {
-      return res.status(404).json({ error: 'No user found with that email' });
+    // Same answer for a block as for a missing user, so a block stays private.
+    if (!recipient || (await isBlockedBetween(requesterId, recipient._id))) {
+      return res.status(404).json({
+        error: userId ? 'User not found' : 'No user found with that email',
+      });
     }
     if (recipient._id.toString() === requesterId) {
       return res.status(400).json({ error: 'You cannot add yourself' });
@@ -324,7 +336,7 @@ router.post('/request', auth, friendRequestLimiter, async (req, res) => {
       await incoming.save();
       const friendship = await upsertFriendship(requesterId, recipient._id);
       const populated = await Friendship.findById(friendship._id)
-        .populate('members', 'name email avatarUrl')
+        .populate('members', 'name avatarUrl')
         .lean();
       return res.status(201).json({
         friendship: await formatFriendship(populated, requesterId),
@@ -336,7 +348,7 @@ router.post('/request', auth, friendRequestLimiter, async (req, res) => {
       requester: requesterId,
       recipient: recipient._id,
       status: 'pending',
-    }).populate('recipient', 'name email avatarUrl');
+    }).populate('recipient', 'name avatarUrl');
 
     if (existingOutgoing) {
       return res.status(200).json({
@@ -349,7 +361,7 @@ router.post('/request', auth, friendRequestLimiter, async (req, res) => {
       recipient: recipient._id,
     });
 
-    await requestDoc.populate('recipient', 'name email avatarUrl');
+    await requestDoc.populate('recipient', 'name avatarUrl');
     res.status(201).json({
       request: formatRequest(requestDoc.toObject(), 'outgoing'),
     });
@@ -388,7 +400,7 @@ router.post('/:id/accept', auth, friendActionLimiter, async (req, res) => {
     });
 
     const populated = await Friendship.findById(friendship._id)
-      .populate('members', 'name email avatarUrl')
+      .populate('members', 'name avatarUrl')
       .lean();
     res.json({ friend: await formatFriendship(populated, req.userId) });
   } catch (err) {

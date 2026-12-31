@@ -136,7 +136,6 @@ class _FriendsScreenState extends State<FriendsScreen> {
             (f) =>
                 f.friendUserId.isEmpty &&
                 f.name == 'Friend' &&
-                f.email.isEmpty &&
                 (f.avatarUrl == null || f.avatarUrl!.isEmpty),
           );
       if (looksCorrupted) {
@@ -164,7 +163,6 @@ class _FriendsScreenState extends State<FriendsScreen> {
               'friend': {
                 'id': friend.friendUserId,
                 'name': friend.name,
-                'email': friend.email,
                 'avatarUrl': friend.avatarUrl,
               },
               'currentMood': {
@@ -188,7 +186,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
           .map(
             (request) => {
               'id': request.id,
-              'friend': {'name': request.name, 'email': request.email},
+              'friend': {'name': request.name},
             },
           )
           .toList(),
@@ -196,7 +194,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
           .map(
             (request) => {
               'id': request.id,
-              'friend': {'name': request.name, 'email': request.email},
+              'friend': {'name': request.name},
             },
           )
           .toList(),
@@ -582,7 +580,6 @@ class _FriendsScreenState extends State<FriendsScreen> {
             friendshipId: friend.id,
             friendUserId: friend.friendUserId,
             friendName: friend.name,
-            friendEmail: friend.email,
             friendAvatarUrl: friend.avatarUrl,
             authToken: token,
             userName: _currentUserName,
@@ -834,7 +831,6 @@ class _FriendSummary {
   final String id;
   final String friendUserId;
   final String name;
-  final String email;
   final String? avatarUrl;
   final String relationshipRole;
   final String partnerStatus;
@@ -847,7 +843,6 @@ class _FriendSummary {
     required this.id,
     required this.friendUserId,
     required this.name,
-    required this.email,
     this.avatarUrl,
     this.relationshipRole = 'friend',
     this.partnerStatus = 'none',
@@ -872,7 +867,6 @@ class _FriendSummary {
       friendUserId: friend['id']?.toString() ?? friend['_id']?.toString() ?? '',
       name:
           (friend['name'] as String?) ?? (json['name'] as String?) ?? 'Friend',
-      email: (friend['email'] as String?) ?? (json['email'] as String?) ?? '',
       avatarUrl:
           (friend['avatarUrl'] as String?) ?? (json['avatarUrl'] as String?),
       relationshipRole:
@@ -892,7 +886,6 @@ class _FriendSummary {
 
   _FriendSummary copyWith({
     String? name,
-    String? email,
     String? avatarUrl,
     String? relationshipRole,
     String? partnerStatus,
@@ -905,7 +898,6 @@ class _FriendSummary {
       id: id,
       friendUserId: friendUserId,
       name: name ?? this.name,
-      email: email ?? this.email,
       avatarUrl: avatarUrl ?? this.avatarUrl,
       relationshipRole: relationshipRole ?? this.relationshipRole,
       partnerStatus: partnerStatus ?? this.partnerStatus,
@@ -920,13 +912,11 @@ class _FriendSummary {
 class _FriendRequest {
   final String id;
   final String name;
-  final String email;
   final bool incoming;
 
   _FriendRequest({
     required this.id,
     required this.name,
-    required this.email,
     required this.incoming,
   });
 
@@ -939,7 +929,6 @@ class _FriendRequest {
       id: json['id'].toString(),
       name:
           (friend['name'] as String?) ?? (json['name'] as String?) ?? 'Friend',
-      email: (friend['email'] as String?) ?? (json['email'] as String?) ?? '',
       incoming: incoming,
     );
   }
@@ -1261,7 +1250,6 @@ class _RequestSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primaryText = context.mdPrimaryText;
-    final secondaryText = context.mdSecondaryText;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1294,10 +1282,6 @@ class _RequestSection extends StatelessWidget {
                           fontWeight: FontWeight.bold,
                           color: primaryText,
                         ),
-                      ),
-                      Text(
-                        req.email,
-                        style: TextStyle(color: secondaryText, fontSize: 12),
                       ),
                     ],
                   ),

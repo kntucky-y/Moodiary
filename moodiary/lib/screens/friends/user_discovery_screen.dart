@@ -71,9 +71,8 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
         _suggested = users.where((user) {
           final id = user['id']?.toString() ?? '';
           final name = user['name']?.toString() ?? '';
-          final email = user['email']?.toString() ?? '';
           if (id.isEmpty || connectedIds.contains(id)) return false;
-          return name.isNotEmpty || email.isNotEmpty;
+          return name.isNotEmpty;
         }).toList();
       });
     } catch (_) {
@@ -128,18 +127,16 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
     }
   }
 
-  Future<void> _sendFriendRequest(String email, {String? userId}) async {
+  Future<void> _sendFriendRequest(String userId) async {
     try {
       await AuthService.instance.sendFriendRequest(
         authToken: _authToken,
-        email: email,
+        userId: userId,
       );
       if (!mounted) return;
       setState(() {
-        if (userId != null && userId.isNotEmpty) {
-          _suggested.removeWhere((user) => user['id']?.toString() == userId);
-          _results.removeWhere((user) => user['id']?.toString() == userId);
-        }
+        _suggested.removeWhere((user) => user['id']?.toString() == userId);
+        _results.removeWhere((user) => user['id']?.toString() == userId);
       });
       ScaffoldMessenger.of(
         context,
@@ -173,7 +170,7 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
               controller: _searchController,
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
-                hintText: 'Search by name or email',
+                hintText: 'Search by name or full email',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _loading
                     ? const Padding(
@@ -229,7 +226,6 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
                     itemBuilder: (context, index) {
                       final user = displayList[index];
                       final userId = user['id']?.toString() ?? '';
-                      final email = user['email']?.toString() ?? '';
                       final name = user['name']?.toString() ?? 'User';
                       final bio = user['bio']?.toString() ?? '';
                       final avatarUrl = user['avatarUrl'] as String?;
@@ -247,11 +243,13 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
                                 : null,
                           ),
                           title: Text(name),
-                          subtitle: Text(
-                            bio.isNotEmpty ? bio : email,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                          subtitle: bio.isEmpty
+                              ? null
+                              : Text(
+                                  bio,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                           onTap: userId.isEmpty
                               ? null
                               : () async {
@@ -278,10 +276,9 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
                                   );
                                 },
                           trailing: TextButton(
-                            onPressed: email.isEmpty
+                            onPressed: userId.isEmpty
                                 ? null
-                                : () =>
-                                      _sendFriendRequest(email, userId: userId),
+                                : () => _sendFriendRequest(userId),
                             child: const Text('Request'),
                           ),
                         ),

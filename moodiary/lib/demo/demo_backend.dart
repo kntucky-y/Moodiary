@@ -359,7 +359,6 @@ class DemoBackend {
   Json _publicCard(Json user) => {
     'id': user['_id'],
     'name': user['name'],
-    'email': user['email'],
     'avatarUrl': user['avatarUrl'],
     'bio': user['bio'],
   };
@@ -367,7 +366,6 @@ class DemoBackend {
   Json _populated(Json user) => {
     '_id': user['_id'],
     'name': user['name'],
-    'email': user['email'],
     'avatarUrl': user['avatarUrl'],
   };
 
@@ -1457,7 +1455,6 @@ class DemoBackend {
   Json _friendCard(Json? user) => {
     'id': user?['_id'] ?? '',
     'name': user?['name'] ?? 'Friend',
-    'email': user?['email'] ?? '',
     'avatarUrl': user?['avatarUrl'] ?? '',
   };
 
@@ -1582,11 +1579,20 @@ class DemoBackend {
 
   Object _friendRequest(DemoRequest req) {
     final email = _str(req.body['email']).trim().toLowerCase();
-    if (email.isEmpty) throw const DemoHttpError(400, 'Email is required');
+    final userId = _str(req.body['userId']);
+    if (userId.isEmpty ? email.isEmpty : !_isObjectId(userId)) {
+      throw const DemoHttpError(400, 'Choose a user or enter an email');
+    }
     final me = req.userId!;
-    final recipient = _store.findOne(Col.users, (u) => u['email'] == email);
-    if (recipient == null) {
-      throw const DemoHttpError(404, 'No user found with that email');
+    final recipient = userId.isEmpty
+        ? _store.findOne(Col.users, (u) => u['email'] == email)
+        : _store.findById(Col.users, userId);
+    if (recipient == null ||
+        _ids(_user(req.userId), 'blockedUsers').contains(recipient['_id'])) {
+      throw DemoHttpError(
+        404,
+        userId.isEmpty ? 'No user found with that email' : 'User not found',
+      );
     }
     final recipientId = recipient['_id'] as String;
     if (recipientId == me) {
@@ -2245,7 +2251,8 @@ class DemoBackend {
             (a, b) => _str(b['createdAt']).compareTo(_str(a['createdAt'])),
           );
     return {
-      'user': _sanitizeUser(user),
+      'user': _sanitizeUser(user)
+        ..removeWhere((key, _) => key == 'email' && req.userId != id),
       'currentMood': _formatCurrentMood(logs.isEmpty ? null : logs.first),
       'currentStreak': _currentStreak(logs.take(60).toList()),
       'partner': partner == null
@@ -2253,7 +2260,6 @@ class DemoBackend {
           : {
               'id': partner['_id'],
               'name': partner['name'] ?? 'Partner',
-              'email': partner['email'] ?? '',
               'avatarUrl': partner['avatarUrl'] ?? '',
             },
       'publicPosts': publicPosts
@@ -2290,7 +2296,7 @@ class DemoBackend {
               (u) =>
                   u['_id'] != req.userId &&
                   (_str(u['name']).toLowerCase().contains(query) ||
-                      _str(u['email']).toLowerCase().contains(query)),
+                      _str(u['email']).toLowerCase() == query),
             )
             .toList()
           ..sort(

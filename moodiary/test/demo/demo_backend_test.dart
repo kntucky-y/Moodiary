@@ -304,6 +304,30 @@ void main() {
       );
     });
 
+    test('other people never show an email, and requests use the ID', () async {
+      final part = await api.ok(
+        'GET',
+        '/api/users/search/query?query=@example',
+      );
+      expect(part['results'], isEmpty);
+      final suggested = items(
+        (await api.ok('GET', '/api/users/search/suggested'))['results'],
+      );
+      expect(suggested, isNotEmpty);
+      expect(jsonEncode(suggested), isNot(contains('@')));
+      expect(
+        jsonEncode(await api.ok('GET', '/api/friends')),
+        isNot(contains('@example')),
+      );
+      final sent = await api.ok(
+        'POST',
+        '/api/friends/request',
+        body: {'userId': suggested.first['id']},
+        status: 201,
+      );
+      expect(obj(obj(sent['request'])['friend'])['id'], suggested.first['id']);
+    });
+
     test('notifications list and mark read', () async {
       final page = await api.ok('GET', '/api/notifications');
       expect(page['items'], isNotEmpty);

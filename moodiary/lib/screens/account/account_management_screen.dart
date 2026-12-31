@@ -444,7 +444,6 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
                         (user) => ListTile(
                           contentPadding: EdgeInsets.zero,
                           title: Text((user['name'] as String?) ?? 'User'),
-                          subtitle: Text((user['email'] as String?) ?? ''),
                           trailing: TextButton(
                             onPressed: () => _unblockUser(
                               (user['_id'] ?? user['id']).toString(),
@@ -466,7 +465,6 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
                         (user) => ListTile(
                           contentPadding: EdgeInsets.zero,
                           title: Text((user['name'] as String?) ?? 'User'),
-                          subtitle: Text((user['email'] as String?) ?? ''),
                           trailing: TextButton(
                             onPressed: () => _unmuteUser(
                               (user['_id'] ?? user['id']).toString(),
