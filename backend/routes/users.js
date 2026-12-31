@@ -15,6 +15,8 @@ const FriendChatState = require('../models/FriendChatState');
 const FriendMessage = require('../models/FriendMessage');
 const JournalEntry = require('../models/JournalEntry');
 const NotificationHistory = require('../models/NotificationHistory');
+const ChatHistory = require('../models/ChatHistory');
+const MoodInsight = require('../models/MoodInsight');
 const auth = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rate_limit');
 const { scoreMbti } = require('../utils/mbti');
@@ -700,18 +702,47 @@ router.delete('/:id', auth, profileUpdateLimiter, async (req, res) => {
       return res.status(401).json({ error: 'Incorrect password' });
     }
 
+    const friendshipIds = await Friendship.find({
+      members: req.userId,
+    }).distinct('_id');
+
     await Promise.all([
       MoodLog.deleteMany({ userId: req.userId }),
+      MoodInsight.deleteMany({ userId: req.userId }),
+      ChatHistory.deleteMany({ userId: req.userId }),
       ForumPost.deleteMany({ userId: req.userId }),
+      ForumPost.updateMany(
+        {
+          $or: [
+            { 'comments.userId': req.userId },
+            { likedBy: req.userId },
+            { 'reports.reporterId': req.userId },
+          ],
+        },
+        {
+          $pull: {
+            comments: { userId: req.userId },
+            likedBy: req.userId,
+            reports: { reporterId: req.userId },
+          },
+        },
+        { timestamps: false },
+      ),
+      UserReport.deleteMany({
+        $or: [{ reporterId: req.userId }, { targetUserId: req.userId }],
+      }),
       MbtiTestAttempt.deleteMany({ userId: req.userId }),
       JournalEntry.deleteMany({ userId: req.userId }),
-      NotificationHistory.deleteMany({ recipient: req.userId }),
+      // Friends' notifications hold the text of messages this user sent.
+      NotificationHistory.deleteMany({
+        $or: [{ recipient: req.userId }, { 'payload.from.id': req.userId }],
+      }),
       Friendship.deleteMany({ members: req.userId }),
       FriendRequest.deleteMany({
         $or: [{ requester: req.userId }, { recipient: req.userId }],
       }),
-      FriendMessage.deleteMany({ sender: req.userId }),
-      FriendChatState.deleteMany({ user: req.userId }),
+      FriendMessage.deleteMany({ friendship: { $in: friendshipIds } }),
+      FriendChatState.deleteMany({ friendship: { $in: friendshipIds } }),
       User.updateMany({}, {
         $pull: {
           blockedUsers: req.userId,
