@@ -23,6 +23,7 @@ const { disconnectUser, getIO, emitNotification } = require('../socket');
 const { endSessions, resolveUserId, signToken } = require('../utils/session');
 const { escapeHtml, normalizeEmail, sendWeeklyReportEmail } = require('../utils/email');
 const { verifyGoogleToken } = require('../utils/google');
+const { describeError } = require('../utils/errors');
 
 const GOOGLE_CONFIRM_MS = 5 * 60 * 1000;
 
@@ -276,7 +277,7 @@ router.get('/profile/:id', async (req, res) => {
       publicPosts: publicPosts.map(serializePublicPost),
     });
   } catch (err) {
-    console.error('Get user error', err);
+    console.error('Get user error', describeError(err));
     res.status(500).json({ error: 'Unable to fetch user profile' });
   }
 });
@@ -338,7 +339,7 @@ router.get('/search/query', auth, async (req, res) => {
       hasMore: offset + results.length < total,
     });
   } catch (err) {
-    console.error('Search users error', err);
+    console.error('Search users error', describeError(err));
     res.status(500).json({ error: 'Unable to search users' });
   }
 });
@@ -416,7 +417,7 @@ router.get('/search/suggested', auth, async (req, res) => {
 
     res.json({ results });
   } catch (err) {
-    console.error('Suggested users error', err);
+    console.error('Suggested users error', describeError(err));
     res.status(500).json({ error: 'Unable to load suggested users' });
   }
 });
@@ -453,7 +454,7 @@ router.post('/:id/report', auth, reportLimiter, async (req, res) => {
 
     res.json({ message: 'Report submitted successfully' });
   } catch (err) {
-    console.error('Report user error', err);
+    console.error('Report user error', describeError(err));
     res.status(500).json({ error: 'Unable to submit report' });
   }
 });
@@ -500,7 +501,7 @@ router.post('/:id/mbti/submit', auth, mbtiSubmitLimiter, async (req, res) => {
       testedAt: user.mbtiLastTestedAt,
     });
   } catch (err) {
-    console.error('Submit MBTI error', err);
+    console.error('Submit MBTI error', describeError(err));
     res.status(500).json({ error: 'Unable to submit MBTI test' });
   }
 });
@@ -538,7 +539,7 @@ router.get('/:id/mbti/history', auth, async (req, res) => {
       hasMore: offset + items.length < total,
     });
   } catch (err) {
-    console.error('MBTI history error', err);
+    console.error('MBTI history error', describeError(err));
     res.status(500).json({ error: 'Unable to fetch MBTI history' });
   }
 });
@@ -667,7 +668,7 @@ router.patch('/:id', auth, async (req, res) => {
     disconnectUser(user._id);
     res.json({ user: sanitizeUser(user), token: signToken(user) });
   } catch (err) {
-    console.error('Update profile error', err);
+    console.error('Update profile error', describeError(err));
     res.status(500).json({ error: 'Unable to update profile' });
   }
 });
@@ -761,7 +762,7 @@ router.delete('/:id', auth, profileUpdateLimiter, async (req, res) => {
 
     res.json({ message: 'Account deleted successfully' });
   } catch (err) {
-    console.error('Delete account error', err);
+    console.error('Delete account error', describeError(err));
     res.status(500).json({ error: 'Unable to delete account' });
   }
 });
@@ -838,7 +839,7 @@ router.post('/:id/block', auth, userActionLimiter, async (req, res) => {
 
     res.json({ message: 'User blocked successfully' });
   } catch (err) {
-    console.error('Block user error', err);
+    console.error('Block user error', describeError(err));
     res.status(500).json({ error: 'Unable to block user' });
   }
 });
@@ -868,7 +869,7 @@ router.post('/:id/unblock', auth, userActionLimiter, async (req, res) => {
 
     res.json({ message: 'User unblocked successfully' });
   } catch (err) {
-    console.error('Unblock user error', err);
+    console.error('Unblock user error', describeError(err));
     res.status(500).json({ error: 'Unable to unblock user' });
   }
 });
@@ -890,7 +891,7 @@ router.get('/:id/blocked', auth, async (req, res) => {
 
     res.json({ blockedUsers: user.blockedUsers });
   } catch (err) {
-    console.error('Get blocked users error', err);
+    console.error('Get blocked users error', describeError(err));
     res.status(500).json({ error: 'Unable to fetch blocked users' });
   }
 });
@@ -941,7 +942,7 @@ router.post('/:id/mute', auth, userActionLimiter, async (req, res) => {
 
     res.json({ message: 'User muted successfully' });
   } catch (err) {
-    console.error('Mute user error', err);
+    console.error('Mute user error', describeError(err));
     res.status(500).json({ error: 'Unable to mute user' });
   }
 });
@@ -971,7 +972,7 @@ router.post('/:id/unmute', auth, userActionLimiter, async (req, res) => {
 
     res.json({ message: 'User unmuted successfully' });
   } catch (err) {
-    console.error('Unmute user error', err);
+    console.error('Unmute user error', describeError(err));
     res.status(500).json({ error: 'Unable to unmute user' });
   }
 });
@@ -993,7 +994,7 @@ router.get('/:id/muted', auth, async (req, res) => {
 
     res.json({ mutedUsers: user.mutedUsers });
   } catch (err) {
-    console.error('Get muted users error', err);
+    console.error('Get muted users error', describeError(err));
     res.status(500).json({ error: 'Unable to fetch muted users' });
   }
 });
@@ -1051,7 +1052,7 @@ router.post('/:id/weekly-report', auth, userActionLimiter, async (req, res) => {
 
     res.json({ message: 'Weekly report email sent.' });
   } catch (err) {
-    console.error('Weekly report email error', err);
+    console.error('Weekly report email error', describeError(err));
     res.status(500).json({ error: 'Unable to send weekly report email' });
   }
 });

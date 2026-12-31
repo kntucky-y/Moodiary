@@ -15,6 +15,7 @@ const {
 const { verifyGoogleToken } = require('../utils/google');
 const { endSessions, signToken } = require('../utils/session');
 const { disconnectUser } = require('../socket');
+const { describeError } = require('../utils/errors');
 
 const CODE_LIFETIME_MS = 10 * 60 * 1000;
 const MAX_CODE_ATTEMPTS = 5;
@@ -143,7 +144,7 @@ router.post('/register', registerLimiter, registerEmailLimiter, async (req, res)
     try {
       await sendVerificationEmail({ to: email, code });
     } catch (err) {
-      console.error('Verification email send failed', err);
+      console.error('Verification email send failed', describeError(err));
       await PendingSignup.deleteOne({ _id: pending._id });
       return res
         .status(502)
@@ -152,7 +153,7 @@ router.post('/register', registerLimiter, registerEmailLimiter, async (req, res)
 
     res.status(202).json({ signupId: pending._id, email });
   } catch (err) {
-    console.error('Registration error', err);
+    console.error('Registration error', describeError(err));
     res.status(500).json({ error: 'Unable to register at this time' });
   }
 });
@@ -199,7 +200,7 @@ router.post('/verify-email', verifyEmailLimiter, async (req, res) => {
     if (err?.code === 11000) {
       return res.status(409).json({ error: 'Email already in use' });
     }
-    console.error('Email verification error', err);
+    console.error('Email verification error', describeError(err));
     res.status(500).json({ error: 'Unable to confirm your email at this time' });
   }
 });
@@ -232,7 +233,7 @@ router.post('/login', loginLimiter, async (req, res) => {
 
     respondWithAuth(res, user);
   } catch (err) {
-    console.error('Login error', err);
+    console.error('Login error', describeError(err));
     res.status(500).json({ error: 'Unable to log in at this time' });
   }
 });
@@ -274,7 +275,7 @@ router.post('/google', googleLimiter, async (req, res) => {
     if (err?.code === 11000) {
       return res.status(409).json({ error: 'Please try again.' });
     }
-    console.error('Google sign-in error', err);
+    console.error('Google sign-in error', describeError(err));
     res.status(500).json({ error: 'Unable to sign in with Google at this time' });
   }
 });
@@ -304,14 +305,14 @@ router.post('/forgot-password', passwordResetLimiter, async (req, res) => {
       name: user.name,
       code: resetCode,
     }).catch((error) => {
-      console.error('Password reset email send failed', error);
+      console.error('Password reset email send failed', describeError(error));
     });
 
     res.json({
       message: 'If that email exists, a reset code has been sent',
     });
   } catch (err) {
-    console.error('Forgot password error', err);
+    console.error('Forgot password error', describeError(err));
     const message = String(err?.message || '');
     if (/timed out|timeout/i.test(message)) {
       return res.status(504).json({
@@ -372,7 +373,7 @@ router.post('/reset-password', passwordResetLimiter, async (req, res) => {
 
     respondWithAuth(res, user);
   } catch (err) {
-    console.error('Reset password error', err);
+    console.error('Reset password error', describeError(err));
     res.status(500).json({ error: 'Unable to reset password' });
   }
 });
@@ -393,7 +394,7 @@ router.post('/push-token', auth, pushTokenLimiter, async (req, res) => {
 
     res.json({ status: 'registered' });
   } catch (err) {
-    console.error('Push token registration error', err);
+    console.error('Push token registration error', describeError(err));
     res.status(500).json({ error: 'Unable to register push token' });
   }
 });
@@ -412,7 +413,7 @@ router.delete('/push-token', auth, pushTokenLimiter, async (req, res) => {
 
     res.json({ status: 'removed' });
   } catch (err) {
-    console.error('Push token removal error', err);
+    console.error('Push token removal error', describeError(err));
     res.status(500).json({ error: 'Unable to remove push token' });
   }
 });

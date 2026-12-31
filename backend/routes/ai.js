@@ -11,6 +11,7 @@ const {
   isLikelyReachableUrl,
 } = require('../utils/link_utils');
 const { groqModelOptions } = require('../utils/groq');
+const { describeError } = require('../utils/errors');
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_BOOSTERS = 3;
@@ -279,7 +280,7 @@ const getAiBundle = async (message) => {
     if (!tasks.length) return null;
     return { aiMessage: normalizeMessage(parsed.aiMessage), tasks };
   } catch (err) {
-    console.error('Groq AI insights error:', err.message);
+    console.error('Groq AI insights error:', describeError(err));
     return null;
   }
 };
@@ -550,7 +551,7 @@ router.post('/analyze-day', async (req, res) => {
 
     return res.json(analysis);
   } catch (err) {
-    console.error('Groq analysis error:', err.message);
+    console.error('Groq analysis error:', describeError(err));
     return res.status(500).json({ error: 'Unable to analyze mood right now.' });
   }
 });

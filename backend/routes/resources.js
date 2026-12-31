@@ -11,6 +11,7 @@ const { getNearbyMentalHealthClinics } = require('../utils/clinic_search');
 const { resolveUserId } = require('../utils/session');
 const { sanitizeExternalUrl, isLikelyReachableUrl } = require('../utils/link_utils');
 const { groqModelOptions } = require('../utils/groq');
+const { describeError } = require('../utils/errors');
 
 const groqApiKey = (process.env.GROQ_API_KEY || '').trim();
 const groq = groqApiKey ? new Groq({ apiKey: groqApiKey }) : null;
@@ -332,7 +333,7 @@ const getGroqResourceOrder = async (context) => {
       }))
       .filter((rec) => validIds.has(rec.id));
   } catch (err) {
-    console.error('Groq resources error:', err.message);
+    console.error('Groq resources error:', describeError(err));
     return null;
   }
 };
@@ -434,7 +435,7 @@ router.get('/', personalizedResourcesLimiter, async (req, res) => {
       analysisScope,
     });
   } catch (err) {
-    console.error('Get resources error', err);
+    console.error('Get resources error', describeError(err));
     res.status(500).json({ error: 'Unable to fetch resources' });
   }
 });
@@ -444,7 +445,7 @@ router.get('/categories/list', async (req, res) => {
   try {
     res.json({ categories });
   } catch (err) {
-    console.error('Get categories error', err);
+    console.error('Get categories error', describeError(err));
     res.status(500).json({ error: 'Unable to fetch categories' });
   }
 });
@@ -461,7 +462,7 @@ router.get('/clinics/nearby', async (req, res) => {
 
     res.json(payload);
   } catch (err) {
-    console.error('Get nearby clinics error', err);
+    console.error('Get nearby clinics error', describeError(err));
     res
       .status(400)
       .json({ error: err.message || 'Unable to fetch nearby clinics' });

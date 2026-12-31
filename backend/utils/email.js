@@ -63,7 +63,9 @@ async function sendEmail({ to, subject, html }) {
 
     if (!response.ok) {
       const details = await response.text();
-      throw new Error(`Mailgun API failed (${response.status}): ${details}`);
+      const failure = new Error(`Mailgun API failed (${response.status}): ${details}`);
+      failure.code = `MAILGUN_${response.status}`;
+      throw failure;
     }
   } catch (error) {
     if (error && error.name === 'TimeoutError') {

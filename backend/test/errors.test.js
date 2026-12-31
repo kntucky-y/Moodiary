@@ -3,6 +3,8 @@ process.env.JWT_SECRET = 'test-only';
 process.env.GROQ_API_KEY = 'test-only';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { after, before, mock, test } = require('node:test');
 const express = require('express');
 const jwt = require('jsonwebtoken');
@@ -63,4 +65,13 @@ test('messages written for people still reach them', async () => {
   const res = await send('GET', '/api/friends/not-an-id/messages');
   assert.equal(res.status, 400);
   assert.match((await res.json()).error, /friendship/i);
+});
+
+test('no route logs a whole error or its message', () => {
+  const root = path.join(__dirname, '..');
+  const files = fs.readdirSync(path.join(root, 'routes')).map((file) => `routes/${file}`);
+  for (const file of [...files, 'middleware/auth.js', 'socket.js']) {
+    const source = fs.readFileSync(path.join(root, file), 'utf8');
+    assert.doesNotMatch(source, /console\.\w+\([^\n]*, (err|error)(\.message)?\)/, file);
+  }
 });

@@ -14,7 +14,7 @@ const {
   isValidObjectId,
 } = require('../utils/friendships');
 const { normalizeEmail } = require('../utils/email');
-const { sendError } = require('../utils/errors');
+const { describeError, sendError } = require('../utils/errors');
 const { getIO, emitNotification } = require('../socket');
 
 const router = express.Router();
@@ -47,7 +47,7 @@ const ensureLegacyFriendshipsActive = () => {
       { status: { $exists: false } },
       { $set: { status: 'active' } },
     ).catch((err) => {
-      console.warn('Failed to backfill friendship statuses', err.message);
+      console.warn('Failed to backfill friendship statuses', describeError(err));
     });
   }
   return legacyStatusFixPromise;

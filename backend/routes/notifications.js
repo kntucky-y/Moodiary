@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const auth = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rate_limit');
 const NotificationHistory = require('../models/NotificationHistory');
+const { describeError } = require('../utils/errors');
 
 const router = express.Router();
 
@@ -55,7 +56,7 @@ router.get('/', auth, async (req, res) => {
       hasMore: offset + rows.length < total,
     });
   } catch (err) {
-    console.error('Get notifications error', err);
+    console.error('Get notifications error', describeError(err));
     res.status(500).json({ error: 'Unable to fetch notifications' });
   }
 });
@@ -79,7 +80,7 @@ router.post('/:id/read', auth, notificationWriteLimiter, async (req, res) => {
 
     res.json({ item: serialize(updated) });
   } catch (err) {
-    console.error('Mark notification read error', err);
+    console.error('Mark notification read error', describeError(err));
     res.status(500).json({ error: 'Unable to update notification' });
   }
 });
@@ -93,7 +94,7 @@ router.post('/read-all', auth, notificationWriteLimiter, async (req, res) => {
 
     res.json({ updated: result.modifiedCount || 0 });
   } catch (err) {
-    console.error('Mark all notifications read error', err);
+    console.error('Mark all notifications read error', describeError(err));
     res.status(500).json({ error: 'Unable to update notifications' });
   }
 });
@@ -116,7 +117,7 @@ router.delete('/:id', auth, notificationWriteLimiter, async (req, res) => {
 
     res.json({ status: 'deleted' });
   } catch (err) {
-    console.error('Delete notification error', err);
+    console.error('Delete notification error', describeError(err));
     res.status(500).json({ error: 'Unable to delete notification' });
   }
 });
