@@ -190,7 +190,6 @@ function serializePartner(friendship, userId) {
   return {
     id: partner._id.toString(),
     name: partner.name || 'Partner',
-    email: partner.email || '',
     avatarUrl: partner.avatarUrl || '',
   };
 }
@@ -237,7 +236,7 @@ router.get('/profile/:id', async (req, res) => {
         relationshipRole: 'partner',
         $or: [{ status: 'active' }, { status: { $exists: false } }],
       })
-        .populate('members', 'name email avatarUrl')
+        .populate('members', 'name avatarUrl')
         .lean(),
     ]);
 
@@ -264,7 +263,10 @@ router.get('/profile/:id', async (req, res) => {
     const currentStreak = calculateCurrentStreak(moodLogs);
 
     res.json({
-      user: sanitizeUser(user),
+      user: {
+        ...sanitizeUser(user),
+        email: isOwner ? user.email : undefined,
+      },
       currentMood,
       currentStreak,
       partner: serializePartner(partnerFriendship, id),
@@ -296,14 +298,15 @@ router.get('/search/query', auth, async (req, res) => {
     const baseFilter = {
       $or: [
         { name: regex },
-        { email: regex },
+        // The whole address only, so a search cannot reveal part of one.
+        { email: query.toLowerCase() },
       ],
       _id: { $ne: req.userId },
     };
 
     const [matches, total] = await Promise.all([
       User.find(baseFilter)
-        .select('name email avatarUrl bio createdAt')
+        .select('name avatarUrl bio createdAt')
         .sort({ createdAt: -1 })
         .skip(offset)
         .limit(limit)
@@ -320,7 +323,6 @@ router.get('/search/query', auth, async (req, res) => {
       .map((user) => ({
         id: user._id.toString(),
         name: user.name,
-        email: user.email,
         avatarUrl: user.avatarUrl,
         bio: user.bio,
       }));
@@ -387,7 +389,7 @@ router.get('/search/suggested', auth, async (req, res) => {
     ];
 
     const candidates = await User.find({ _id: { $nin: excludedIds } })
-      .select('name email avatarUrl bio createdAt')
+      .select('name avatarUrl bio createdAt')
       .sort({ createdAt: -1 })
       .limit(limit * 3)
       .lean();
@@ -405,7 +407,6 @@ router.get('/search/suggested', auth, async (req, res) => {
       .map((user) => ({
         id: user._id.toString(),
         name: user.name,
-        email: user.email,
         avatarUrl: user.avatarUrl,
         bio: user.bio,
       }));
@@ -860,7 +861,7 @@ router.get('/:id/blocked', auth, async (req, res) => {
     }
 
     const user = await User.findById(req.params.id)
-      .populate('blockedUsers', 'name email avatarUrl')
+      .populate('blockedUsers', 'name avatarUrl')
       .select('blockedUsers');
 
     if (!user) {
@@ -963,7 +964,7 @@ router.get('/:id/muted', auth, async (req, res) => {
     }
 
     const user = await User.findById(req.params.id)
-      .populate('mutedUsers', 'name email avatarUrl')
+      .populate('mutedUsers', 'name avatarUrl')
       .select('mutedUsers');
 
     if (!user) {

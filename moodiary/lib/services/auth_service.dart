@@ -303,13 +303,13 @@ class AuthService {
 
   Future<void> sendFriendRequest({
     required String authToken,
-    required String email,
+    required String userId,
   }) async {
     await _sendAuthedJson(
       '/api/friends/request',
       authToken: authToken,
       method: 'POST',
-      body: {'email': email},
+      body: {'userId': userId},
     );
   }
 

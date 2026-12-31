@@ -28,7 +28,6 @@ class FriendChatScreen extends StatefulWidget {
   final String friendshipId;
   final String friendUserId;
   final String friendName;
-  final String friendEmail;
   final String? friendAvatarUrl;
   final String authToken;
   final String userName;
@@ -40,7 +39,6 @@ class FriendChatScreen extends StatefulWidget {
     required this.friendshipId,
     required this.friendUserId,
     required this.friendName,
-    required this.friendEmail,
     this.friendAvatarUrl,
     required this.authToken,
     required this.userName,
@@ -862,7 +860,6 @@ class _FriendChatScreenState extends State<FriendChatScreen>
             _ChatHeader(
               friendUserId: widget.friendUserId,
               name: widget.friendName,
-              email: widget.friendEmail,
               friendAvatarImage: friendAvatarImage,
               onMenuAction: (action) async {
                 switch (action) {
@@ -1275,7 +1272,6 @@ class _DateSeparator extends StatelessWidget {
 class _ChatHeader extends StatelessWidget {
   final String friendUserId;
   final String name;
-  final String email;
   final ImageProvider<Object>? friendAvatarImage;
   final Future<void> Function(String postId)? onOpenForumPost;
   final Future<void> Function(_ChatMenuAction action)? onMenuAction;
@@ -1283,7 +1279,6 @@ class _ChatHeader extends StatelessWidget {
   const _ChatHeader({
     required this.friendUserId,
     required this.name,
-    required this.email,
     this.friendAvatarImage,
     this.onOpenForumPost,
     this.onMenuAction,
@@ -1337,10 +1332,6 @@ class _ChatHeader extends StatelessWidget {
                         fontSize: 20,
                         color: _kPurple,
                       ),
-                    ),
-                    Text(
-                      email,
-                      style: TextStyle(color: secondaryText, fontSize: 12),
                     ),
                   ],
                 ),
