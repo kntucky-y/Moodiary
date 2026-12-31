@@ -11,6 +11,7 @@ import '../../services/session_store.dart';
 import '../../services/theme_controller.dart';
 import '../../utils/transitions.dart';
 import '../../utils/user_cache.dart';
+import '../../widgets/google_button.dart';
 import '../app_shell.dart';
 import '../onboarding/onboarding_screen.dart';
 
@@ -222,19 +223,20 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
     if (!mounted) return;
     if (confirmed != true) return;
 
-    final password = await showDialog<String>(
+    final proof = await showDialog<_DeleteProof>(
       context: context,
       builder: (context) => _PasswordConfirmDialog(),
     );
 
     if (!mounted) return;
-    if (password == null || password.isEmpty) return;
+    if (proof == null || (proof.password?.isEmpty ?? false)) return;
 
     try {
       await AuthService.instance.deleteAccount(
         userId: _userId,
         authToken: _authToken,
-        password: password,
+        password: proof.password,
+        googleToken: proof.googleToken,
       );
 
       if (mounted) {
@@ -535,6 +537,8 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
   }
 }
 
+typedef _DeleteProof = ({String? password, String? googleToken});
+
 class _PasswordConfirmDialog extends StatefulWidget {
   @override
   State<_PasswordConfirmDialog> createState() => _PasswordConfirmDialogState();
@@ -547,22 +551,45 @@ class _PasswordConfirmDialogState extends State<_PasswordConfirmDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Confirm Password'),
-      content: TextField(
-        controller: _passwordController,
-        obscureText: !_showPassword,
-        decoration: InputDecoration(
-          labelText: 'Enter your password to confirm',
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-          suffixIcon: IconButton(
-            icon: Icon(_showPassword ? Icons.visibility_off : Icons.visibility),
-            onPressed: () {
-              setState(() {
-                _showPassword = !_showPassword;
-              });
-            },
+      title: const Text(
+        kGoogleSignIn ? 'Confirm it is you' : 'Confirm Password',
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _passwordController,
+            obscureText: !_showPassword,
+            decoration: InputDecoration(
+              labelText: 'Enter your password to confirm',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+              suffixIcon: IconButton(
+                icon: Icon(
+                  _showPassword ? Icons.visibility_off : Icons.visibility,
+                ),
+                onPressed: () {
+                  setState(() {
+                    _showPassword = !_showPassword;
+                  });
+                },
+              ),
+            ),
           ),
-        ),
+          if (kGoogleSignIn) ...[
+            const SizedBox(height: 16),
+            const Text('or'),
+            const SizedBox(height: 16),
+            GoogleButton(
+              width: 240,
+              onToken: (token) => Navigator.pop<_DeleteProof>(context, (
+                password: null,
+                googleToken: token,
+              )),
+            ),
+          ],
+        ],
       ),
       actions: [
         TextButton(
@@ -570,7 +597,10 @@ class _PasswordConfirmDialogState extends State<_PasswordConfirmDialog> {
           child: const Text('Cancel'),
         ),
         TextButton(
-          onPressed: () => Navigator.pop(context, _passwordController.text),
+          onPressed: () => Navigator.pop<_DeleteProof>(context, (
+            password: _passwordController.text,
+            googleToken: null,
+          )),
           child: const Text('Confirm'),
         ),
       ],
