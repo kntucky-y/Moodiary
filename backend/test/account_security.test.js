@@ -3,7 +3,7 @@ process.env.JWT_SECRET = 'test-only';
 process.env.ALLOWED_ORIGINS = 'https://app.example.com, http://localhost:8080';
 
 const assert = require('node:assert/strict');
-const { after, before, test } = require('node:test');
+const { after, before, mock, test } = require('node:test');
 const bcrypt = require('bcryptjs');
 const cors = require('cors');
 const express = require('express');
@@ -23,6 +23,9 @@ let baseUrl;
 let visitor = 0;
 
 before(async () => {
+  // The login check looks the user up on every request.
+  mock.method(User, 'findById', async () => ({ tokenVersion: 0 }));
+
   const app = express();
   app.set('trust proxy', 1);
   app.use(cors({ origin: allowedOrigins }));
@@ -36,15 +39,18 @@ before(async () => {
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 });
 
-after(() => server.close());
+after(() => {
+  server.close();
+  mock.restoreAll();
+});
 
 // Each call comes from a new address so the rate limiters stay out of the way.
-const send = (method, path, body) =>
+const send = (method, path, body, auth = token) =>
   fetch(`${baseUrl}${path}`, {
     method,
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${auth}`,
       'X-Forwarded-For': `10.0.0.${(visitor += 1)}`,
     },
     body: JSON.stringify(body),
@@ -162,4 +168,51 @@ test('only listed websites get browser access', async () => {
   assert.equal(await originFor('https://app.example.com'), 'https://app.example.com');
   assert.equal(await originFor('http://localhost:8080'), 'http://localhost:8080');
   assert.equal(await originFor('https://evil.example'), null);
+});
+
+test('changing the password signs out every other device', async (t) => {
+  const saved = {
+    _id: userId,
+    name: 'Ana',
+    email: 'ana@example.com',
+    password: await bcrypt.hash('long-enough', 4),
+    tokenVersion: 0,
+    pushTokens: ['old-phone'],
+    save: async () => {},
+  };
+  t.mock.method(User, 'findById', async () => saved);
+  const path = `/api/users/${userId}`;
+
+  const renamed = await (await send('PATCH', path, { name: 'Ana B' })).json();
+  assert.equal(renamed.token, undefined);
+  assert.equal(saved.tokenVersion, 0);
+
+  const changed = await send('PATCH', path, {
+    currentPassword: 'long-enough', newPassword: 'even-longer',
+  });
+  assert.equal(changed.status, 200);
+  const { token: newToken } = await changed.json();
+  assert.deepEqual(saved.pushTokens, []);
+
+  assert.equal((await send('PATCH', path, { name: 'Old' })).status, 401);
+  assert.equal((await send('PATCH', path, { name: 'New' }, newToken)).status, 200);
+});
+
+test('resetting the password signs out every device', async (t) => {
+  const saved = {
+    _id: userId, email: 'ana@example.com', tokenVersion: 0, save: async () => {},
+  };
+  t.mock.method(User, 'findOne', async () => saved);
+  t.mock.method(User, 'findById', async () => saved);
+
+  const res = await send('POST', '/api/auth/reset-password', {
+    email: 'ana@example.com', code: '123456', password: 'even-longer',
+  });
+  assert.equal(res.status, 200);
+  assert.equal((await send('PATCH', `/api/users/${userId}`, { name: 'Old' })).status, 401);
+});
+
+test('logins stop working when the account is gone', async (t) => {
+  t.mock.method(User, 'findById', async () => null);
+  assert.equal((await send('POST', '/api/moods', {})).status, 401);
 });

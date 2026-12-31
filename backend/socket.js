@@ -1,5 +1,4 @@
 const { Server } = require('socket.io');
-const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const FriendMessage = require('./models/FriendMessage');
 const Friendship = require('./models/Friendship');
@@ -8,6 +7,7 @@ const NotificationHistory = require('./models/NotificationHistory');
 const { ensureFriendshipAccess } = require('./utils/friendships');
 const { sendPushNotification } = require('./utils/push_notifications');
 const { allowedOrigins } = require('./utils/cors');
+const { resolveUserId } = require('./utils/session');
 
 let ioInstance;
 
@@ -68,18 +68,17 @@ const initSocket = (server) => {
     },
   });
 
-  ioInstance.use((socket, next) => {
+  ioInstance.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;
     if (!token) {
       return next(new Error('Unauthorized'));
     }
     try {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      socket.userId = decoded.userId;
-      next();
+      socket.userId = await resolveUserId(token);
     } catch (err) {
-      next(new Error('Unauthorized'));
+      console.error('Session check error', err);
     }
+    next(socket.userId ? undefined : new Error('Unauthorized'));
   });
 
   ioInstance.on('connection', (socket) => {
@@ -244,8 +243,13 @@ const getIO = () => {
   return ioInstance;
 };
 
+const disconnectUser = (userId) => {
+  ioInstance?.in(userRoom(userId)).disconnectSockets(true);
+};
+
 module.exports = {
   initSocket,
   getIO,
+  disconnectUser,
   emitNotification,
 };

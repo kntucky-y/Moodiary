@@ -1,15 +1,14 @@
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 
 const User = require('../models/User');
 const auth = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rate_limit');
 const { normalizeEmail, sendPasswordResetEmail } = require('../utils/email');
-
-const jwtOptions = { expiresIn: '7d' };
+const { endSessions, signToken } = require('../utils/session');
+const { disconnectUser } = require('../socket');
 
 const loginLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
@@ -39,9 +38,6 @@ const pushTokenLimiter = createRateLimiter({
   keyGenerator: (req) => `push-token:${req.userId || req.ip}`,
 });
 
-const signToken = (userId) =>
-  jwt.sign({ userId }, process.env.JWT_SECRET, jwtOptions);
-
 const sanitizeUser = (user) => ({
   id: user._id,
   name: user.name,
@@ -54,7 +50,7 @@ const sanitizeUser = (user) => ({
 });
 
 const respondWithAuth = (res, user, status = 200) => {
-  const token = signToken(user._id);
+  const token = signToken(user);
   return res.status(status).json({ token, user: sanitizeUser(user) });
 };
 
@@ -231,7 +227,9 @@ router.post('/reset-password', passwordResetLimiter, async (req, res) => {
     user.resetToken = undefined;
     user.resetTokenExpires = undefined;
     user.provider = 'local';
+    endSessions(user);
     await user.save();
+    disconnectUser(user._id);
 
     respondWithAuth(res, user);
   } catch (err) {

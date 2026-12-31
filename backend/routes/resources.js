@@ -8,6 +8,7 @@ const JournalEntry = require('../models/JournalEntry');
 const MoodInsight = require('../models/MoodInsight');
 const { createRateLimiter } = require('../middleware/rate_limit');
 const { getNearbyMentalHealthClinics } = require('../utils/clinic_search');
+const { resolveUserId } = require('../utils/session');
 const { sanitizeExternalUrl, isLikelyReachableUrl } = require('../utils/link_utils');
 
 const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
@@ -382,7 +383,9 @@ const filterReachableLinks = async (links) => {
 // GET /api/resources - Get AI-personalized, vetted mental health resources
 router.get('/', personalizedResourcesLimiter, async (req, res) => {
   try {
-    const userId = parseOptionalUserId(req);
+    const userId = parseOptionalUserId(req)
+      ? await resolveUserId(req.headers.authorization.slice(7))
+      : null;
     const context = await buildUserResourceContext(userId);
     const recommendations = await getGroqResourceOrder(context);
     const personalized = applyRecommendations(

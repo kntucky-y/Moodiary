@@ -83,6 +83,10 @@ const userSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
     resetToken: String,
     resetTokenExpires: Date,
   },
