@@ -4,6 +4,7 @@ const Groq = require('groq-sdk');
 const auth = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rate_limit');
 const ChatHistory = require('../models/ChatHistory');
+const { groqModelOptions } = require('../utils/groq');
 
 if (!process.env.GROQ_API_KEY) {
   console.error('FATAL: GROQ_API_KEY environment variable is not set.');
@@ -115,9 +116,8 @@ router.post('/', async (req, res) => {
 
   try {
     const completion = await groq.chat.completions.create({
-      model: 'llama-3.3-70b-versatile',
+      ...groqModelOptions(100),
       messages: groqMessages,
-      max_tokens: 100,
     });
     const rawReply = completion.choices[0].message.content;
     const reply = normalizeReply(rawReply);

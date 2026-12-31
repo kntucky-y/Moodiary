@@ -10,8 +10,8 @@ const { createRateLimiter } = require('../middleware/rate_limit');
 const { getNearbyMentalHealthClinics } = require('../utils/clinic_search');
 const { resolveUserId } = require('../utils/session');
 const { sanitizeExternalUrl, isLikelyReachableUrl } = require('../utils/link_utils');
+const { groqModelOptions } = require('../utils/groq');
 
-const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
 const groqApiKey = (process.env.GROQ_API_KEY || '').trim();
 const groq = groqApiKey ? new Groq({ apiKey: groqApiKey }) : null;
 
@@ -238,7 +238,7 @@ const parseAiJson = (raw) => {
 const groqJsonCompletion = async ({ prompt, maxTokens = 520, temperature = 0.35 }) => {
   if (!groq) return null;
   const completion = await groq.chat.completions.create({
-    model: GROQ_MODEL,
+    ...groqModelOptions(maxTokens),
     messages: [
       {
         role: 'system',
@@ -247,7 +247,6 @@ const groqJsonCompletion = async ({ prompt, maxTokens = 520, temperature = 0.35 
       },
       { role: 'user', content: prompt },
     ],
-    max_tokens: maxTokens,
     temperature,
   });
   const raw = completion?.choices?.[0]?.message?.content || '';
