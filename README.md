@@ -62,7 +62,7 @@ Accounts use JWT authentication with password reset by email.
 | Data | MongoDB with Mongoose |
 | Realtime | Socket.io |
 | AI | Groq: Llama 3.3 70B in the API, GPT-OSS 120B in the web demo |
-| Notifications | Firebase Admin (push), Nodemailer or Resend (email) |
+| Notifications | Firebase Admin (push), Mailgun (email) |
 | Maps | OpenStreetMap and Nominatim |
 | Hosting | Cloudflare Workers (web demo and Groq proxy) |
 
@@ -97,19 +97,10 @@ PORT=5000
 # AI model (defaults to llama-3.3-70b-versatile)
 GROQ_MODEL=llama-3.3-70b-versatile
 
-# Email over SMTP
-MAIL_SERVICE=gmail
-MAIL_USER=you@example.com
-MAIL_PASS=your_app_password
-MAIL_FROM="Moodiary <no-reply@yourdomain.com>"
-
-# ...or a custom SMTP host
-MAIL_HOST=smtp.mailgun.org
-MAIL_PORT=587
-MAIL_SECURE=false
-
-# ...or the Resend API instead of SMTP
-RESEND_API_KEY=re_xxxxxxxxxxxxxxxxxxxxx
+# Email through Mailgun (US region). MAIL_FROM defaults to noreply@MAILGUN_DOMAIN
+MAILGUN_API_KEY=your_mailgun_sending_key
+MAILGUN_DOMAIN=mg.example.com
+MAIL_FROM="Moodiary <noreply@mg.example.com>"
 
 # Push notifications (Firebase Admin)
 FIREBASE_SERVICE_ACCOUNT_JSON={...}

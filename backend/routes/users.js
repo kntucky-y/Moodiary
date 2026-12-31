@@ -19,7 +19,7 @@ const auth = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rate_limit');
 const { scoreMbti } = require('../utils/mbti');
 const { getIO, emitNotification } = require('../socket');
-const { sendWeeklyReportEmail } = require('../utils/email');
+const { escapeHtml, sendWeeklyReportEmail } = require('../utils/email');
 
 const sanitizeUser = (user) => ({
   id: user._id,
@@ -990,7 +990,7 @@ router.post('/:id/weekly-report', auth, userActionLimiter, async (req, res) => {
 
     const entriesList = logs
       .slice(0, 7)
-      .map((item) => `<li>${item.dateKey || '-'}: mood ${item.moodLevel || '-'}, score ${item.score || 0}</li>`)
+      .map((item) => `<li>${escapeHtml(item.dateKey || '-')}: mood ${item.moodLevel || '-'}, score ${item.score || 0}</li>`)
       .join('');
 
     const reportHtml = `
