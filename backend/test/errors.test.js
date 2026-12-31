@@ -41,7 +41,7 @@ const send = (method, path, body) => fetch(`${baseUrl}${path}`, {
 });
 
 test('people never see internal error text', async (t) => {
-  const secret = 'E11000 internal detail';
+  const secret = 'E11000 internal detail\n  at home E11000 again';
   t.mock.method(JournalEntry, 'find', () => { throw new Error(secret); });
   const journal = await send('GET', '/api/journal');
   assert.equal(journal.status, 500);

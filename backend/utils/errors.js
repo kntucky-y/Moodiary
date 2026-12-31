@@ -5,7 +5,7 @@ const describeError = (err) => ({
   code: err.code,
   status: err.status,
   fields: err.errors && Object.keys(err.errors),
-  at: String(err.stack).split('\n').filter((line) => /^\s+at /.test(line)).slice(0, 5),
+  at: String(err.stack).split('\n').filter((line) => /^\s+at .*:\d+:\d+\)?$/.test(line)).slice(0, 5),
 });
 
 // Our own errors carry a status and a message meant for people. Anything else
