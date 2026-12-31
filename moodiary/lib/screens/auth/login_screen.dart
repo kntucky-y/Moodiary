@@ -17,6 +17,7 @@ import '../../utils/user_cache.dart';
 import '../../widgets/google_button.dart';
 import '../app_shell.dart';
 import '../companion/companion_screen.dart';
+import '../legal/legal_screens.dart';
 import '../profile/mbti_test_screen.dart';
 import 'reset_password_screen.dart';
 import 'verify_email_screen.dart';
@@ -599,6 +600,11 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                           ],
+                          // Google can create an account from either form.
+                          if (!_isLogin || kGoogleSignIn) ...[
+                            const SizedBox(height: 16),
+                            Center(child: _buildLegalNotice(subtleText)),
+                          ],
                           SizedBox(height: sectionGap),
                           // Sign up link
                           Row(
@@ -647,6 +653,32 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildLegalNotice(Color? color) {
+    final style = TextStyle(color: color, fontSize: 13);
+    Widget link(String label, Widget page) => TextButton(
+      onPressed: () => Navigator.of(context).push(FadeSlideRoute(page: page)),
+      style: TextButton.styleFrom(
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        minimumSize: const Size(0, 32),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        textStyle: style.copyWith(decoration: TextDecoration.underline),
+      ),
+      child: Text(label),
+    );
+
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text('By creating an account, you agree to the', style: style),
+        link('Terms of Service', const TermsOfServiceScreen()),
+        Text('and', style: style),
+        link('Privacy Policy', const PrivacyPolicyScreen()),
+      ],
     );
   }
 
