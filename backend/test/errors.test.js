@@ -1,0 +1,63 @@
+// Runs without a database or Groq: the calls a route reaches are mocked.
+process.env.JWT_SECRET = 'test-only';
+process.env.GROQ_API_KEY = 'test-only';
+
+const assert = require('node:assert/strict');
+const { after, before, mock, test } = require('node:test');
+const express = require('express');
+const jwt = require('jsonwebtoken');
+
+const ChatHistory = require('../models/ChatHistory');
+const JournalEntry = require('../models/JournalEntry');
+const User = require('../models/User');
+
+const userId = '507f1f77bcf86cd799439011';
+let server;
+let baseUrl;
+
+before(async () => {
+  mock.method(console, 'error', () => {});
+  mock.method(User, 'findById', async () => ({ tokenVersion: 0 }));
+  const app = express();
+  app.use(express.json());
+  app.use('/api/chat', require('../routes/chat'));
+  app.use('/api/journal', require('../routes/journal'));
+  app.use('/api/friends', require('../routes/friends'));
+  server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => server.close());
+
+const send = (method, path, body) => fetch(`${baseUrl}${path}`, {
+  method,
+  headers: {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${jwt.sign({ userId, tokenVersion: 0 }, process.env.JWT_SECRET)}`,
+  },
+  body: JSON.stringify(body),
+});
+
+test('people never see internal error text', async (t) => {
+  const secret = 'E11000 internal detail';
+  t.mock.method(JournalEntry, 'find', () => { throw new Error(secret); });
+  const journal = await send('GET', '/api/journal');
+  assert.equal(journal.status, 500);
+  assert.doesNotMatch(await journal.text(), /E11000/);
+
+  t.mock.method(ChatHistory, 'findOne', async () => null);
+  const realFetch = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', (url, options) => (
+    String(url).startsWith(baseUrl)
+      ? realFetch(url, options)
+      : Promise.resolve(Response.json({ error: { message: secret } }, { status: 401 }))));
+  const chat = await send('POST', '/api/chat', { companionName: 'Zen', message: 'Hi' });
+  assert.equal(chat.status, 500);
+  assert.match((await chat.json()).error, /cannot reply right now/);
+});
+
+test('messages written for people still reach them', async () => {
+  const res = await send('GET', '/api/friends/not-an-id/messages');
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /friendship/i);
+});

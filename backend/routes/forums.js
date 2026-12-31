@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const router = express.Router();
 const auth = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rate_limit');
+const { sendError } = require('../utils/errors');
 const ForumPost = require('../models/ForumPost');
 const User = require('../models/User');
 
@@ -156,7 +157,7 @@ router.get('/', auth, async (req, res) => {
       ),
     );
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -175,7 +176,7 @@ router.get('/:id', auth, async (req, res) => {
     const publicUserIds = await buildPublicUserIdSet([post]);
     res.json(serializePost(post, req.userId, publicUserIds));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -208,7 +209,7 @@ router.post('/', auth, forumWriteLimiter, async (req, res) => {
     const publicUserIds = await buildPublicUserIdSet([post]);
     res.status(201).json(serializePost(post, req.userId, publicUserIds));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -237,7 +238,7 @@ router.post('/:id/like', auth, forumWriteLimiter, async (req, res) => {
       likedByMe: existingIndex < 0,
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -273,7 +274,7 @@ router.post('/:id/comments', auth, forumWriteLimiter, async (req, res) => {
     const publicUserIds = await buildPublicUserIdSet([post]);
     res.status(201).json(serializePost(post, req.userId, publicUserIds));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -306,7 +307,7 @@ router.post('/:id/report', auth, forumWriteLimiter, async (req, res) => {
     await post.save();
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -329,7 +330,7 @@ router.delete('/:id', auth, forumWriteLimiter, async (req, res) => {
     if (!post) return res.status(404).json({ error: 'Post not found' });
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -352,7 +353,7 @@ router.post('/:id/recover', auth, forumWriteLimiter, async (req, res) => {
     if (!post) return res.status(404).json({ error: 'Post not found' });
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -367,7 +368,7 @@ router.delete('/:id/permanent', auth, forumWriteLimiter, async (req, res) => {
     if (!post) return res.status(404).json({ error: 'Post not found' });
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 

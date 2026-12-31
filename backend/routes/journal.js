@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
+const { sendError } = require('../utils/errors');
 const JournalEntry = require('../models/JournalEntry');
 
 // GET /api/journal?archived=true|false — entries for the authenticated user
@@ -13,7 +14,7 @@ router.get('/', auth, async (req, res) => {
     }).sort({ createdAt: -1 });
     res.json(entries);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -34,7 +35,7 @@ router.post('/', auth, async (req, res) => {
     });
     res.status(201).json(entry);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -50,7 +51,7 @@ router.put('/:id', auth, async (req, res) => {
     if (!entry) return res.status(404).json({ error: 'Entry not found' });
     res.json(entry);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -74,7 +75,7 @@ router.delete('/:id', auth, async (req, res) => {
     if (!entry) return res.status(404).json({ error: 'Entry not found' });
     res.json({ success: true, entry });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -94,7 +95,7 @@ router.post('/:id/recover', auth, async (req, res) => {
     if (!entry) return res.status(404).json({ error: 'Entry not found' });
     res.json({ success: true, entry });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -109,7 +110,7 @@ router.delete('/:id/permanent', auth, async (req, res) => {
     if (!entry) return res.status(404).json({ error: 'Entry not found' });
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 

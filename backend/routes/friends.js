@@ -14,6 +14,7 @@ const {
   isValidObjectId,
 } = require('../utils/friendships');
 const { normalizeEmail } = require('../utils/email');
+const { sendError } = require('../utils/errors');
 const { getIO, emitNotification } = require('../socket');
 
 const router = express.Router();
@@ -284,7 +285,7 @@ router.get('/', auth, async (req, res) => {
       },
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -366,7 +367,7 @@ router.post('/request', auth, friendRequestLimiter, async (req, res) => {
       request: formatRequest(requestDoc.toObject(), 'outgoing'),
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -404,7 +405,7 @@ router.post('/:id/accept', auth, friendActionLimiter, async (req, res) => {
       .lean();
     res.json({ friend: await formatFriendship(populated, req.userId) });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -428,7 +429,7 @@ router.post('/:id/reject', auth, friendActionLimiter, async (req, res) => {
     await request.deleteOne();
     res.json({ status: 'removed' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -446,7 +447,7 @@ router.get('/:id/messages', auth, async (req, res) => {
       .lean();
     res.json(messages.map(formatMessage));
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -528,7 +529,7 @@ router.post('/:id/messages', auth, friendMessageLimiter, async (req, res) => {
 
     res.status(201).json(payload);
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -550,7 +551,7 @@ router.delete('/:id/messages/:messageId', auth, async (req, res) => {
 
     res.json({ status: 'deleted_for_me' });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -619,7 +620,7 @@ router.post('/:id/messages/:messageId/unsend', auth, async (req, res) => {
 
     res.json({ status: 'unsent', message: payload });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -633,7 +634,7 @@ router.post('/:id/messages/clear', auth, async (req, res) => {
     );
     res.json({ status: 'cleared' });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -670,7 +671,7 @@ router.get('/:id/messages/search', auth, async (req, res) => {
       results: messages.map(formatMessage),
     });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -705,7 +706,7 @@ router.delete('/:id', auth, friendActionLimiter, async (req, res) => {
 
     res.json({ status: 'unfriended' });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -737,7 +738,7 @@ router.post('/:id/partner/request', auth, friendActionLimiter, async (req, res) 
       message: 'Partner request sent',
     });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -762,7 +763,7 @@ router.post('/:id/partner/accept', auth, friendActionLimiter, async (req, res) =
       message: 'You are now partners',
     });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -787,7 +788,7 @@ router.post('/:id/partner/decline', auth, friendActionLimiter, async (req, res) 
       message: 'Partner request declined',
     });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -804,7 +805,7 @@ router.post('/:id/partner/remove', auth, friendActionLimiter, async (req, res) =
       message: 'Relationship set to friend',
     });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
