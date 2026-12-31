@@ -1,6 +1,6 @@
 # Laptop layout for the Moodiary web app
 
-Status: waiting for approval.
+Status: approved by Kent on 2027-01-01.
 
 ## Intent
 
@@ -154,11 +154,11 @@ Google's own look, without today's white box in dark mode.
 
 Three pull requests. Each one works alone and is merged and published only with Kent's approval.
 
-1. Frame removed, shared menu, Home, and Welcome, login and sign-up. The welcome page is in this step
+1. The mood fix, frame removed, shared menu, Home, and Welcome, login and sign-up. The welcome page is in this step
    because the "not a medical service" notice and the policy links are on the page being replaced.
    The quiz and companion pages are adjusted here too. Kent sees pictures before step 2 starts.
 2. Buddies, Forums, Journal.
-3. The mood fix, Calendar, Resources, Profile, Settings, Account and Notifications.
+3. Calendar, Resources, Profile, Settings, Account and Notifications.
 
 Until its step ships, a section shows today's layout beside the new menu, centered.
 
