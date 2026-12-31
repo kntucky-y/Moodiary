@@ -217,7 +217,7 @@ router.get('/profile/:id', async (req, res) => {
       User.findById(id).select(
         'name email avatarUrl bio isProfilePublic createdAt mbtiLatestType mbtiLastTestedAt mbtiAttemptsCount',
       ).lean(),
-      MoodLog.findOne({ userId: id })
+      MoodLog.findOne({ userId: id, moodLevel: { $ne: null } })
         .select('moodLevel dateKey')
         .sort({ dateKey: -1, createdAt: -1 })
         .lean(),
@@ -1023,8 +1023,9 @@ router.post('/:id/weekly-report', auth, userActionLimiter, async (req, res) => {
       .lean();
 
     const totalEntries = logs.length;
-    const avgMood = totalEntries
-      ? (logs.reduce((sum, item) => sum + (Number(item.moodLevel) || 0), 0) / totalEntries).toFixed(2)
+    const moods = logs.filter((item) => item.moodLevel);
+    const avgMood = moods.length
+      ? (moods.reduce((sum, item) => sum + item.moodLevel, 0) / moods.length).toFixed(2)
       : 'N/A';
     const avgScore = totalEntries
       ? Math.round(logs.reduce((sum, item) => sum + (Number(item.score) || 0), 0) / totalEntries)

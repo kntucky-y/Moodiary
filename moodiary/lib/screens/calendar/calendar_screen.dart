@@ -95,7 +95,7 @@ const _moodLevelPoints = [5, 10, 20, 35, 50];
 // ΓöÇΓöÇΓöÇ MoodLog model ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
 class _MoodLog {
   final String dateKey;
-  final int moodLevel;
+  final int? moodLevel; // null when only tasks were finished that day
   final List<String> activities;
   final int activityScore; // points from activities only
   final int moodScore; // moodLevelScore + activityScore
@@ -111,7 +111,7 @@ class _MoodLog {
 
   factory _MoodLog.fromJson(Map<String, dynamic> j) => _MoodLog(
     dateKey: j['dateKey'] as String,
-    moodLevel: (j['moodLevel'] ?? 3) as int,
+    moodLevel: j['moodLevel'] as int?,
     activities: List<String>.from(j['activities'] ?? []),
     activityScore: (j['activityScore'] ?? 0) as int,
     moodScore: (j['moodScore'] ?? j['score'] ?? 0) as int,

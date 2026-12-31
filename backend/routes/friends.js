@@ -88,7 +88,7 @@ const formatFriendship = async (doc, viewerId) => {
   );
 
   const latestMood = friend?._id
-    ? await MoodLog.findOne({ userId: friend._id })
+    ? await MoodLog.findOne({ userId: friend._id, moodLevel: { $ne: null } })
         .sort({ dateKey: -1, createdAt: -1 })
         .select('moodLevel dateKey')
         .lean()

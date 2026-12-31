@@ -375,13 +375,19 @@ class DemoBackend {
   };
 
   Json? _latestMood(String userId) {
-    final logs = _store.where(Col.moods, (m) => m['userId'] == userId).toList()
-      ..sort((a, b) {
-        final byKey = _str(b['dateKey']).compareTo(_str(a['dateKey']));
-        return byKey != 0
-            ? byKey
-            : _str(b['createdAt']).compareTo(_str(a['createdAt']));
-      });
+    final logs =
+        _store
+            .where(
+              Col.moods,
+              (m) => m['userId'] == userId && m['moodLevel'] != null,
+            )
+            .toList()
+          ..sort((a, b) {
+            final byKey = _str(b['dateKey']).compareTo(_str(a['dateKey']));
+            return byKey != 0
+                ? byKey
+                : _str(b['createdAt']).compareTo(_str(a['createdAt']));
+          });
     return logs.isEmpty ? null : logs.first;
   }
 
@@ -657,12 +663,12 @@ class DemoBackend {
     );
     T pick<T>(String key, T fallback) {
       final value = req.body[key];
-      if (value is T) return value;
+      if (value != null && value is T) return value;
       final current = existing?[key];
       return current is T ? current : fallback;
     }
 
-    final moodLevel = pick<num>('moodLevel', 3).toInt();
+    final moodLevel = pick<num?>('moodLevel', null)?.toInt();
     final activities = pick<List<dynamic>>(
       'activities',
       const [],
@@ -674,7 +680,7 @@ class DemoBackend {
       id: (existing?['_id'] as String?) ?? newObjectId(),
       userId: req.userId!,
       dateKey: dateKey,
-      moodLevel: moodLevel.clamp(1, 5),
+      moodLevel: moodLevel?.clamp(1, 5),
       activities: activities,
       activityScore: activityScore,
       taskScore: taskScore,
@@ -2253,7 +2259,7 @@ class DemoBackend {
     return {
       'user': _sanitizeUser(user)
         ..removeWhere((key, _) => key == 'email' && req.userId != id),
-      'currentMood': _formatCurrentMood(logs.isEmpty ? null : logs.first),
+      'currentMood': _formatCurrentMood(_latestMood(id)),
       'currentStreak': _currentStreak(logs.take(60).toList()),
       'partner': partner == null
           ? null

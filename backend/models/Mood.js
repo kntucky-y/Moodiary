@@ -11,9 +11,9 @@ const moodLogSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
-    moodLevel: { // 1=Terrible, 2=Bad, 3=Okay, 4=Good, 5=Excellent
+    moodLevel: { // 1=Terrible, 2=Bad, 3=Okay, 4=Good, 5=Excellent, null=none chosen
       type: Number,
-      default: 3,
+      default: null,
       min: 1,
       max: 5,
     },

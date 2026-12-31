@@ -43,7 +43,7 @@ router.post('/', auth, moodWriteLimiter, async (req, res) => {
   try {
     const existing = await MoodLog.findOne({ userId: req.userId, dateKey });
 
-    const newMoodLevel      = moodLevel      !== undefined ? moodLevel      : (existing?.moodLevel      ?? 3);
+    const newMoodLevel      = moodLevel      !== undefined ? moodLevel      : (existing?.moodLevel      ?? null);
     const newActivities     = activities     !== undefined ? activities     : (existing?.activities     ?? []);
     const newActivityScore  = activityScore  !== undefined ? activityScore  : (existing?.activityScore  ?? 0);
     const newTaskScore      = taskScore      !== undefined ? taskScore      : (existing?.taskScore      ?? 0);

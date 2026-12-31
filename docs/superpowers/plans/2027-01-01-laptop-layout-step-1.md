@@ -41,8 +41,8 @@ tells the frame which shell is on screen and whether a full page or a dialog cov
 - [ ] Failing test: posting `{dateKey, taskScore: 10}` on an empty day saves `moodLevel: null`,
   `moodLevelScore: 0`, `score: 10`. Posting `{dateKey, moodLevel: 4}` after it gives `score: 45`.
 - [ ] Failing demo test with the same two calls.
-- [ ] `moodLevel` falls back to `null`; the schema default goes. A null mood is "no current mood"
-  for friends and profiles. `_MoodLog.moodLevel` becomes `int?`.
+- [ ] `moodLevel` falls back to `null`; the schema default goes. The current mood
+  on profiles and in Buddies is the latest day that has one. `_MoodLog.moodLevel` becomes `int?`.
 - [ ] Commit: `fix: keep days with only tasks free of a mood`
 
 ### Task 2: Know when the laptop layout applies

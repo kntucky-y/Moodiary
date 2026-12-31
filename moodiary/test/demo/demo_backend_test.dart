@@ -166,6 +166,23 @@ void main() {
       expect(updated['score'], 51);
     });
 
+    test('a day with only finished tasks has no mood', () async {
+      final day = await api.ok(
+        'POST',
+        '/api/moods',
+        body: {'dateKey': '2026-01-16', 'taskScore': 10},
+      );
+      expect(day['moodLevel'], isNull);
+      expect(day['moodLevelScore'], 0);
+      expect(day['score'], 10);
+      final withMood = await api.ok(
+        'POST',
+        '/api/moods',
+        body: {'dateKey': '2026-01-16', 'moodLevel': 4},
+      );
+      expect(withMood['score'], 45);
+    });
+
     test('mood insights compute a trend, tasks and a cache', () async {
       final first = await api.ok('GET', '/api/ai/mood-insights');
       expect(first['last7'], hasLength(7));
