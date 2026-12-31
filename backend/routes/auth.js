@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const User = require('../models/User');
 const auth = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rate_limit');
-const { sendPasswordResetEmail } = require('../utils/email');
+const { normalizeEmail, sendPasswordResetEmail } = require('../utils/email');
 
 const jwtOptions = { expiresIn: '7d' };
 
@@ -73,10 +73,19 @@ const normalizePushToken = (token) =>
 // POST /api/auth/register
 router.post('/register', registerLimiter, async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, password } = req.body;
 
-    if (!name || !email || !password) {
+    if (!name || !req.body.email || !password) {
       return res.status(400).json({ error: 'All fields are required' });
+    }
+
+    const email = normalizeEmail(req.body.email);
+    if (!email) {
+      return res.status(400).json({ error: 'Enter a valid email address' });
+    }
+
+    if (typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ error: 'Enter a valid name' });
     }
 
     if (!ensurePasswordStrength(password)) {
@@ -108,9 +117,10 @@ router.post('/register', registerLimiter, async (req, res) => {
 // POST /api/auth/login
 router.post('/login', loginLimiter, async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { password } = req.body;
+    const email = normalizeEmail(req.body.email);
 
-    if (!email || !password) {
+    if (!email || !password || typeof password !== 'string') {
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
@@ -140,8 +150,7 @@ router.post('/login', loginLimiter, async (req, res) => {
 // POST /api/auth/forgot-password
 router.post('/forgot-password', passwordResetLimiter, async (req, res) => {
   try {
-    const { email } = req.body;
-    const normalizedEmail = typeof email === 'string' ? email.toLowerCase().trim() : '';
+    const normalizedEmail = normalizeEmail(req.body.email);
     if (!normalizedEmail) {
       return res.status(400).json({ error: 'Email is required' });
     }
@@ -185,7 +194,13 @@ router.post('/forgot-password', passwordResetLimiter, async (req, res) => {
 // POST /api/auth/reset-password
 router.post('/reset-password', passwordResetLimiter, async (req, res) => {
   try {
-    const { email, code, token, password } = req.body;
+    const { code, token, password } = req.body;
+    const email = normalizeEmail(req.body.email);
+
+    // Without the email, one guessed code would match any account mid-reset.
+    if (!email) {
+      return res.status(400).json({ error: 'Email is required' });
+    }
 
     if (!password) {
       return res.status(400).json({ error: 'New password is required' });
@@ -202,16 +217,11 @@ router.post('/reset-password', passwordResetLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Reset code is required' });
     }
 
-    const query = {
+    const user = await User.findOne({
+      email,
       resetToken: hashToken(submittedCode),
       resetTokenExpires: { $gt: new Date() },
-    };
-
-    if (typeof email === 'string' && email.trim()) {
-      query.email = email.toLowerCase().trim();
-    }
-
-    const user = await User.findOne(query);
+    });
 
     if (!user) {
       return res.status(400).json({ error: 'Reset code is invalid or expired' });

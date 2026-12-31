@@ -14,6 +14,13 @@ const escapeHtml = (value) =>
 // Mailgun reads commas in "to" as extra recipients, so allow one plain address only.
 const SINGLE_ADDRESS = /^[^\s@,;:<>()"]+@[^\s@,;:<>()"]+$/;
 
+// Returns '' for anything that is not one plain address, including the query
+// objects a JSON body can smuggle in (for example { "$gt": "" }).
+const normalizeEmail = (value) => {
+  const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return SINGLE_ADDRESS.test(email) ? email : '';
+};
+
 const getMailgunConfig = () => {
   const apiKey = readEnv('MAILGUN_API_KEY');
   const domain = readEnv('MAILGUN_DOMAIN');
@@ -88,6 +95,7 @@ async function sendWeeklyReportEmail({ to, name, reportHtml }) {
 
 module.exports = {
   escapeHtml,
+  normalizeEmail,
   sendPasswordResetEmail,
   sendWeeklyReportEmail,
 };

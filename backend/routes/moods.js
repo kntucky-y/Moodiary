@@ -35,6 +35,10 @@ router.post('/', auth, moodWriteLimiter, async (req, res) => {
     return res.status(400).json({ error: 'dateKey is required' });
   }
 
+  if (typeof dateKey !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+    return res.status(400).json({ error: 'dateKey must be YYYY-MM-DD' });
+  }
+
   try {
     const existing = await MoodLog.findOne({ userId: req.userId, dateKey });
 

@@ -19,7 +19,7 @@ const auth = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rate_limit');
 const { scoreMbti } = require('../utils/mbti');
 const { getIO, emitNotification } = require('../socket');
-const { escapeHtml, sendWeeklyReportEmail } = require('../utils/email');
+const { escapeHtml, normalizeEmail, sendWeeklyReportEmail } = require('../utils/email');
 
 const sanitizeUser = (user) => ({
   id: user._id,
@@ -555,12 +555,16 @@ router.patch('/:id', auth, async (req, res) => {
       name,
       bio,
       avatarUrl,
-      email,
       currentPassword,
       newPassword,
       mbtiLatestType,
       isProfilePublic,
     } = req.body;
+
+    const email = normalizeEmail(req.body.email);
+    if (req.body.email && !email) {
+      return res.status(400).json({ error: 'Enter a valid email address' });
+    }
 
     const updatesOnlyVisibility = req.body && Object.keys(req.body).length === 1 &&
       Object.prototype.hasOwnProperty.call(req.body, 'isProfilePublic');
