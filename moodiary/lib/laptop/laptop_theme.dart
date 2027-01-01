@@ -45,6 +45,8 @@ ThemeData laptopTheme(BuildContext context) {
   }
 
   return theme.copyWith(
+    // Desktop browsers shrink buttons below 44px by default.
+    visualDensity: VisualDensity.standard,
     scaffoldBackgroundColor: context.mdScaffold,
     colorScheme: theme.colorScheme.copyWith(
       primary: context.mdPrimaryText,
