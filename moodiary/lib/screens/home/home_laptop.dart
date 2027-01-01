@@ -14,7 +14,6 @@ class _HomeLaptop extends StatelessWidget {
     final journal = _JournalCard(home: home, fill: roomy);
 
     return Scaffold(
-      backgroundColor: context.mdScaffold,
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -94,10 +93,6 @@ class _DayHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final streak = home._streakCount;
-    final strong = _muted(
-      context,
-    ).copyWith(fontWeight: FontWeight.w600, color: context.mdPrimaryText);
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.end,
@@ -110,7 +105,7 @@ class _DayHeader extends StatelessWidget {
             Semantics(
               header: true,
               child: Text(
-                '${home._greeting.replaceAll('!', '')}, ${home.widget.userName}',
+                '${home._greeting}, ${home.widget.userName}',
                 style: TextStyle(
                   fontSize: 24,
                   height: 1.4,
@@ -125,50 +120,61 @@ class _DayHeader extends StatelessWidget {
             ),
           ],
         ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        _DayScore(home: home),
+      ],
+    );
+  }
+}
+
+/// Today's points and the streak.
+class _DayScore extends StatelessWidget {
+  const _DayScore({required this.home});
+
+  final _HomeScreenState home;
+
+  @override
+  Widget build(BuildContext context) {
+    final strong = _muted(
+      context,
+    ).copyWith(fontWeight: FontWeight.w600, color: context.mdPrimaryText);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 16,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Wrap(
-              spacing: 16,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            CountUp(
+              value: home._moodScore,
+              suffix: ' points today',
+              style: strong,
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 4,
               children: [
-                CountUp(
-                  value: home._moodScore,
-                  suffix: ' points today',
-                  style: strong,
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 4,
-                  children: [
-                    StreakFlame(lit: home._streakLit, size: 24),
-                    Text(
-                      streakLabel(streak),
-                      style: home._streakLit ? strong : _muted(context),
-                    ),
-                  ],
+                StreakFlame(lit: home._streakLit, size: 24),
+                Text(
+                  streakLabel(home._streakCount),
+                  style: home._streakLit ? strong : _muted(context),
                 ),
               ],
             ),
-            Text(
-              _MoodScoreCard(
-                score: home._moodScore,
-                streakCount: streak,
-                streakLit: home._streakLit,
-              )._message,
-              style: _muted(context),
-            ),
           ],
         ),
+        Text(_scoreMessage(home._moodScore), style: _muted(context)),
       ],
     );
   }
 }
 
 class _MoodCheckIn extends StatelessWidget {
-  const _MoodCheckIn({required this.home});
+  const _MoodCheckIn({required this.home, this.withScore = false});
 
   final _HomeScreenState home;
+
+  /// Phones show the day's points here; laptops show them in the header.
+  final bool withScore;
 
   @override
   Widget build(BuildContext context) {
@@ -179,7 +185,7 @@ class _MoodCheckIn extends StatelessWidget {
         children: [
           Text('How are you today?', style: _cardTitle(context)),
           Row(
-            spacing: 8,
+            spacing: withScore ? 0 : 8,
             children: [
               for (final (index, mood) in _moods.indexed)
                 Expanded(
@@ -191,6 +197,7 @@ class _MoodCheckIn extends StatelessWidget {
                 ),
             ],
           ),
+          if (withScore) ...[const Divider(height: 1), _DayScore(home: home)],
         ],
       ),
     );
@@ -215,7 +222,7 @@ class _MoodChoice extends StatelessWidget {
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? context.mdSoftSurface : Colors.transparent,
+        color: selected ? context.mdSelected : Colors.transparent,
         borderRadius: radius,
         child: InkWell(
           onTap: onTap,
@@ -225,17 +232,27 @@ class _MoodChoice extends StatelessWidget {
             child: Column(
               spacing: 8,
               children: [
-                Drawing(asset: mood.asset, size: 64),
-                Text(
-                  mood.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                    color: selected
-                        ? context.mdPrimaryText
-                        : context.mdMutedText,
+                Drawing(
+                  asset: mood.asset,
+                  size: LaptopScope.of(context) ? 64 : 48,
+                ),
+                // Five names share a phone's width.
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      mood.label,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: selected
+                            ? context.mdPrimaryText
+                            : context.mdMutedText,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -486,7 +503,7 @@ class _WeekCard extends StatelessWidget {
                 ),
             ],
           ),
-          Text(_AiInsightsCard._trendText(insights), style: _muted(context)),
+          Text(_trendText(insights), style: _muted(context)),
           const SizedBox(height: 16),
           Row(
             children: [
@@ -545,7 +562,7 @@ class _WeekCard extends StatelessWidget {
             Text(home._analysisError!, style: _muted(context)),
           ] else if (analysis != null) ...[
             const SizedBox(height: 16),
-            Text(_AiInsightsCard._analysisReflection(analysis), style: body),
+            Text(_analysisReflection(analysis), style: body),
             const SizedBox(height: 12),
             Align(
               alignment: Alignment.centerLeft,
@@ -616,20 +633,33 @@ class _SmallSpinner extends StatelessWidget {
   );
 }
 
-/// The companion's chat as a panel that is always open.
-class _DockedChat extends StatelessWidget {
-  const _DockedChat({required this.chat});
+/// The companion's chat: a panel that is always open on laptops, a sheet on
+/// phones.
+class _ChatPanel extends StatelessWidget {
+  const _ChatPanel({required this.chat});
 
   final _CompanionChatState chat;
 
   @override
   Widget build(BuildContext context) {
     final messages = chat._messages;
+    final docked = chat.widget.docked;
+    final media = MediaQuery.of(context);
     return Material(
-      color: context.mdSurface,
-      shape: Border(left: BorderSide(color: context.mdLine)),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
+      color: docked ? context.mdGlass : Colors.transparent,
+      shape: docked
+          ? Border(left: BorderSide(color: context.mdLine))
+          : const RoundedRectangleBorder(),
+      child: Container(
+        height: docked ? null : media.size.height * 0.72,
+        padding: docked
+            ? const EdgeInsets.all(24)
+            : EdgeInsets.fromLTRB(
+                16,
+                8,
+                16,
+                math.max(media.viewInsets.bottom, media.padding.bottom) + 16,
+              ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -649,6 +679,12 @@ class _DockedChat extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (!docked)
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    tooltip: 'Close',
+                    icon: const Icon(Icons.close_rounded),
+                  ),
               ],
             ),
             const SizedBox(height: 16),
@@ -661,7 +697,7 @@ class _DockedChat extends StatelessWidget {
                     shrinkWrap: true,
                     children: [
                       for (final message in messages)
-                        _DockedBubble(
+                        _ChatBubble(
                           message: message,
                           maxWidth: panel.maxWidth * 0.85,
                         ),
@@ -722,8 +758,8 @@ class _DockedChat extends StatelessWidget {
   }
 }
 
-class _DockedBubble extends StatelessWidget {
-  const _DockedBubble({required this.message, required this.maxWidth});
+class _ChatBubble extends StatelessWidget {
+  const _ChatBubble({required this.message, required this.maxWidth});
 
   final _ChatMessage message;
   final double maxWidth;
@@ -738,7 +774,7 @@ class _DockedBubble extends StatelessWidget {
         constraints: BoxConstraints(maxWidth: maxWidth),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: mine ? context.mdAccentSoft : context.mdSoftSurface,
+          color: mine ? context.mdAccentSoft : context.mdSoftFill,
           borderRadius: BorderRadius.circular(context.mdRadiusMd),
         ),
         child: SelectableText(
