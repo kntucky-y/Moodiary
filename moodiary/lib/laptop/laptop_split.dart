@@ -32,7 +32,6 @@ class LaptopSplit extends StatelessWidget {
   Widget build(BuildContext context) {
     final roomy = LaptopScope.roomyOf(context);
     return Scaffold(
-      backgroundColor: context.mdScaffold,
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -74,7 +73,7 @@ class LaptopSplit extends StatelessWidget {
           Expanded(
             child: FocusTraversalGroup(
               child: Material(
-                color: context.mdSurface,
+                color: context.mdGlass,
                 shape: Border(left: BorderSide(color: context.mdLine)),
                 child: detail == null
                     ? Center(child: Text(hint, style: laptopMuted(context)))
@@ -113,9 +112,12 @@ class LaptopListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final corners = BorderRadius.circular(context.mdRadiusMd);
+    // Phones set the items in one card, whose corners they follow.
+    final corners = BorderRadius.circular(
+      LaptopScope.of(context) ? context.mdRadiusMd : context.mdRadiusLg,
+    );
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: EdgeInsets.only(bottom: LaptopScope.of(context) ? 4 : 0),
       child: Semantics(
         button: onTap != null,
         selected: selected,
@@ -127,7 +129,7 @@ class LaptopListItem extends StatelessWidget {
             radius: context.mdRadiusMd,
             child: Ink(
               decoration: BoxDecoration(
-                color: selected ? context.mdSurface : null,
+                color: selected ? context.mdGlass : null,
                 borderRadius: corners,
                 border: Border.all(
                   color: selected ? context.mdLine : Colors.transparent,

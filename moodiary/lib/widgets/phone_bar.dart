@@ -1,11 +1,10 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 import '../laptop/laptop_widgets.dart';
 import '../screens/app_shell.dart';
 import '../services/inbox.dart';
 import '../theme/moodiary_colors.dart';
+import 'glass.dart';
 import 'motion.dart';
 import 'notification_bell.dart';
 
@@ -53,84 +52,52 @@ class PhoneBar extends StatelessWidget {
             container: true,
             explicitChildNodes: true,
             label: 'Main menu',
-            child: _Glass(
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: SizedBox(
-                  height: 52,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      FractionallySizedBox(
-                        widthFactor: 1 / _items.length,
-                        alignment: Alignment.centerLeft,
-                        child: AnimatedSlide(
-                          offset: Offset(index.toDouble(), 0),
-                          duration: reduceMotion(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 250),
-                          curve: kRevealCurve,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: NavigationBarTheme.of(
-                                context,
-                              ).indicatorColor,
-                              borderRadius: BorderRadius.circular(
-                                context.mdRadiusMd,
-                              ),
+            child: GlassContainer(
+              floating: true,
+              padding: const EdgeInsets.all(4),
+              child: SizedBox(
+                height: 52,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    FractionallySizedBox(
+                      widthFactor: 1 / _items.length,
+                      alignment: Alignment.centerLeft,
+                      child: AnimatedSlide(
+                        offset: Offset(index.toDouble(), 0),
+                        duration: reduceMotion(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 250),
+                        curve: kRevealCurve,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: context.mdSelected,
+                            borderRadius: BorderRadius.circular(
+                              context.mdRadiusMd,
                             ),
                           ),
                         ),
                       ),
-                      Row(
-                        children: [
-                          for (final (tab, icon, selectedIcon, label) in _items)
-                            Expanded(
-                              child: _Item(
-                                icon: tab == selected ? selectedIcon : icon,
-                                label: label,
-                                selected: tab == selected,
-                                community: tab == MoodiaryTab.buddies,
-                                onTap: () => onSelected(tab),
-                              ),
+                    ),
+                    Row(
+                      children: [
+                        for (final (tab, icon, selectedIcon, label) in _items)
+                          Expanded(
+                            child: _Item(
+                              icon: tab == selected ? selectedIcon : icon,
+                              label: label,
+                              selected: tab == selected,
+                              community: tab == MoodiaryTab.buddies,
+                              onTap: () => onSelected(tab),
                             ),
-                        ],
-                      ),
-                    ],
-                  ),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Clear glass: what scrolls behind shows through, blurred.
-class _Glass extends StatelessWidget {
-  const _Glass({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = context.isDarkMode;
-    final corners = BorderRadius.circular(context.mdRadiusLg);
-    return ClipRRect(
-      borderRadius: corners,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Material(
-          color: context.mdSurface.withValues(alpha: dark ? 0.72 : 0.64),
-          shape: RoundedRectangleBorder(
-            side: BorderSide(
-              color: Colors.white.withValues(alpha: dark ? 0.14 : 0.9),
-            ),
-            borderRadius: corners,
-          ),
-          child: child,
         ),
       ),
     );

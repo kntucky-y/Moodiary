@@ -66,7 +66,7 @@ class _CodeFieldState extends State<CodeField> {
         alignment: Alignment.center,
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: context.mdInputFill,
+          color: context.mdSurface,
           borderRadius: BorderRadius.circular(context.mdRadiusSm),
           border: Border.all(
             color: widget.errorText != null

@@ -2,25 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/moodiary_colors.dart';
+import '../widgets/glass.dart';
 import '../widgets/motion.dart';
+import 'laptop_nav.dart';
 
-/// A flat card with a thin border.
+/// A card with the space a laptop has; phones get a little less.
 class LaptopCard extends StatelessWidget {
   const LaptopCard({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: context.mdSurface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(context.mdRadiusLg),
-        side: BorderSide(color: context.mdLine),
-      ),
-      child: Padding(padding: const EdgeInsets.all(24), child: child),
-    );
-  }
+  Widget build(BuildContext context) => GlassContainer(
+    padding: EdgeInsets.all(LaptopScope.of(context) ? 24 : 16),
+    child: child,
+  );
 }
 
 /// A button that lifts slightly under the pointer. [primary] fills it. With
@@ -281,7 +277,7 @@ class BuddyAvatar extends StatelessWidget {
   Widget build(BuildContext context) => ExcludeSemantics(
     child: CircleAvatar(
       radius: 22,
-      backgroundColor: context.mdSoftSurface,
+      backgroundColor: context.mdSelected,
       backgroundImage: image,
       child: image == null
           ? Text(
@@ -327,10 +323,19 @@ class LaptopComposer extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      border: Border(top: BorderSide(color: context.mdLine)),
+      border: LaptopScope.of(context)
+          ? Border(top: BorderSide(color: context.mdLine))
+          : null,
     ),
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+      padding: LaptopScope.of(context)
+          ? const EdgeInsets.symmetric(horizontal: 32, vertical: 16)
+          : EdgeInsets.fromLTRB(
+              16,
+              8,
+              16,
+              MediaQuery.paddingOf(context).bottom + 12,
+            ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         spacing: 12,
@@ -405,7 +410,7 @@ class FaceChoice extends StatelessWidget {
           child: FocusRing(
             child: Ink(
               decoration: BoxDecoration(
-                color: selected ? context.mdSoftSurface : null,
+                color: selected ? context.mdSelected : null,
                 borderRadius: corners,
                 border: Border.all(
                   color: selected ? context.mdMutedText : Colors.transparent,
@@ -422,24 +427,25 @@ class FaceChoice extends StatelessWidget {
 }
 
 /// Asks about unsaved changes: true saves, false discards, null stays.
-Future<bool?> askToSave(BuildContext context, String title) => showDialog<bool>(
-  context: context,
-  builder: (context) => AlertDialog(
-    title: Text(title),
-    content: const Text('It has changes that are not saved yet.'),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Stay'),
+Future<bool?> askToSave(BuildContext context, String title) =>
+    showGlassDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: const Text('It has changes that are not saved yet.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Stay'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Discard'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Save'),
+          ),
+        ],
       ),
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(false),
-        child: const Text('Discard'),
-      ),
-      FilledButton(
-        onPressed: () => Navigator.of(context).pop(true),
-        child: const Text('Save'),
-      ),
-    ],
-  ),
-);
+    );

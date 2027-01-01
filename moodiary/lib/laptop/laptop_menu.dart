@@ -70,7 +70,7 @@ class LaptopMenu extends StatelessWidget {
             ExcludeFocus(
               excluding: shade != null,
               child: Material(
-                color: context.mdScaffold,
+                color: context.mdGlass,
                 shape: Border(right: BorderSide(color: context.mdLine)),
                 child: FocusTraversalGroup(
                   child: LayoutBuilder(
@@ -233,9 +233,7 @@ class _MenuItem extends StatelessWidget {
             child: Ink(
               decoration: BoxDecoration(
                 // The same fill as the open tab in the phone's bottom bar.
-                color: selected
-                    ? NavigationBarTheme.of(context).indicatorColor
-                    : null,
+                color: selected ? context.mdSelected : null,
                 borderRadius: BorderRadius.circular(context.mdRadiusSm),
               ),
               child: ConstrainedBox(

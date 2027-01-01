@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../laptop/laptop_frame.dart';
 import '../laptop/laptop_widgets.dart';
+import '../widgets/backdrop.dart';
 
 class DataSaverMode {
   static const _prefsKey = 'settings_data_saver';
@@ -36,7 +37,7 @@ class FadeSlideRoute<T> extends PageRouteBuilder<T> {
   FadeSlideRoute({required this.page, super.settings})
     : super(
         pageBuilder: (context, animation, secondaryAnimation) =>
-            LaptopColumn(child: page),
+            Backdrop(child: LaptopColumn(child: page)),
         transitionDuration: DataSaverMode.enabled
             ? Duration.zero
             : const Duration(milliseconds: 350),
