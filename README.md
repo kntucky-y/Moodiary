@@ -21,6 +21,7 @@
 **Moodiary** is a journaling and mood-tracking app. Log a mood in one tap, write about your day,
 and watch the patterns build up on a calendar and trend chart. An AI companion reads your recent
 moods and offers short, gentle insights, and friends and forums are there when you want company.
+Phones and laptops each get their own layout, in light and dark.
 
 It is a full-stack project: a **Flutter** client for mobile, web and desktop, and a
 **Node.js / Express** API with MongoDB and Socket.io.
@@ -51,16 +52,19 @@ fallback. Changes stay in your browser, and **Settings › Reset demo data** sta
 
 ## Screenshots
 
-<img src=".github/readme/screens.webp" width="100%" alt="Moodiary onboarding, home, mood calendar and companion match screens" />
+<img src=".github/readme/screens.webp" width="100%" alt="Moodiary on a laptop and on phones: home in light and dark, the mood calendar, journal, forums and a buddy chat" />
 
 ## Features
 
 | Track | Reflect | Connect |
 | --- | --- | --- |
 | One-tap mood check-ins, five levels | Journal entries with mood tags | Friends with realtime chat |
-| Mood calendar and trend chart | AI weekly pulse and day or week analysis | Community forums |
-| Daily mood score, tasks and streaks | Companion chat, matched by an MBTI-style quiz | Notifications |
+| Mood calendar and trend chart | AI weekly pulse and day or week analysis | Community forums, with your name or anonymously |
+| Daily mood score, tasks and streaks | Companion chat, matched by an MBTI-style quiz | Notifications for messages and friend requests |
 | | | Nearby resources on an OpenStreetMap map |
+
+The interface follows the device's theme, or the one chosen in the app, and **Less motion** in
+Settings turns animations off. Failed loads offer a retry, and archiving can be undone.
 
 Accounts use JWT authentication. Sign-up confirms the email address with a 6-digit code, and
 password reset sends a code too. The web app also has Google sign-in. People can delete their
@@ -89,43 +93,18 @@ The macOS desktop app targets **macOS 12.0+**.
 ```bash
 cd backend
 npm install
+cp .env.example .env
+```
+
+Fill in `backend/.env`, then start the API:
+
+```bash
 npm run dev
 ```
 
-Create `backend/.env` first:
-
-```bash
-MONGO_URI=mongodb+srv://<user>:<pass>@cluster.example.mongodb.net/moodiary
-JWT_SECRET=replace_with_a_strong_secret
-GROQ_API_KEY=your_groq_api_key
-PORT=5000
-# Websites allowed to call the API, comma-separated. Mobile and desktop apps need no entry
-ALLOWED_ORIGINS=http://localhost:8080
-# Email through Mailgun (US region). Sign-up needs it to send the confirmation code
-MAILGUN_API_KEY=your_mailgun_sending_key
-MAILGUN_DOMAIN=mg.example.com
-```
-
-<details>
-<summary><b>Optional settings: email sender, Google sign-in, push notifications, AI model</b></summary>
-
-<br />
-
-```bash
-# AI model (defaults to openai/gpt-oss-120b)
-GROQ_MODEL=openai/gpt-oss-120b
-
-# Email sender. Defaults to noreply@MAILGUN_DOMAIN
-MAIL_FROM="Moodiary <noreply@mg.example.com>"
-
-# Google sign-in: the web client ID from Google Cloud. The app build needs the same one
-GOOGLE_CLIENT_ID=your_client_id.apps.googleusercontent.com
-
-# Push notifications (Firebase Admin)
-FIREBASE_SERVICE_ACCOUNT_JSON={...}
-```
-
-</details>
+You need a database address, a JWT secret and a Groq key. Mailgun is needed to sign up, because it
+sends the confirmation code. Google sign-in and phone push are optional, and
+[`backend/.env.example`](backend/.env.example) explains each setting.
 
 Check it is up with `GET /api/health`.
 
@@ -217,9 +196,12 @@ backend/            Express API
   routes/           auth, moods, journal, friends, chat, forums, notifications, resources, users, ai
   models/           Mongoose schemas
   socket.js         realtime messaging
+  .env.example      every setting, explained
   test/             API tests
 moodiary/           Flutter app
   lib/screens/      onboarding, home, calendar, journal, companion, friends, forums, profile, ...
+  lib/laptop/       the laptop layout and shared design pieces
+  lib/widgets/      glass cards, motion and other shared widgets
   lib/services/     API, session and realtime clients
   lib/demo/         in-browser API, sample data and AI fallback for the web demo
   web/              web page around the app, plus the privacy and terms pages
@@ -227,6 +209,7 @@ moodiary/           Flutter app
   wrangler.app.toml Cloudflare config for the web app
   wrangler.toml     Cloudflare config for the web demo
 ai-proxy/           Cloudflare Worker that calls Groq for the web demo
+docs/superpowers/   design documents and plans
 ```
 
 The MBTI-style companion quiz is educational; its method is documented in
@@ -234,7 +217,8 @@ The MBTI-style companion quiz is educational; its method is documented in
 
 ## License
 
-All rights reserved. See [LICENSE](LICENSE).
+Moodiary is not open source. You may read the code and run an unmodified copy to evaluate it. Any
+other use needs written permission from Kent Jester Gatchalian. See [LICENSE](LICENSE).
 
 <br />
 
