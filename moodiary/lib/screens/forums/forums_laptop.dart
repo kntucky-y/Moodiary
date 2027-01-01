@@ -204,7 +204,7 @@ class _PostLaptopState extends State<_PostLaptop> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      SizedBox(height: known ? 0 : 8),
                       Row(
                         children: [
                           if (known)
@@ -213,10 +213,15 @@ class _PostLaptopState extends State<_PostLaptop> {
                               borderRadius: BorderRadius.circular(4),
                               child: FocusRing(
                                 radius: 4,
-                                child: Text(
-                                  post.author,
-                                  style: laptopMuted(context).copyWith(
-                                    decoration: TextDecoration.underline,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
+                                  child: Text(
+                                    post.author,
+                                    style: laptopMuted(context).copyWith(
+                                      decoration: TextDecoration.underline,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -230,7 +235,7 @@ class _PostLaptopState extends State<_PostLaptop> {
                             ),
                         ],
                       ),
-                      const SizedBox(height: 16),
+                      SizedBox(height: known ? 4 : 16),
                       SelectableText(
                         post.content,
                         style: TextStyle(
