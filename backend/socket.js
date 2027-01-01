@@ -215,22 +215,24 @@ const emitNotification = (targets, payload) => {
     .map((id) => id && id.toString())
     .filter(Boolean);
 
+  let saved = Promise.resolve();
   if (recipientIds.length) {
     const documents = recipientIds.map((recipient) => ({
       recipient,
       type: (payload && payload.type) || 'generic',
       payload: payload || {},
     }));
-    NotificationHistory.insertMany(documents, { ordered: false }).catch((err) => {
+    saved = NotificationHistory.insertMany(documents, { ordered: false }).catch((err) => {
       console.warn('Notification history persistence failed:', describeError(err));
     });
   }
 
-  if (ioInstance) {
+  // The app counts what is unread when this arrives, so save first.
+  saved.then(() => {
     recipientIds.forEach((userId) => {
-      ioInstance.to(userRoom(userId)).emit('notifications:new', payload);
+      ioInstance?.to(userRoom(userId)).emit('notifications:new', payload);
     });
-  }
+  });
 
   sendPushNotification(recipientIds, payload).catch((err) => {
     console.warn('Push send failed:', describeError(err));
@@ -253,4 +255,5 @@ module.exports = {
   getIO,
   disconnectUser,
   emitNotification,
+  filterRecipientsBySender,
 };

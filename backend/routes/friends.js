@@ -15,7 +15,7 @@ const {
 } = require('../utils/friendships');
 const { normalizeEmail } = require('../utils/email');
 const { describeError, sendError } = require('../utils/errors');
-const { getIO, emitNotification } = require('../socket');
+const { getIO, emitNotification, filterRecipientsBySender } = require('../socket');
 
 const router = express.Router();
 
@@ -297,6 +297,30 @@ const isBlockedBetween = (a, b) =>
     ],
   });
 
+/** Tells [recipientId] what [senderId] did, unless they blocked or muted them. */
+const notifyFrom = async (senderId, recipientId, type, title, action, extra) => {
+  try {
+    const [recipients, sender] = await Promise.all([
+      filterRecipientsBySender(senderId, [recipientId]),
+      User.findById(senderId, 'name').lean(),
+    ]);
+    if (!recipients.length || !sender) return;
+    emitNotification(recipients, {
+      type,
+      title,
+      message: `${sender.name} ${action}`,
+      from: { id: senderId.toString(), name: sender.name },
+      ...extra,
+    });
+  } catch (err) {
+    console.warn('Friend notification failed', describeError(err));
+  }
+};
+
+const notifyAccepted = (senderId, recipientId, friendship) =>
+  notifyFrom(senderId, recipientId, 'friend_accepted', 'Friend request accepted',
+    'accepted your friend request', { friendshipId: friendship._id.toString() });
+
 router.post('/request', auth, friendRequestLimiter, async (req, res) => {
   const { userId } = req.body;
   const email = normalizeEmail(req.body.email);
@@ -336,6 +360,7 @@ router.post('/request', auth, friendRequestLimiter, async (req, res) => {
       incoming.status = 'accepted';
       await incoming.save();
       const friendship = await upsertFriendship(requesterId, recipient._id);
+      notifyAccepted(requesterId, recipient._id, friendship);
       const populated = await Friendship.findById(friendship._id)
         .populate('members', 'name avatarUrl')
         .lean();
@@ -361,6 +386,9 @@ router.post('/request', auth, friendRequestLimiter, async (req, res) => {
       requester: requesterId,
       recipient: recipient._id,
     });
+
+    notifyFrom(requesterId, recipient._id, 'friend_request', 'New friend request',
+      'wants to be your buddy');
 
     await requestDoc.populate('recipient', 'name avatarUrl');
     res.status(201).json({
@@ -391,6 +419,7 @@ router.post('/:id/accept', auth, friendActionLimiter, async (req, res) => {
       request.requester,
       request.recipient,
     );
+    notifyAccepted(request.recipient, request.requester, friendship);
 
     await FriendRequest.deleteMany({
       status: 'pending',
