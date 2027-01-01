@@ -20,6 +20,11 @@ class AuthException implements Exception {
   String toString() => message;
 }
 
+/// The server no longer accepts this login.
+class LoginRefused extends AuthException {
+  LoginRefused(super.message);
+}
+
 class AuthService {
   AuthService._();
   static final AuthService instance = AuthService._();
@@ -330,7 +335,10 @@ class AuthService {
 
       final decoded = jsonDecode(response.body) as Map<String, dynamic>;
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw AuthException(decoded['error']?.toString() ?? 'Request failed');
+        final reason = decoded['error']?.toString() ?? 'Request failed';
+        throw response.statusCode == 401
+            ? LoginRefused(reason)
+            : AuthException(reason);
       }
 
       final connected = <String>{};

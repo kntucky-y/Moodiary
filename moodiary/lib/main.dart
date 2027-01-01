@@ -210,8 +210,10 @@ class _StartupGateState extends State<StartupGate> {
     try {
       await AuthService.instance.getConnectedUserIds(authToken: token);
       await RealtimeNotifications.instance.ensureConnected(token: token);
-    } catch (_) {
+    } on LoginRefused {
       await _clearStoredSession(prefs);
+    } catch (_) {
+      // Offline, or the server is waking up: the login is still good.
     }
   }
 
@@ -252,7 +254,7 @@ class _StartupGateState extends State<StartupGate> {
                     const Icon(Icons.error_outline, size: 40),
                     const SizedBox(height: 12),
                     Text(
-                      'Unable to restore your session.',
+                      'Your account could not be opened.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
