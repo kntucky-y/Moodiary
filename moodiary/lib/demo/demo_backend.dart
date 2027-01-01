@@ -1677,11 +1677,15 @@ class DemoBackend {
       if (recipient == null) return;
       if (_ids(recipient, 'blockedUsers').contains(requesterId)) return;
       request['status'] = 'accepted';
-      _upsertFriendship(requesterId, recipient['_id'] as String);
+      final friendship = _upsertFriendship(
+        requesterId,
+        recipient['_id'] as String,
+      );
       _notify(
         [requesterId],
         {
-          'type': 'friend_request',
+          'type': 'friend_accepted',
+          'friendshipId': friendship['_id'],
           'title': 'Friend request accepted',
           'message': '${recipient['name']} accepted your friend request',
           'from': {'id': recipient['_id'], 'name': recipient['name']},
@@ -2157,6 +2161,9 @@ class DemoBackend {
       'items': page.map(_serializeNotification).toList(),
       'total': filtered.length,
       'unreadCount': mine.where((n) => n['isRead'] != true).length,
+      'unreadMessages': mine
+          .where((n) => n['isRead'] != true && n['type'] == 'friend_message')
+          .length,
       'limit': limit,
       'offset': offset,
       'hasMore': offset + page.length < filtered.length,
@@ -2184,11 +2191,21 @@ class DemoBackend {
   }
 
   Object _readAllNotifications(DemoRequest req) {
+    final friendshipId = req.body['friendshipId'];
+    if (friendshipId != null && !_isObjectId(_str(friendshipId))) {
+      throw const DemoHttpError(400, 'Invalid friendship id');
+    }
+    bool inChat(Json n) =>
+        n['type'] == 'friend_message' &&
+        (n['payload'] as Map?)?['friendshipId'] == friendshipId;
     var updated = 0;
     final now = isoNow();
     for (final doc in _store.where(
       Col.notifications,
-      (n) => n['recipient'] == req.userId && n['isRead'] != true,
+      (n) =>
+          n['recipient'] == req.userId &&
+          n['isRead'] != true &&
+          (friendshipId == null || inChat(n)),
     )) {
       doc
         ..['isRead'] = true

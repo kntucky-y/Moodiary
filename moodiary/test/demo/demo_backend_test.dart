@@ -368,6 +368,18 @@ void main() {
     test('notifications list and mark read', () async {
       final page = await api.ok('GET', '/api/notifications');
       expect(page['items'], isNotEmpty);
+      final messages = page['unreadMessages'] as int;
+      expect(messages, greaterThan(0));
+      final unread = items(page['items']).firstWhere(
+        (n) => n['isRead'] == false && n['type'] == 'friend_message',
+      );
+      await api.ok(
+        'POST',
+        '/api/notifications/read-all',
+        body: {'friendshipId': obj(unread['payload'])['friendshipId']},
+      );
+      final after = await api.ok('GET', '/api/notifications');
+      expect(after['unreadMessages'], lessThan(messages));
       await api.ok('POST', '/api/notifications/read-all');
       expect((await api.ok('GET', '/api/notifications'))['unreadCount'], 0);
     });
