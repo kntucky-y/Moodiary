@@ -17,7 +17,9 @@ import '../../services/auth_service.dart';
 import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
 import '../../theme/moodiary_colors.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/loading_shapes.dart';
 import '../../widgets/motion.dart';
 
 part 'resources_laptop.dart';
@@ -205,9 +207,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
 
   void _showLaunchError() {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Unable to open that link right now.')),
-    );
+    showProblem('That link could not be opened.');
   }
 
   Future<void> _launchUrl(String url) async {

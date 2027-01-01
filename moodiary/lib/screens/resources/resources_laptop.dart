@@ -126,8 +126,8 @@ class _LinkCard extends StatelessWidget {
             ...links
           else if (page._loadingResources)
             const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator()),
+              padding: EdgeInsets.only(top: 8),
+              child: LoadingShapes(rows: 2),
             )
           else
             Row(
@@ -309,7 +309,7 @@ class _ClinicsLaptop extends StatelessWidget {
       for (final clinic in clinics) _ClinicRow(page: page, clinic: clinic),
     ];
     final nothing = page._loadingClinics
-        ? const CircularProgressIndicator()
+        ? const LoadingShapes(rows: 2)
         : Text('No clinics found here.', style: laptopMuted(context));
     return LaptopCard(
       child: Column(
@@ -412,7 +412,7 @@ class _ClinicsLaptop extends StatelessWidget {
                     ],
                   )
           else if (error == null)
-            const Center(child: CircularProgressIndicator()),
+            const LoadingShapes(rows: 3),
         ],
       ),
     );
