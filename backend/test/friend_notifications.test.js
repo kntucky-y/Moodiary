@@ -21,6 +21,7 @@ let server;
 let baseUrl;
 let saved;
 let othersSettings;
+let newsRead;
 
 const lean = (value) => ({ lean: async () => value, populate: () => lean(value) });
 
@@ -38,7 +39,7 @@ before(async () => {
   mock.method(Friendship, 'findById', () => lean({ _id: friendshipId, members }));
   mock.method(FriendRequest, 'deleteMany', async () => ({}));
   mock.method(FriendRequest, 'findById', async () => ({
-    requester: other, recipient: me, status: 'pending', save: async () => {},
+    requester: other, recipient: me, status: 'pending', save: async () => {}, deleteOne: async () => {},
   }));
   mock.method(FriendRequest, 'findOne', () => Object.assign(
     Promise.resolve(null),
@@ -50,6 +51,7 @@ before(async () => {
   }));
   const noMood = { sort: () => noMood, select: () => noMood, lean: async () => null };
   mock.method(MoodLog, 'findOne', () => noMood);
+  mock.method(NotificationHistory, 'updateMany', async (filter) => { newsRead.push(filter); });
   mock.method(NotificationHistory, 'insertMany', async (docs) => { saved.push(...docs); });
 
   const app = express();
@@ -63,6 +65,7 @@ before(async () => {
 after(() => server.close());
 beforeEach(() => {
   saved = [];
+  newsRead = [];
   othersSettings = {};
 });
 
@@ -94,6 +97,19 @@ test('accepting tells the person who asked', async () => {
   assert.equal(saved[0].type, 'friend_accepted');
   assert.equal(saved[0].recipient, other);
   assert.equal(saved[0].payload.friendshipId, friendshipId);
+});
+
+test('answering a request marks its own notification as read', async () => {
+  for (const answer of ['accept', 'reject']) {
+    newsRead = [];
+    assert.equal((await post(`/api/friends/${requestId}/${answer}`)).status, 200);
+    assert.deepEqual(newsRead, [{
+      recipient: me,
+      type: 'friend_request',
+      'payload.from.id': other,
+      isRead: false,
+    }]);
+  }
 });
 
 test('blocked and muted people never cause a notification', async () => {

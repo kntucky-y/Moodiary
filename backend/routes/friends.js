@@ -8,6 +8,7 @@ const Friendship = require('../models/Friendship');
 const FriendMessage = require('../models/FriendMessage');
 const FriendChatState = require('../models/FriendChatState');
 const MoodLog = require('../models/Mood');
+const NotificationHistory = require('../models/NotificationHistory');
 const {
   buildPairKey,
   ensureFriendshipAccess,
@@ -321,6 +322,23 @@ const notifyAccepted = (senderId, recipientId, friendship) =>
   notifyFrom(senderId, recipientId, 'friend_accepted', 'Friend request accepted',
     'accepted your friend request', { friendshipId: friendship._id.toString() });
 
+/** An answered or cancelled request is no longer news for [recipientId]. */
+const readRequestNews = async (requesterId, recipientId) => {
+  try {
+    await NotificationHistory.updateMany(
+      {
+        recipient: recipientId,
+        type: 'friend_request',
+        'payload.from.id': requesterId.toString(),
+        isRead: false,
+      },
+      { $set: { isRead: true, readAt: new Date() } },
+    );
+  } catch (err) {
+    console.warn('Friend request news update failed', describeError(err));
+  }
+};
+
 router.post('/request', auth, friendRequestLimiter, async (req, res) => {
   const { userId } = req.body;
   const email = normalizeEmail(req.body.email);
@@ -361,6 +379,7 @@ router.post('/request', auth, friendRequestLimiter, async (req, res) => {
       await incoming.save();
       const friendship = await upsertFriendship(requesterId, recipient._id);
       notifyAccepted(requesterId, recipient._id, friendship);
+      await readRequestNews(recipient._id, requesterId);
       const populated = await Friendship.findById(friendship._id)
         .populate('members', 'name avatarUrl')
         .lean();
@@ -420,6 +439,7 @@ router.post('/:id/accept', auth, friendActionLimiter, async (req, res) => {
       request.recipient,
     );
     notifyAccepted(request.recipient, request.requester, friendship);
+    await readRequestNews(request.requester, request.recipient);
 
     await FriendRequest.deleteMany({
       status: 'pending',
@@ -456,6 +476,7 @@ router.post('/:id/reject', auth, friendActionLimiter, async (req, res) => {
     }
 
     await request.deleteOne();
+    await readRequestNews(request.requester, request.recipient);
     res.json({ status: 'removed' });
   } catch (err) {
     sendError(res, err);
