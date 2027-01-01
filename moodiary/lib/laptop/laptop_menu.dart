@@ -87,10 +87,11 @@ class _LaptopMenuState extends State<LaptopMenu> {
     Widget item(
       MoodiaryTab tab,
       IconData icon,
+      IconData selectedIcon,
       String label, {
       int count = 0,
     }) => _MenuItem(
-      icon: icon,
+      icon: active == tab ? selectedIcon : icon,
       label: label,
       count: count,
       selected: active == tab,
@@ -129,32 +130,38 @@ class _LaptopMenuState extends State<LaptopMenu> {
                               item(
                                 MoodiaryTab.home,
                                 Icons.home_outlined,
+                                Icons.home,
                                 'Home',
                               ),
                               item(
                                 MoodiaryTab.journal,
                                 Icons.menu_book_outlined,
+                                Icons.menu_book,
                                 'Journal',
                               ),
                               item(
                                 MoodiaryTab.calendar,
                                 Icons.calendar_month_outlined,
+                                Icons.calendar_month,
                                 'Calendar',
                               ),
                               item(
                                 MoodiaryTab.buddies,
                                 Icons.people_alt_outlined,
+                                Icons.people_alt,
                                 'Buddies',
                                 count: requests,
                               ),
                               item(
                                 MoodiaryTab.forums,
                                 Icons.chat_bubble_outline,
+                                Icons.chat_bubble,
                                 'Forums',
                               ),
                               item(
                                 MoodiaryTab.resources,
                                 Icons.folder_outlined,
+                                Icons.folder,
                                 'Resources',
                               ),
                               const Spacer(),
@@ -163,11 +170,13 @@ class _LaptopMenuState extends State<LaptopMenu> {
                               item(
                                 MoodiaryTab.settings,
                                 Icons.settings_outlined,
+                                Icons.settings,
                                 'Settings',
                               ),
                               item(
                                 MoodiaryTab.profile,
                                 Icons.account_circle_outlined,
+                                Icons.account_circle,
                                 shell.widget.userName,
                               ),
                             ],
@@ -262,11 +271,11 @@ class _MenuItem extends StatelessWidget {
           child: FocusRing(
             child: Ink(
               decoration: BoxDecoration(
-                color: selected ? context.mdSurface : null,
+                // The same fill as the open tab in the phone's bottom bar.
+                color: selected
+                    ? NavigationBarTheme.of(context).indicatorColor
+                    : null,
                 borderRadius: BorderRadius.circular(context.mdRadiusSm),
-                border: Border.all(
-                  color: selected ? context.mdLine : Colors.transparent,
-                ),
               ),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 44),
