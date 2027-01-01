@@ -14,6 +14,7 @@ import '../../widgets/folding.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/loading_shapes.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/page_note.dart';
 
 part 'notifications_laptop.dart';
 
@@ -29,6 +30,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   String _authToken = '';
   bool _loading = true;
+  bool _failed = false;
   bool _loadingMore = false;
   bool _showUnreadOnly = false;
   bool _hasMore = true;
@@ -60,6 +62,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (reset) {
       setState(() {
         _loading = true;
+        _failed = false;
         _offset = 0;
         _hasMore = true;
       });
@@ -92,7 +95,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       });
       if (reset) unawaited(Inbox.instance.refresh());
     } catch (e) {
-      if (mounted) {
+      if (!mounted) return;
+      if (_items.isEmpty) {
+        setState(() => _failed = true);
+      } else {
         showProblem(
           'Could not load your notifications.',
           retry: () => _load(reset: reset),
@@ -185,7 +191,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (message != null && message.isNotEmpty) {
       return message;
     }
-    return item['type']?.toString() ?? 'Notification';
+    return 'Tap to open.';
   }
 
   String _title(Map<String, dynamic> item) {
@@ -196,7 +202,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       case 'friend_message':
         return 'New message';
       case 'friend_removed':
-        return 'Friendship update';
+        return 'Buddy removed';
       case 'friend_request':
         return 'Friend request';
       default:

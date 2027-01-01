@@ -57,16 +57,18 @@ class _NotificationsLaptop extends StatelessWidget {
               child: LoadingShapes(),
             )
           else if (items.isEmpty)
-            GlassContainer(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                unreadOnly
+            if (page._failed)
+              LoadFailed(
+                what: 'your notifications',
+                onRetry: () => page._load(reset: true),
+              )
+            else
+              PageNote(
+                asset: unreadOnly ? 'assets/cool.png' : 'assets/bliss.png',
+                text: unreadOnly
                     ? 'You have read everything.'
                     : 'No notifications yet.',
-                textAlign: TextAlign.center,
-                style: laptopMuted(context),
               ),
-            ),
           if (!page._loading)
             for (final MapEntry(key: day, value: items) in days.entries) ...[
               Padding(
