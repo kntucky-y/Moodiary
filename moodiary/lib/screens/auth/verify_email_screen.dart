@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../laptop/laptop_nav.dart';
 import '../../laptop/welcome_frame.dart';
 import '../../services/auth_service.dart';
 import '../../theme/moodiary_colors.dart';
+import '../../widgets/code_field.dart';
 
 /// Asks for the code emailed at sign-up. Pops with the login response once the
 /// account is created.
@@ -65,7 +65,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   }
 
   Future<void> _submit() async {
-    if (_isBusy || _codeController.text.length != 6) return;
+    if (_isBusy || _codeController.text.length != CodeField.length) return;
     setState(() {
       _isSubmitting = true;
       _error = null;
@@ -123,28 +123,10 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
         ),
       ),
       const SizedBox(height: 24),
-      TextField(
+      CodeField(
         controller: _codeController,
         autofocus: true,
-        keyboardType: TextInputType.number,
-        textInputAction: TextInputAction.done,
-        autofillHints: const [AutofillHints.oneTimeCode],
-        maxLength: 6,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        style: TextStyle(
-          fontSize: 24,
-          letterSpacing: 8,
-          color: context.mdPrimaryText,
-        ),
-        decoration: InputDecoration(
-          labelText: 'Code',
-          counterText: '',
-          errorText: _error,
-          errorMaxLines: 3,
-          filled: true,
-          fillColor: context.mdInputFill,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-        ),
+        errorText: _error,
         onChanged: (_) => setState(() => _error = null),
         onSubmitted: (_) => _submit(),
       ),
@@ -152,7 +134,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       SizedBox(
         height: 54,
         child: FilledButton(
-          onPressed: _isBusy || _codeController.text.length != 6
+          onPressed: _isBusy || _codeController.text.length != CodeField.length
               ? null
               : _submit,
           style: laptop

@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../laptop/laptop_nav.dart';
 import '../../laptop/welcome_frame.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/code_field.dart';
 
 class ResetPasswordScreen extends StatefulWidget
     implements LaptopFullPage, LaptopWidePage {
@@ -24,16 +24,11 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   final _confirmController = TextEditingController();
   final _passwordFocusNode = FocusNode();
 
-  final List<TextEditingController> _codeControllers = List.generate(
-    6,
-    (_) => TextEditingController(),
-  );
-  final List<FocusNode> _codeFocusNodes = List.generate(6, (_) => FocusNode());
+  final _codeController = TextEditingController();
 
   bool _isSubmitting = false;
   bool _obscureNewPassword = true;
   bool _obscureConfirmPassword = true;
-  bool _isOtpComplete = false;
   bool _isEmailLocked = false;
   bool _isResending = false;
   int _resendSecondsLeft = 0;
@@ -60,42 +55,22 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     _confirmController.dispose();
     _passwordFocusNode.dispose();
     _resendTimer?.cancel();
-    for (final controller in _codeControllers) {
-      controller.dispose();
-    }
-    for (final node in _codeFocusNodes) {
-      node.dispose();
-    }
+    _codeController.dispose();
     super.dispose();
   }
 
-  String _currentCode() {
-    return _codeControllers.map((controller) => controller.text).join();
-  }
+  bool get _isOtpComplete => _codeController.text.length == CodeField.length;
 
   void _applyToken(String token) {
     final trimmed = token.trim();
-    if (trimmed.length != 6) return;
+    if (trimmed.length != CodeField.length) return;
 
-    for (var i = 0; i < 6; i++) {
-      _codeControllers[i].text = trimmed[i];
-    }
-
-    _updateOtpState();
+    _codeController.text = trimmed;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _passwordFocusNode.requestFocus();
       }
     });
-  }
-
-  void _updateOtpState() {
-    final isComplete = _codeControllers.every(
-      (controller) => controller.text.trim().isNotEmpty,
-    );
-    if (_isOtpComplete != isComplete) {
-      setState(() => _isOtpComplete = isComplete);
-    }
   }
 
   void _startResendCooldown() {
@@ -143,45 +118,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     }
   }
 
-  void _handleCodeInput(int index, String value) {
-    if (value.length > 1) {
-      final chars = value.replaceAll(RegExp(r'\D'), '').split('');
-      if (chars.isEmpty) return;
-
-      var fillIndex = index;
-      for (final char in chars) {
-        if (fillIndex >= _codeControllers.length) break;
-        _codeControllers[fillIndex].text = char;
-        fillIndex += 1;
-      }
-
-      if (fillIndex < _codeFocusNodes.length) {
-        _codeFocusNodes[fillIndex].requestFocus();
-      } else {
-        _passwordFocusNode.requestFocus();
-      }
-      _updateOtpState();
-      return;
-    }
-
-    if (value.isNotEmpty && index < _codeFocusNodes.length - 1) {
-      _codeFocusNodes[index + 1].requestFocus();
-    }
-
-    if (value.isNotEmpty && index == _codeFocusNodes.length - 1) {
-      _passwordFocusNode.requestFocus();
-    }
-
-    if (value.isEmpty && index > 0) {
-      _codeFocusNodes[index - 1].requestFocus();
-    }
-
-    _updateOtpState();
-  }
-
   Future<void> _handleReset() async {
     final email = _emailController.text.trim();
-    final token = _currentCode().trim();
+    final token = _codeController.text;
     final password = _passwordController.text.trim();
     final confirm = _confirmController.text.trim();
 
@@ -260,58 +199,12 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         style: theme.textTheme.bodySmall,
       ),
       const SizedBox(height: 16),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: List.generate(
-          6,
-          (index) => SizedBox(
-            width: 48,
-            child: Focus(
-              onKeyEvent: (node, event) {
-                if (event is KeyDownEvent &&
-                    event.logicalKey == LogicalKeyboardKey.backspace) {
-                  if (_codeControllers[index].text.isEmpty && index > 0) {
-                    _codeFocusNodes[index - 1].requestFocus();
-                    _codeControllers[index - 1].selection =
-                        TextSelection.collapsed(
-                          offset: _codeControllers[index - 1].text.length,
-                        );
-                    return KeyEventResult.handled;
-                  }
-                }
-                return KeyEventResult.ignored;
-              },
-              child: TextField(
-                controller: _codeControllers[index],
-                focusNode: _codeFocusNodes[index],
-                keyboardType: TextInputType.number,
-                textAlign: TextAlign.center,
-                maxLength: 1,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: InputDecoration(
-                  counterText: '',
-                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: theme.colorScheme.outlineVariant,
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: theme.colorScheme.primary,
-                      width: 2,
-                    ),
-                  ),
-                  filled: true,
-                  fillColor: theme.colorScheme.surfaceContainerHighest,
-                ),
-                onChanged: (value) => _handleCodeInput(index, value),
-              ),
-            ),
-          ),
-        ),
+      CodeField(
+        controller: _codeController,
+        onChanged: (_) {
+          setState(() {});
+          if (_isOtpComplete) _passwordFocusNode.requestFocus();
+        },
       ),
       const SizedBox(height: 12),
       Row(

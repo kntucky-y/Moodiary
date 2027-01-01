@@ -62,6 +62,13 @@ void main() {
         await tester.tap(find.text('Create account'));
         await tester.pumpAndSettle();
         expect(find.text('That code is not right.'), findsOneWidget);
+        // Typing replaces the rejected code.
+        final field = tester.widget<TextField>(find.byType(TextField));
+        expect(field.focusNode!.hasFocus, isTrue);
+        expect(
+          field.controller!.selection,
+          const TextSelection(baseOffset: 0, extentOffset: 6),
+        );
 
         await tester.pump(const Duration(seconds: 31));
         await tester.tap(find.text('Send a new code'));
