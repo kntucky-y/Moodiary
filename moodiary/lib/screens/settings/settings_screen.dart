@@ -7,6 +7,7 @@ import '../../demo/demo_config.dart';
 import '../../demo/demo_widgets.dart';
 import '../../laptop/drafts.dart';
 import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_page.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
@@ -22,7 +23,7 @@ import '../legal/legal_screens.dart';
 import '../notifications/notifications_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 
-class SettingsScreen extends StatefulWidget {
+class SettingsScreen extends StatefulWidget implements LaptopWidePage {
   final String userName;
   final bool showAppBar;
   const SettingsScreen({
@@ -284,6 +285,214 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ? const EdgeInsets.fromLTRB(20, 16, 20, 32)
         : EdgeInsets.fromLTRB(20, topInset + 12, 20, 32);
 
+    final appearance = _Group(
+      label: 'Appearance',
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Theme', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final isCompact =
+                    constraints.maxWidth < 360 && !LaptopScope.of(context);
+                final labelStyle = TextStyle(
+                  fontSize: isCompact ? 12 : 14,
+                  fontWeight: FontWeight.w600,
+                );
+                final iconSize = isCompact ? 18.0 : 20.0;
+                return SegmentedButton<ThemeMode>(
+                  showSelectedIcon: false,
+                  style: ButtonStyle(
+                    padding: WidgetStateProperty.all(
+                      EdgeInsets.symmetric(
+                        horizontal: isCompact ? 8 : 12,
+                        vertical: isCompact ? 6 : 10,
+                      ),
+                    ),
+                    textStyle: LaptopScope.of(context)
+                        ? null
+                        : WidgetStateProperty.all(labelStyle),
+                  ),
+                  segments: [
+                    ButtonSegment(
+                      value: ThemeMode.system,
+                      icon: Icon(
+                        LaptopScope.of(context)
+                            ? Icons.laptop_outlined
+                            : Icons.phone_iphone_outlined,
+                        size: iconSize,
+                      ),
+                      label: Text(isCompact ? 'Sys' : 'System'),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.light,
+                      icon: Icon(Icons.wb_sunny_outlined, size: iconSize),
+                      label: const Text('Light'),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.dark,
+                      icon: Icon(Icons.nightlight_round, size: iconSize),
+                      label: const Text('Dark'),
+                    ),
+                  ],
+                  selected: <ThemeMode>{ThemeController.instance.mode},
+                  onSelectionChanged: (selection) =>
+                      _updateTheme(selection.first),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+    final notifications = _Group(
+      label: 'Notifications',
+      child: Column(
+        children: [
+          SwitchListTile.adaptive(
+            title: const Text('Daily reminders'),
+            subtitle: const Text('Receive gentle pings to finish tasks'),
+            value: _dailyReminders,
+            onChanged: (value) => _updateBool(_dailyKey, value),
+          ),
+          const Divider(height: 0),
+          SwitchListTile.adaptive(
+            title: const Text('Weekly summary email'),
+            subtitle: const Text('Get a recap of your moods and activities'),
+            value: _weeklySummary,
+            onChanged: (value) => _updateBool(_weeklyKey, value),
+          ),
+          const Divider(height: 0),
+          ListTile(
+            leading: _sendingWeeklyTest
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.mark_email_read_outlined),
+            title: const Text('Send test weekly report now'),
+            subtitle: const Text('Verify your email delivery instantly'),
+            enabled: !_sendingWeeklyTest,
+            onTap: _sendingWeeklyTest ? null : _sendWeeklyReportTest,
+          ),
+        ],
+      ),
+    );
+    final account = _Group(
+      label: 'Account',
+      child: Column(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.lock_outline),
+            title: const Text('Account management'),
+            subtitle: const Text('Change password and account settings'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () {
+              Navigator.of(
+                context,
+              ).push(FadeSlideRoute(page: const AccountManagementScreen()));
+            },
+          ),
+          const Divider(height: 0),
+          ListTile(
+            leading: const Icon(Icons.notifications_none),
+            title: const Text('Notification history'),
+            subtitle: const Text('Review previous notifications'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () {
+              Navigator.of(
+                context,
+              ).push(FadeSlideRoute(page: const NotificationsScreen()));
+            },
+          ),
+        ],
+      ),
+    );
+    final companion = _Group(
+      label: 'Companion & Data',
+      child: Column(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.pets_rounded),
+            title: const Text('Choose companion'),
+            subtitle: const Text('Switch who guides you through the journey'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () {
+              Navigator.of(context).push(
+                FadeSlideRoute(
+                  page: CompanionScreen(userName: widget.userName),
+                ),
+              );
+            },
+          ),
+          if (LaptopScope.of(context)) ...[
+            const Divider(height: 0),
+            ListTile(
+              leading: const Icon(Icons.logout_rounded),
+              title: const Text('Log out'),
+              onTap: _confirmAndLogOut,
+            ),
+          ],
+          const Divider(height: 0),
+          SwitchListTile.adaptive(
+            title: const Text('Data saver mode'),
+            subtitle: const Text('Reduce animation and network usage'),
+            value: _dataSaver,
+            onChanged: (value) => _updateBool(_dataSaverKey, value),
+          ),
+        ],
+      ),
+    );
+    final about = _Group(
+      label: 'About',
+      child: Column(
+        children: [
+          const ListTile(
+            leading: Icon(Icons.info_outline),
+            title: Text('Version'),
+            subtitle: Text('v1.0.0'),
+          ),
+          const Divider(height: 0),
+          ListTile(
+            leading: const Icon(Icons.privacy_tip_outlined),
+            title: const Text('Privacy policy'),
+            trailing: const Icon(Icons.open_in_new),
+            onTap: () {
+              Navigator.of(
+                context,
+              ).push(FadeSlideRoute(page: const PrivacyPolicyScreen()));
+            },
+          ),
+          const Divider(height: 0),
+          ListTile(
+            leading: const Icon(Icons.description_outlined),
+            title: const Text('Terms of service'),
+            trailing: const Icon(Icons.open_in_new),
+            onTap: () {
+              Navigator.of(
+                context,
+              ).push(FadeSlideRoute(page: const TermsOfServiceScreen()));
+            },
+          ),
+        ],
+      ),
+    );
+
+    if (LaptopScope.of(context)) {
+      return LaptopPage(
+        title: 'Settings',
+        children: [
+          LaptopColumns(
+            left: [appearance, notifications],
+            right: [account, companion, about],
+          ),
+        ],
+      );
+    }
     return Scaffold(
       appBar: widget.showAppBar
           ? AppBar(title: const Text('Settings'), centerTitle: true)
@@ -291,239 +500,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: listPadding,
         children: [
-          const _SectionHeader(label: 'Appearance'),
-          GlassContainer(
-            blurSigma: context.mdGlassBlurMedium,
-            borderRadius: BorderRadius.circular(20),
-            backgroundColor: context.mdGlassSurface,
-            borderColor: context.mdGlassBorder,
-            padding: EdgeInsets.zero,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Theme', style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 12),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final isCompact = constraints.maxWidth < 360;
-                      final labelStyle = TextStyle(
-                        fontSize: isCompact ? 12 : 14,
-                        fontWeight: FontWeight.w600,
-                      );
-                      final iconSize = isCompact ? 18.0 : 20.0;
-                      return SegmentedButton<ThemeMode>(
-                        showSelectedIcon: false,
-                        style: ButtonStyle(
-                          padding: WidgetStateProperty.all(
-                            EdgeInsets.symmetric(
-                              horizontal: isCompact ? 8 : 12,
-                              vertical: isCompact ? 6 : 10,
-                            ),
-                          ),
-                          textStyle: WidgetStateProperty.all(labelStyle),
-                        ),
-                        segments: [
-                          ButtonSegment(
-                            value: ThemeMode.system,
-                            icon: Icon(
-                              Icons.phone_iphone_outlined,
-                              size: iconSize,
-                            ),
-                            label: Text(isCompact ? 'Sys' : 'System'),
-                          ),
-                          ButtonSegment(
-                            value: ThemeMode.light,
-                            icon: Icon(Icons.wb_sunny_outlined, size: iconSize),
-                            label: const Text('Light'),
-                          ),
-                          ButtonSegment(
-                            value: ThemeMode.dark,
-                            icon: Icon(Icons.nightlight_round, size: iconSize),
-                            label: const Text('Dark'),
-                          ),
-                        ],
-                        selected: <ThemeMode>{ThemeController.instance.mode},
-                        onSelectionChanged: (selection) =>
-                            _updateTheme(selection.first),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
+          appearance,
           const SizedBox(height: 24),
-          const _SectionHeader(label: 'Notifications'),
-          GlassContainer(
-            blurSigma: context.mdGlassBlurMedium,
-            borderRadius: BorderRadius.circular(20),
-            backgroundColor: context.mdGlassSurface,
-            borderColor: context.mdGlassBorder,
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                SwitchListTile.adaptive(
-                  title: const Text('Daily reminders'),
-                  subtitle: const Text('Receive gentle pings to finish tasks'),
-                  value: _dailyReminders,
-                  onChanged: (value) => _updateBool(_dailyKey, value),
-                ),
-                const Divider(height: 0),
-                SwitchListTile.adaptive(
-                  title: const Text('Weekly summary email'),
-                  subtitle: const Text(
-                    'Get a recap of your moods and activities',
-                  ),
-                  value: _weeklySummary,
-                  onChanged: (value) => _updateBool(_weeklyKey, value),
-                ),
-                const Divider(height: 0),
-                ListTile(
-                  leading: _sendingWeeklyTest
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.mark_email_read_outlined),
-                  title: const Text('Send test weekly report now'),
-                  subtitle: const Text('Verify your email delivery instantly'),
-                  enabled: !_sendingWeeklyTest,
-                  onTap: _sendingWeeklyTest ? null : _sendWeeklyReportTest,
-                ),
-              ],
-            ),
-          ),
+          notifications,
           const SizedBox(height: 24),
-          const _SectionHeader(label: 'Account'),
-          GlassContainer(
-            blurSigma: context.mdGlassBlurMedium,
-            borderRadius: BorderRadius.circular(20),
-            backgroundColor: context.mdGlassSurface,
-            borderColor: context.mdGlassBorder,
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.lock_outline),
-                  title: const Text('Account management'),
-                  subtitle: const Text('Change password and account settings'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    Navigator.of(context).push(
-                      FadeSlideRoute(page: const AccountManagementScreen()),
-                    );
-                  },
-                ),
-                const Divider(height: 0),
-                ListTile(
-                  leading: const Icon(Icons.notifications_none),
-                  title: const Text('Notification history'),
-                  subtitle: const Text('Review previous notifications'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    Navigator.of(
-                      context,
-                    ).push(FadeSlideRoute(page: const NotificationsScreen()));
-                  },
-                ),
-              ],
-            ),
-          ),
+          account,
           const SizedBox(height: 24),
-          const _SectionHeader(label: 'Companion & Data'),
-          GlassContainer(
-            blurSigma: context.mdGlassBlurMedium,
-            borderRadius: BorderRadius.circular(20),
-            backgroundColor: context.mdGlassSurface,
-            borderColor: context.mdGlassBorder,
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.pets_rounded),
-                  title: const Text('Choose companion'),
-                  subtitle: const Text(
-                    'Switch who guides you through the journey',
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    Navigator.of(context).push(
-                      FadeSlideRoute(
-                        page: CompanionScreen(userName: widget.userName),
-                      ),
-                    );
-                  },
-                ),
-                if (LaptopScope.of(context)) ...[
-                  const Divider(height: 0),
-                  ListTile(
-                    leading: const Icon(Icons.logout_rounded),
-                    title: const Text('Log out'),
-                    onTap: _confirmAndLogOut,
-                  ),
-                ],
-                const Divider(height: 0),
-                SwitchListTile.adaptive(
-                  title: const Text('Data saver mode'),
-                  subtitle: const Text('Reduce animation and network usage'),
-                  value: _dataSaver,
-                  onChanged: (value) => _updateBool(_dataSaverKey, value),
-                ),
-              ],
-            ),
-          ),
+          companion,
           const SizedBox(height: 24),
           if (kDemoMode) ...[
             const _SectionHeader(label: 'Demo'),
             const DemoSettingsCard(),
             const SizedBox(height: 24),
           ],
-          const _SectionHeader(label: 'About'),
-          GlassContainer(
-            blurSigma: context.mdGlassBlurMedium,
-            borderRadius: BorderRadius.circular(20),
-            backgroundColor: context.mdGlassSurface,
-            borderColor: context.mdGlassBorder,
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                const ListTile(
-                  leading: Icon(Icons.info_outline),
-                  title: Text('Version'),
-                  subtitle: Text('v1.0.0'),
-                ),
-                const Divider(height: 0),
-                ListTile(
-                  leading: const Icon(Icons.privacy_tip_outlined),
-                  title: const Text('Privacy policy'),
-                  trailing: const Icon(Icons.open_in_new),
-                  onTap: () {
-                    Navigator.of(
-                      context,
-                    ).push(FadeSlideRoute(page: const PrivacyPolicyScreen()));
-                  },
-                ),
-                const Divider(height: 0),
-                ListTile(
-                  leading: const Icon(Icons.description_outlined),
-                  title: const Text('Terms of service'),
-                  trailing: const Icon(Icons.open_in_new),
-                  onTap: () {
-                    Navigator.of(
-                      context,
-                    ).push(FadeSlideRoute(page: const TermsOfServiceScreen()));
-                  },
-                ),
-              ],
-            ),
-          ),
+          about,
         ],
       ),
     );
   }
+}
+
+/// A titled card of settings.
+class _Group extends StatelessWidget {
+  const _Group({required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _SectionHeader(label: label),
+      if (LaptopScope.of(context))
+        Card(clipBehavior: Clip.antiAlias, child: child)
+      else
+        GlassContainer(
+          blurSigma: context.mdGlassBlurMedium,
+          borderRadius: BorderRadius.circular(20),
+          backgroundColor: context.mdGlassSurface,
+          borderColor: context.mdGlassBorder,
+          padding: EdgeInsets.zero,
+          child: child,
+        ),
+    ],
+  );
 }
 
 class _SectionHeader extends StatelessWidget {
