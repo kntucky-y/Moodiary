@@ -20,7 +20,9 @@ class _CalendarLaptop extends StatelessWidget {
           Expanded(
             child: FocusTraversalGroup(
               child: page._loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const LoadingShapes(
+                      padding: EdgeInsets.fromLTRB(32, 24, 32, 48),
+                    )
                   : SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(32, 24, 32, 48),
                       child: Column(
@@ -523,6 +525,7 @@ class _DayPanelState extends State<_DayPanel> {
                         asset: _moodAssets[index],
                         label: label,
                         selected: level == index + 1,
+                        stepBack: level != 0 && level != index + 1,
                         size: 44,
                         onTap: () => _change(() => open.level = index + 1),
                       ),

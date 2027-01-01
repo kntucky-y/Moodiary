@@ -16,9 +16,11 @@ import '../../services/auth_service.dart';
 import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
 import '../../theme/moodiary_colors.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../utils/route_observer.dart';
 import '../../widgets/backdrop.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/loading_shapes.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/phone_header.dart';
 
@@ -432,18 +434,22 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
     setState(() => Drafts.mood = _draftFor(day));
   }
 
-  void _changeDraft(VoidCallback change) => setState(change);
+  static const _noMood = 'Choose a mood first.';
+
+  void _changeDraft(VoidCallback change) {
+    setState(change);
+    if (Drafts.mood?.level != 0) {
+      InAppNotifications.instance.closeProblem(_noMood);
+    }
+  }
 
   void _showMonth(DateTime month) => setState(() => _displayMonth = month);
 
   Future<bool> _saveDraft() async {
     final draft = Drafts.mood;
     if (draft == null || _saving) return false;
-    final messenger = ScaffoldMessenger.of(context);
     if (draft.level == 0) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Choose a mood first.')),
-      );
+      showProblem(_noMood);
       return false;
     }
     final key = _toDateKey(draft.day);
@@ -463,13 +469,9 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
     }
     if (!mounted) return saved;
     setState(() {});
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          saved ? 'Mood saved.' : 'Could not save your mood. Please try again.',
-        ),
-      ),
-    );
+    saved
+        ? showDone('Mood saved.')
+        : showProblem('Could not save your mood. Please try again.');
     return saved;
   }
 
@@ -491,7 +493,7 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
       appBar: const PhoneHeader(title: 'Calendar'),
       body: Builder(
         builder: (context) => _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? LoadingShapes(padding: phonePagePadding(context))
             : SingleChildScrollView(
                 padding: phonePagePadding(context),
                 child: Column(
