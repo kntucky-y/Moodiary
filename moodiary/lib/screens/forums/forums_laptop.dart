@@ -1,0 +1,325 @@
+part of 'forums_screen.dart';
+
+String _count(int count, String thing) =>
+    '$count $thing${count == 1 ? '' : 's'}';
+
+/// Posts beside the open post and its comments.
+class _ForumsLaptop extends StatelessWidget {
+  const _ForumsLaptop({required this.page});
+
+  final _ForumsScreenState page;
+
+  @override
+  Widget build(BuildContext context) {
+    final posts = page._visiblePosts;
+    final archived = page._showArchived;
+    final open = page._posts
+        .where((post) => post.id == page._activePostId)
+        .firstOrNull;
+    return LaptopSplit(
+      title: archived ? 'Archive' : 'Forums',
+      actions: [
+        IconButton(
+          onPressed: () => page._fetchPosts(silent: false),
+          tooltip: 'Refresh posts',
+          icon: const Icon(Icons.refresh_rounded, size: 20),
+        ),
+        IconButton(
+          onPressed: page._toggleArchived,
+          tooltip: archived ? 'Show active posts' : 'Show archived posts',
+          icon: Icon(
+            archived ? Icons.unarchive_outlined : Icons.archive_outlined,
+            size: 20,
+          ),
+        ),
+        if (!archived)
+          LaptopButton(
+            label: 'New post',
+            primary: true,
+            onPressed: page._showComposerDialog,
+          ),
+      ],
+      list: page._loading
+          ? const Center(child: CircularProgressIndicator())
+          : posts.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: Text(
+                archived
+                    ? 'Your archive is empty.'
+                    : 'No posts yet. Share the first one.',
+                style: laptopMuted(context),
+              ),
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              itemCount: posts.length,
+              itemBuilder: (context, index) {
+                final post = posts[index];
+                return Reveal(
+                  id: 'post-${post.id}',
+                  child: LaptopListItem(
+                    selected: post.id == open?.id,
+                    onTap: () => page._openPostDetail(post.id),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          post.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: laptopStrong(context),
+                        ),
+                        Text(
+                          post.content.replaceAll('\n', ' '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: laptopMuted(context),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${_count(post.likes, 'like')}, '
+                          '${_count(post.commentCount, 'comment')}',
+                          style: laptopMuted(context).copyWith(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+      hint: 'Choose a post to read it',
+      detailKey: open?.id,
+      detail: open == null ? null : _PostLaptop(page: page, post: open),
+    );
+  }
+}
+
+class _PostLaptop extends StatefulWidget {
+  const _PostLaptop({required this.page, required this.post});
+
+  final _ForumsScreenState page;
+  final _ForumPost post;
+
+  @override
+  State<_PostLaptop> createState() => _PostLaptopState();
+}
+
+class _PostLaptopState extends State<_PostLaptop> {
+  late final _comment = DraftController('post-${widget.post.id}');
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _comment.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (_comment.text.trim().isEmpty) return;
+    setState(() => _sending = true);
+    final added = await widget.page._addComment(widget.post, _comment.text);
+    if (!mounted) {
+      if (added) Drafts.texts.remove(_comment.draftKey);
+      return;
+    }
+    if (added) _comment.clear();
+    setState(() => _sending = false);
+  }
+
+  Future<void> _openAuthor() async {
+    final postId = await showUserProfilePopup(
+      context,
+      userId: widget.post.authorId!,
+    );
+    if (postId != null && mounted) LaptopNav.instance.openPost(postId);
+  }
+
+  String _when(DateTime time) {
+    final words = MaterialLocalizations.of(context);
+    return switch (DateUtils.dateOnly(
+      DateTime.now(),
+    ).difference(DateUtils.dateOnly(time)).inDays) {
+      0 => 'today',
+      1 => 'yesterday',
+      _ => words.formatMediumDate(time),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final page = widget.page;
+    final post = widget.post;
+    final created = post.createdAt;
+    final working = page._workingPostIds.contains(post.id);
+    final known = !post.isAnonymous && (post.authorId ?? '').isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(32, 32, 32, 24),
+            children: [
+              Align(
+                alignment: Alignment.topLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: SelectableText(
+                          post.title,
+                          style: TextStyle(
+                            fontSize: 24,
+                            height: 1.4,
+                            fontWeight: FontWeight.w600,
+                            color: context.mdPrimaryText,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          if (known)
+                            InkWell(
+                              onTap: _openAuthor,
+                              borderRadius: BorderRadius.circular(4),
+                              child: FocusRing(
+                                radius: 4,
+                                child: Text(
+                                  post.author,
+                                  style: laptopMuted(context).copyWith(
+                                    decoration: TextDecoration.underline,
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            Text(post.author, style: laptopMuted(context)),
+                          if (created != null)
+                            Text(
+                              ', ${_when(created)}',
+                              style: laptopMuted(context),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      SelectableText(
+                        post.content,
+                        style: TextStyle(
+                          fontSize: 16,
+                          height: 1.75,
+                          color: context.mdPrimaryText,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          LaptopButton(
+                            label:
+                                '${post.likedByMe ? 'Liked' : 'Like'}, '
+                                '${post.likes}',
+                            primary: post.likedByMe,
+                            onPressed: () => page._toggleLike(post.id),
+                          ),
+                          if (post.isMine && page._showArchived) ...[
+                            LaptopButton(
+                              label: 'Restore',
+                              busy: working,
+                              onPressed: () => page._recoverPost(post.id),
+                            ),
+                            TextButton(
+                              onPressed: working
+                                  ? null
+                                  : () => page._deletePostPermanently(post.id),
+                              child: const Text('Delete'),
+                            ),
+                          ] else if (post.isMine)
+                            TextButton(
+                              onPressed: () => page._archivePost(post.id),
+                              child: const Text('Archive'),
+                            ),
+                          if (!page._showArchived)
+                            TextButton(
+                              onPressed: () => page._showReportDialog(post.id),
+                              child: const Text('Report'),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      Divider(height: 1, color: context.mdLine),
+                      const SizedBox(height: 24),
+                      Text(
+                        _count(post.commentCount, 'comment'),
+                        style: laptopStrong(context).copyWith(fontSize: 16),
+                      ),
+                      const SizedBox(height: 16),
+                      if (post.comments.isEmpty &&
+                          page._loadingDetailPostIds.contains(post.id))
+                        const Center(child: CircularProgressIndicator()),
+                      for (final comment in post.comments)
+                        _CommentRow(comment: comment),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (!page._showArchived)
+          LaptopComposer(
+            controller: _comment,
+            hint: 'Add a kind comment',
+            button: 'Comment',
+            busy: _sending,
+            onSend: _send,
+          ),
+      ],
+    );
+  }
+}
+
+class _CommentRow extends StatelessWidget {
+  const _CommentRow({required this.comment});
+
+  final _ForumComment comment;
+
+  @override
+  Widget build(BuildContext context) {
+    final avatar = avatarImageProvider(comment.authorAvatarUrl);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          if (avatar == null)
+            Drawing(asset: comment.moodAsset, size: 32)
+          else
+            CircleAvatar(radius: 16, backgroundImage: avatar),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  comment.isAnonymous ? 'Anonymous' : comment.authorName,
+                  style: laptopStrong(context),
+                ),
+                SelectableText(
+                  comment.text,
+                  style: laptopMuted(
+                    context,
+                  ).copyWith(color: context.mdPrimaryText),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
