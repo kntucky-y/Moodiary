@@ -21,6 +21,7 @@
 **Moodiary** is a journaling and mood-tracking app. Log a mood in one tap, write about your day,
 and watch the patterns build up on a calendar and trend chart. An AI companion reads your recent
 moods and offers short, gentle insights, and friends and forums are there when you want company.
+Phones and laptops each get their own layout, in light and dark.
 
 It is a full-stack project: a **Flutter** client for mobile, web and desktop, and a
 **Node.js / Express** API with MongoDB and Socket.io.
@@ -58,9 +59,12 @@ fallback. Changes stay in your browser, and **Settings › Reset demo data** sta
 | Track | Reflect | Connect |
 | --- | --- | --- |
 | One-tap mood check-ins, five levels | Journal entries with mood tags | Friends with realtime chat |
-| Mood calendar and trend chart | AI weekly pulse and day or week analysis | Community forums |
-| Daily mood score, tasks and streaks | Companion chat, matched by an MBTI-style quiz | Notifications |
+| Mood calendar and trend chart | AI weekly pulse and day or week analysis | Community forums, with your name or anonymously |
+| Daily mood score, tasks and streaks | Companion chat, matched by an MBTI-style quiz | Notifications for messages and friend requests |
 | | | Nearby resources on an OpenStreetMap map |
+
+The interface follows the device's theme, or the one chosen in the app, and **Less motion** in
+Settings turns animations off. Failed loads offer a retry, and archiving can be undone.
 
 Accounts use JWT authentication. Sign-up confirms the email address with a 6-digit code, and
 password reset sends a code too. The web app also has Google sign-in. People can delete their
@@ -196,6 +200,8 @@ backend/            Express API
   test/             API tests
 moodiary/           Flutter app
   lib/screens/      onboarding, home, calendar, journal, companion, friends, forums, profile, ...
+  lib/laptop/       the laptop layout and shared design pieces
+  lib/widgets/      glass cards, motion and other shared widgets
   lib/services/     API, session and realtime clients
   lib/demo/         in-browser API, sample data and AI fallback for the web demo
   web/              web page around the app, plus the privacy and terms pages
@@ -203,6 +209,7 @@ moodiary/           Flutter app
   wrangler.app.toml Cloudflare config for the web app
   wrangler.toml     Cloudflare config for the web demo
 ai-proxy/           Cloudflare Worker that calls Groq for the web demo
+docs/superpowers/   design documents and plans
 ```
 
 The MBTI-style companion quiz is educational; its method is documented in
