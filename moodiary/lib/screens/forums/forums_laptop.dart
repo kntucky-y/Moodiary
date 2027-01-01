@@ -41,7 +41,7 @@ class _ForumsLaptop extends StatelessWidget {
           ),
       ],
       list: page._loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const LoadingShapes(padding: EdgeInsets.fromLTRB(16, 0, 16, 24))
           : posts.isEmpty
           ? Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -52,54 +52,58 @@ class _ForumsLaptop extends StatelessWidget {
                 style: laptopMuted(context),
               ),
             )
-          : ListView.builder(
+          : ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              itemCount: posts.length,
-              itemBuilder: (context, index) {
-                final post = posts[index];
-                return Reveal(
-                  id: 'post-${post.id}',
-                  child: LaptopListItem(
-                    selected: post.id == open?.id,
-                    onTap: () => page._openPostDetail(post.id),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          post.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: laptopStrong(context),
+              children: [
+                Folding(
+                  children: [
+                    for (final post in posts)
+                      Reveal(
+                        key: ValueKey(post.id),
+                        id: 'post-${post.id}',
+                        child: LaptopListItem(
+                          selected: post.id == open?.id,
+                          onTap: () => page._openPostDetail(post.id),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                post.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: laptopStrong(context),
+                              ),
+                              Text(
+                                post.content.replaceAll('\n', ' '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: laptopMuted(context),
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                spacing: 16,
+                                children: [
+                                  IconCount(
+                                    icon: post.likedByMe
+                                        ? Icons.favorite_rounded
+                                        : Icons.favorite_border_rounded,
+                                    count: post.likes,
+                                    label: _count(post.likes, 'like'),
+                                  ),
+                                  IconCount(
+                                    icon: Icons.chat_bubble_outline,
+                                    count: post.commentCount,
+                                    label: _count(post.commentCount, 'comment'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
-                        Text(
-                          post.content.replaceAll('\n', ' '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: laptopMuted(context),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          spacing: 16,
-                          children: [
-                            IconCount(
-                              icon: post.likedByMe
-                                  ? Icons.favorite_rounded
-                                  : Icons.favorite_border_rounded,
-                              count: post.likes,
-                              label: _count(post.likes, 'like'),
-                            ),
-                            IconCount(
-                              icon: Icons.chat_bubble_outline,
-                              count: post.commentCount,
-                              label: _count(post.commentCount, 'comment'),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
+                      ),
+                  ],
+                ),
+              ],
             ),
       hint: 'Choose a post to read it',
       detailKey: open?.id,
@@ -294,7 +298,7 @@ class _PostLaptopState extends State<_PostLaptop> {
                       const SizedBox(height: 16),
                       if (post.comments.isEmpty &&
                           page._loadingDetailPostIds.contains(post.id))
-                        const Center(child: CircularProgressIndicator()),
+                        const LoadingShapes(rows: 2),
                       for (final comment in post.comments)
                         _CommentRow(comment: comment),
                     ],
@@ -408,7 +412,7 @@ class _ForumsPhone extends StatelessWidget {
       ),
       body: Builder(
         builder: (context) => page._loading
-            ? const Center(child: CircularProgressIndicator())
+            ? LoadingShapes(padding: phonePagePadding(context))
             : RefreshIndicator(
                 edgeOffset: MediaQuery.paddingOf(context).top,
                 onRefresh: page._fetchPosts,
@@ -436,11 +440,16 @@ class _ForumsPhone extends StatelessWidget {
                           style: laptopMuted(context),
                         ),
                       ),
-                    for (final post in posts)
-                      Reveal(
-                        id: 'post-${post.id}',
-                        child: _PostCard(page: page, post: post),
-                      ),
+                    Folding(
+                      children: [
+                        for (final post in posts)
+                          Reveal(
+                            key: ValueKey(post.id),
+                            id: 'post-${post.id}',
+                            child: _PostCard(page: page, post: post),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -511,18 +520,21 @@ class _PostCard extends StatelessWidget {
                   const SizedBox(width: 44),
                   TextButton.icon(
                     onPressed: () => page._toggleLike(post.id),
-                    icon: Icon(
-                      post.likedByMe
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
-                      size: 20,
+                    icon: Pop(
+                      on: post.likedByMe,
+                      child: Icon(
+                        post.likedByMe
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        size: 20,
+                      ),
                     ),
                     label: Semantics(
                       label:
                           '${post.likedByMe ? 'Unlike' : 'Like'}, '
                           '${_count(post.likes, 'like')}',
                       excludeSemantics: true,
-                      child: Text('${post.likes}'),
+                      child: RollingCount(post.likes),
                     ),
                   ),
                   const SizedBox(width: 8),
