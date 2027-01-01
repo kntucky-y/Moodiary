@@ -5,7 +5,7 @@ import '../widgets/motion.dart';
 
 /// The look of every control: thin lines, small corners, and lavender only as
 /// a soft fill.
-ThemeData moodiaryTheme(BuildContext context, {required bool laptop}) {
+ThemeData moodiaryTheme(BuildContext context) {
   final theme = Theme.of(context);
   final small = BorderRadius.circular(context.mdRadiusSm);
   final label = theme.textTheme.bodyMedium?.copyWith(
@@ -16,6 +16,17 @@ ThemeData moodiaryTheme(BuildContext context, {required bool laptop}) {
       OutlineInputBorder(
         borderRadius: small,
         borderSide: BorderSide(color: color, width: width),
+      );
+
+  // The label presses in on touch.
+  Widget press(BuildContext context, Set<WidgetState> states, Widget? child) =>
+      AnimatedScale(
+        scale: states.contains(WidgetState.pressed) && !reduceMotion(context)
+            ? 0.92
+            : 1,
+        duration: const Duration(milliseconds: 150),
+        curve: kRevealCurve,
+        child: child,
       );
 
   ButtonStyle button({Color? fill, BorderSide? line}) {
@@ -42,6 +53,7 @@ ThemeData moodiaryTheme(BuildContext context, {required bool laptop}) {
         RoundedRectangleBorder(borderRadius: small),
       ),
       textStyle: WidgetStatePropertyAll(label),
+      foregroundBuilder: press,
     );
   }
 
@@ -172,6 +184,7 @@ ThemeData moodiaryTheme(BuildContext context, {required bool laptop}) {
     ),
     iconButtonTheme: IconButtonThemeData(
       style: ButtonStyle(
+        foregroundBuilder: press,
         minimumSize: const WidgetStatePropertyAll(Size(44, 44)),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(borderRadius: small),
@@ -182,15 +195,6 @@ ThemeData moodiaryTheme(BuildContext context, {required bool laptop}) {
               : null,
         ),
       ),
-    ),
-    // Floats above the field under a chat or a post, which it would cover.
-    snackBarTheme: SnackBarThemeData(
-      behavior: SnackBarBehavior.floating,
-      width: laptop ? 400 : null,
-      insetPadding: laptop
-          ? const EdgeInsets.only(bottom: 96)
-          : const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      shape: RoundedRectangleBorder(borderRadius: small),
     ),
     popupMenuTheme: PopupMenuThemeData(
       color: context.mdSurface,

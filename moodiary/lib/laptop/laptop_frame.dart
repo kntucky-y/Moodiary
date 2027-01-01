@@ -57,7 +57,7 @@ class AppFrame extends StatelessWidget {
       active: laptop,
       roomy: width >= kRoomyWidth,
       child: Theme(
-        data: moodiaryTheme(context, laptop: laptop),
+        data: moodiaryTheme(context),
         child: BackdropWindow(
           size: media.size,
           left: menuWidth + (width - menuWidth - column) / 2,
