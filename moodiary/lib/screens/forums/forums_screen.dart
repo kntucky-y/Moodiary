@@ -27,6 +27,8 @@ part 'forums_laptop.dart';
 
 const _kBaseUrl = kBackendBaseUrl;
 const _kForumsCacheKey = 'forums_cache_v1';
+const _kTitleDraft = 'new-post-title';
+const _kContentDraft = 'new-post-content';
 
 const _kCardPalette = <Color>[
   Color(0xFFE8DDF6),
@@ -335,6 +337,8 @@ class _ForumsScreenState extends State<ForumsScreen> {
             _posts.insert(0, created);
           }
         });
+        Drafts.texts.remove(_kTitleDraft);
+        Drafts.texts.remove(_kContentDraft);
         await _savePostsCache();
         if (!mounted) return;
         showDone('Post published.');
@@ -622,8 +626,9 @@ class _ForumsScreenState extends State<ForumsScreen> {
   }
 
   Future<void> _showComposerDialog() async {
-    final titleController = TextEditingController();
-    final contentController = TextEditingController();
+    // Closing the dialog by accident keeps what was written.
+    final titleController = DraftController(_kTitleDraft);
+    final contentController = DraftController(_kContentDraft);
     bool anonymous = true;
 
     final draft = await showGlassDialog<Map<String, dynamic>>(
@@ -690,48 +695,36 @@ class _ForumsScreenState extends State<ForumsScreen> {
                         hintStyle: TextStyle(color: secondaryText),
                       ),
                     ),
-                    Row(
-                      children: [
-                        Text(
-                          'Post anonymously',
-                          style: TextStyle(
-                            color: primaryText,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const Spacer(),
-                        Switch(
-                          value: anonymous,
-                          onChanged: (v) => setDialogState(() => anonymous = v),
-                        ),
-                      ],
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Post anonymously'),
+                      value: anonymous,
+                      onChanged: (v) => setDialogState(() => anonymous = v),
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.of(ctx).pop(),
-                            child: const Text('Cancel'),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: () {
-                              final title = titleController.text.trim();
-                              final content = contentController.text.trim();
-                              if (title.isEmpty || content.isEmpty) return;
-                              Navigator.of(ctx).pop({
-                                'title': title,
-                                'content': content,
-                                'anonymous': anonymous,
-                              });
-                            },
-                            child: const Text('Post'),
-                          ),
-                        ),
-                      ],
+                    SizedBox(
+                      width: double.infinity,
+                      child: ListenableBuilder(
+                        listenable: Listenable.merge([
+                          titleController,
+                          contentController,
+                        ]),
+                        builder: (ctx, child) {
+                          final title = titleController.text.trim();
+                          final content = contentController.text.trim();
+                          return FilledButton(
+                            onPressed: title.isEmpty || content.isEmpty
+                                ? null
+                                : () => Navigator.of(ctx).pop({
+                                    'title': title,
+                                    'content': content,
+                                    'anonymous': anonymous,
+                                  }),
+                            child: child,
+                          );
+                        },
+                        child: const Text('Post'),
+                      ),
                     ),
                   ],
                 ),
@@ -812,15 +805,17 @@ class _ForumsScreenState extends State<ForumsScreen> {
                 const SizedBox(height: 14),
                 SizedBox(
                   width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () {
-                      final reason = reasonCtrl.text.trim();
-                      if (reason.isEmpty) return;
-                      Navigator.of(ctx).pop({
-                        'reason': reason,
-                        'details': detailsCtrl.text.trim(),
-                      });
-                    },
+                  child: ValueListenableBuilder(
+                    valueListenable: reasonCtrl,
+                    builder: (ctx, reason, child) => FilledButton(
+                      onPressed: reason.text.trim().isEmpty
+                          ? null
+                          : () => Navigator.of(ctx).pop({
+                              'reason': reason.text.trim(),
+                              'details': detailsCtrl.text.trim(),
+                            }),
+                      child: child,
+                    ),
                     child: const Text('Send report'),
                   ),
                 ),
