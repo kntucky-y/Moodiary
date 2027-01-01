@@ -145,6 +145,23 @@ class LaptopListItem extends StatelessWidget {
   }
 }
 
+/// An item of a list in one card, with a line above all but the [first].
+class LinedItem extends StatelessWidget {
+  const LinedItem({super.key, required this.first, required this.child});
+
+  final bool first;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (!first) const Divider(height: 1, indent: 16, endIndent: 16),
+      child,
+    ],
+  );
+}
+
 TextStyle laptopStrong(BuildContext context) => TextStyle(
   fontSize: 14,
   height: 1.5,
