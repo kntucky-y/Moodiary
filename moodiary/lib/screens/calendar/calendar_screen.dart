@@ -287,7 +287,12 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (!mounted) return;
+      setState(() => _loading = false);
+      // An empty month would look like nothing was ever logged.
+      if (_logs.isEmpty) {
+        showProblem('Could not load your moods.', retry: _refreshLogs);
+      }
     }
   }
 
