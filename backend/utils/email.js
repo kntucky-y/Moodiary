@@ -36,13 +36,62 @@ const getMailgunConfig = () => {
   };
 };
 
-const buildResetHtml = ({ name, code }) => `
-  <p>Hi ${escapeHtml(name || 'there')},</p>
-  <p>We received a request to reset the password for your Moodiary account.</p>
-  <p>Use this verification code in the app to continue:</p>
-  <p style="font-family:monospace;background:#f3f4f6;padding:12px;border-radius:6px;word-break:break-all;font-size:20px;letter-spacing:0.2em">${code}</p>
-  <p>This code will expire in 10 minutes. If you did not request a reset, you can safely ignore this email.</p>
-`;
+// Mail apps ignore most stylesheets, so the light look is inline and only the
+// dark colors sit in <style>.
+const buildHtml = ({ title, preview, body }) => `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>${title}</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .page { background: #0c0f17 !important; }
+      .card { background: #1b1f2c !important; border-color: #2e3446 !important; }
+      .digit { background: #23283a !important; border-color: #a7a9b8 !important; }
+      .text, .digit { color: #ffffff !important; }
+      .muted { color: #a7a9b8 !important; }
+    }
+  </style>
+</head>
+<body class="page" style="margin:0;padding:0;background:#f7f5f2">
+  <div style="display:none;max-height:0;overflow:hidden">${preview}</div>
+  <table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f5f2">
+    <tr>
+      <td align="center" style="padding:32px 12px;font-family:Lexend,'Trebuchet MS',Verdana,sans-serif">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px">
+          <tr>
+            <td class="text" style="padding:0 4px 16px;font-size:20px;font-weight:600;color:#1a1a2e">Moodiary</td>
+          </tr>
+          <tr>
+            <td class="card text" style="padding:32px 24px;background:#ffffff;border:1px solid #e2ddd5;border-radius:20px;font-size:16px;line-height:1.6;color:#1a1a2e">
+              <h1 class="text" style="margin:0 0 16px;font-size:24px;line-height:1.4;font-weight:600;color:#1a1a2e">${title}</h1>
+              ${body}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+// No spaces between the boxes, so the code can be copied in one go.
+const buildCodeHtml = ({ title, intro, code, ignore }) =>
+  buildHtml({
+    title,
+    preview: `Your code is ${code}`,
+    body: `<p style="margin:0 0 24px">${intro}</p>
+              <p style="margin:0 0 24px;text-align:center;white-space:nowrap">${[...code]
+                .map(
+                  (digit) =>
+                    `<span class="digit" style="display:inline-block;width:34px;margin:0 2px;border:1px solid #62626c;border-radius:12px;background:#ffffff;font-size:24px;line-height:48px;font-weight:600;text-align:center;color:#1a1a2e">${digit}</span>`
+                )
+                .join('')}</p>
+              <p class="muted" style="margin:0;font-size:14px;color:#62626c">This code works for 10 minutes. ${ignore}</p>`,
+  });
 
 async function sendEmail({ to, subject, html }) {
   if (typeof to !== 'string' || !SINGLE_ADDRESS.test(to)) {
@@ -81,7 +130,12 @@ async function sendPasswordResetEmail({ to, name, code }) {
   return sendEmail({
     to,
     subject: 'Reset your Moodiary password',
-    html: buildResetHtml({ name, code }),
+    html: buildCodeHtml({
+      title: 'Reset your password',
+      intro: `Hi ${escapeHtml(name || 'there')}, enter this code in the app to choose a new password.`,
+      code,
+      ignore: 'If you did not ask to reset your password, you can ignore this email.',
+    }),
   });
 }
 
@@ -91,21 +145,22 @@ async function sendVerificationEmail({ to, code }) {
   return sendEmail({
     to,
     subject: 'Confirm your email for Moodiary',
-    html: `
-      <p>Hi there,</p>
-      <p>Enter this code in the app to finish creating your Moodiary account:</p>
-      <p style="font-family:monospace;background:#f3f4f6;padding:12px;border-radius:6px;font-size:20px;letter-spacing:0.2em">${code}</p>
-      <p>This code will expire in 10 minutes. If you did not sign up, you can safely ignore this email.</p>
-    `,
+    html: buildCodeHtml({
+      title: 'Confirm your email',
+      intro: 'Enter this code in the app to finish creating your account.',
+      code,
+      ignore: 'If you did not sign up, you can ignore this email.',
+    }),
   });
 }
 
 async function sendWeeklyReportEmail({ to, name, reportHtml }) {
-  const html = `
-    <p>Hi ${escapeHtml(name || 'there')},</p>
-    <p>Here is your Moodiary weekly report.</p>
-    ${reportHtml}
-  `;
+  const html = buildHtml({
+    title: 'Your weekly report',
+    preview: 'Your last 7 days in Moodiary',
+    body: `<p style="margin:0 0 16px">Hi ${escapeHtml(name || 'there')}, here is your week.</p>
+    ${reportHtml}`,
+  });
 
   return sendEmail({ to, subject: 'Your Moodiary weekly report', html });
 }
