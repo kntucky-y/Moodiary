@@ -209,14 +209,20 @@ class _StartupGateState extends State<StartupGate> {
   ) async {
     try {
       await AuthService.instance.getConnectedUserIds(authToken: token);
+      if (!await _isCurrent(token)) return;
       await RealtimeNotifications.instance.ensureConnected(token: token);
     } on LoginRefused {
+      if (!await _isCurrent(token)) return;
       await _clearStoredSession(prefs);
       await PushNotificationsService.instance.forgetAccount(token);
     } catch (_) {
       // Offline, or the server is waking up: the login is still good.
     }
   }
+
+  /// False once they logged out or switched accounts while the server answered.
+  Future<bool> _isCurrent(String token) async =>
+      await SessionStore.instance.readToken() == token;
 
   Future<void> _clearStoredSession(SharedPreferences prefs) async {
     await SessionStore.instance.clearSession();

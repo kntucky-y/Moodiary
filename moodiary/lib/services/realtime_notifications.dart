@@ -33,6 +33,10 @@ class RealtimeNotifications {
 
   Stream<Map<String, dynamic>> get stream => _controller.stream;
 
+  /// The login that live updates use, or null when they are off.
+  @visibleForTesting
+  String? get token => _token;
+
   void emitLocal(Map<String, dynamic> payload) {
     _controller.add(payload);
   }

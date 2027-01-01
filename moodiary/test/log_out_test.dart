@@ -1,10 +1,17 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moodiary/main.dart';
 import 'package:moodiary/services/push_notifications_service.dart';
+import 'package:moodiary/services/realtime_notifications.dart';
 import 'package:moodiary/services/session_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'laptop/support.dart';
+
+const _phone = Size(375, 812);
 
 void main() {
   group('push messages after log out', () {
@@ -68,4 +75,30 @@ void main() {
       await SessionStore.instance.clearSession();
     });
   });
+
+  testLaptop('startup connects with the login it checked', (tester) async {
+    await SessionStore.instance.clearSession();
+    await pumpApp(tester, size: _phone, home: const StartupGate());
+    expect(RealtimeNotifications.instance.token, 'made-up');
+  });
+
+  for (final refused in [false, true]) {
+    for (final next in [null, 'new']) {
+      testLaptop('a late startup answer leaves the next login alone '
+          '(refused: $refused, next: $next)', (tester) async {
+        await SessionStore.instance.clearSession();
+        final held = friendsHeld = Completer<void>();
+        await pumpApp(tester, size: _phone, home: const StartupGate());
+        RealtimeNotifications.instance.disconnect();
+        await SessionStore.instance.clearSession();
+        if (next != null) await SessionStore.instance.setToken(next);
+        loginRefused = refused;
+        held.complete();
+        await settle(tester);
+        expect(RealtimeNotifications.instance.token, isNull);
+        expect(await SessionStore.instance.readToken(), next);
+        await SessionStore.instance.clearSession();
+      });
+    }
+  }
 }

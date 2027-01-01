@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -72,6 +73,9 @@ bool loadingFails = false;
 /// Makes the server refuse the login, as after a password change.
 bool loginRefused = false;
 
+/// Keeps the list of friends waiting until this completes.
+Completer<void>? friendsHeld;
+
 /// What the app sent, as "METHOD path body".
 final List<String> sent = [];
 
@@ -92,6 +96,7 @@ Map<String, Object?> _post(String id, String title, {bool details = false}) => {
 
 /// Answers the app's requests with a made-up person's data.
 MockClient fakeServer() => MockClient((request) async {
+  if (request.url.path == '/api/friends') await friendsHeld?.future;
   if (loginRefused) return http.Response('{}', 401);
   if (request.method != 'GET') {
     sent.add('${request.method} ${request.url.path} ${request.body}');
@@ -376,6 +381,7 @@ void testLaptop(
     sendingFails = false;
     loadingFails = false;
     loginRefused = false;
+    friendsHeld = null;
     notification = _friendRequest;
     unreadMessages = 0;
     finishedToday.clear();
