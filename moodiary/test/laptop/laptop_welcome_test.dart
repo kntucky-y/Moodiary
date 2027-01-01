@@ -44,6 +44,7 @@ void main() {
 
     await resize(tester, const Size(375, 812));
     expect(find.text('sam@example.com'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_ios), findsNothing);
     await resize(tester, const Size(1440, 900));
     expect(find.text('sam@example.com'), findsOneWidget);
   });

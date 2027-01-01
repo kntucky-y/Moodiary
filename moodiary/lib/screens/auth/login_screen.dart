@@ -660,18 +660,20 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
           // Back button — must be last in Stack to receive touches
-          Positioned(
-            top: MediaQuery.of(context).padding.top + 8,
-            left: 8,
-            child: IconButton(
-              icon: const Icon(
-                Icons.arrow_back_ios,
-                color: Color(0xFF888888),
-                size: 20,
+          // A laptop window made narrow has no slides to go back to.
+          if (Navigator.of(context).canPop())
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 8,
+              left: 8,
+              child: IconButton(
+                icon: const Icon(
+                  Icons.arrow_back_ios,
+                  color: Color(0xFF888888),
+                  size: 20,
+                ),
+                onPressed: () => Navigator.of(context).pop(),
               ),
-              onPressed: () => Navigator.of(context).pop(),
             ),
-          ),
         ],
       ),
     );
