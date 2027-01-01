@@ -11,6 +11,7 @@ import 'demo/web_bridge.dart';
 import 'laptop/drafts.dart';
 import 'laptop/laptop_frame.dart';
 import 'laptop/laptop_nav.dart';
+import 'laptop/laptop_widgets.dart';
 import 'laptop/leave_warning.dart';
 import 'screens/app_shell.dart';
 import 'screens/auth/login_screen.dart';
@@ -230,8 +231,13 @@ class _StartupGateState extends State<StartupGate> {
       future: _startupFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+          return Scaffold(
+            body: Center(
+              child: Semantics(
+                label: 'Loading',
+                child: const Drawing(asset: 'assets/love.png', size: 96),
+              ),
+            ),
           );
         }
 
