@@ -16,6 +16,7 @@ import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/avatar_utils.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../utils/transitions.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/motion.dart';
@@ -109,9 +110,7 @@ class _FriendsScreenState extends State<FriendsScreen>
     if (isBuddy()) {
       _open(buddyId: chat);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('You are not buddies anymore.')),
-      );
+      showProblem('You are not buddies anymore.');
     }
   }
 
@@ -360,13 +359,12 @@ class _FriendsScreenState extends State<FriendsScreen>
       setState(() {
         _incoming.removeWhere((request) => request.id == id);
       });
+      unawaited(Inbox.instance.refresh());
       await _loadFriends();
     } else {
       final message = _responseErrorMessage(resp, fallback: 'Unable to accept');
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      showProblem(message);
     }
   }
 
@@ -382,6 +380,7 @@ class _FriendsScreenState extends State<FriendsScreen>
         _incoming.removeWhere((request) => request.id == id);
         _outgoing.removeWhere((request) => request.id == id);
       });
+      unawaited(Inbox.instance.refresh());
       await _saveFriendsCache();
       await _loadFriends();
     } else {
@@ -390,9 +389,7 @@ class _FriendsScreenState extends State<FriendsScreen>
         fallback: 'Unable to update request',
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      showProblem(message);
     }
   }
 
@@ -405,9 +402,7 @@ class _FriendsScreenState extends State<FriendsScreen>
       );
       if (resp.statusCode == 200) {
         if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Friend removed.')));
+        showDone('Friend removed.');
         setState(() {
           _friends.removeWhere((friend) => friend.id == friendshipId);
         });
@@ -418,16 +413,13 @@ class _FriendsScreenState extends State<FriendsScreen>
           fallback: 'Unable to remove friend',
         );
         if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(message)));
+        showProblem(message);
       }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not remove friend right now. Please try again.'),
-        ),
+      showProblem(
+        'Could not remove this friend.',
+        retry: () => _unfriend(friendshipId),
       );
     }
   }
@@ -488,9 +480,7 @@ class _FriendsScreenState extends State<FriendsScreen>
         });
         await _saveFriendsCache();
         if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(successMessage)));
+        showDone(successMessage);
         return;
       }
       final message = _responseErrorMessage(
@@ -498,15 +488,11 @@ class _FriendsScreenState extends State<FriendsScreen>
         fallback: 'Unable to update relationship',
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      showProblem(message);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not update relationship right now.'),
-        ),
+      showProblem(
+        'Could not change this. Check your connection and try again.',
       );
     }
   }
@@ -566,9 +552,7 @@ class _FriendsScreenState extends State<FriendsScreen>
   void _openChat(_FriendSummary friend) {
     final token = _token;
     if (token == null || token.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Chat is not available right now.')),
-      );
+      showProblem('The chat is not available right now.');
       return;
     }
     _open(buddyId: friend.id);
@@ -631,9 +615,7 @@ class _FriendsScreenState extends State<FriendsScreen>
     } else if (action == 'partner_remove') {
       await _removePartner(friend);
     } else if (action == 'partner_pending') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Waiting for your friend to decide.')),
-      );
+      showDone('Waiting for your friend to answer.');
     }
   }
 
