@@ -210,7 +210,8 @@ The MBTI-style companion quiz is educational; its method is documented in
 
 ## License
 
-All rights reserved. See [LICENSE](LICENSE).
+Moodiary is not open source. You may read the code and run an unmodified copy to evaluate it. Any
+other use needs written permission from Kent Jester Gatchalian. See [LICENSE](LICENSE).
 
 <br />
 
