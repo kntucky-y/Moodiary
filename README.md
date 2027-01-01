@@ -89,43 +89,18 @@ The macOS desktop app targets **macOS 12.0+**.
 ```bash
 cd backend
 npm install
+cp .env.example .env
+```
+
+Fill in `backend/.env`, then start the API:
+
+```bash
 npm run dev
 ```
 
-Create `backend/.env` first:
-
-```bash
-MONGO_URI=mongodb+srv://<user>:<pass>@cluster.example.mongodb.net/moodiary
-JWT_SECRET=replace_with_a_strong_secret
-GROQ_API_KEY=your_groq_api_key
-PORT=5000
-# Websites allowed to call the API, comma-separated. Mobile and desktop apps need no entry
-ALLOWED_ORIGINS=http://localhost:8080
-# Email through Mailgun (US region). Sign-up needs it to send the confirmation code
-MAILGUN_API_KEY=your_mailgun_sending_key
-MAILGUN_DOMAIN=mg.example.com
-```
-
-<details>
-<summary><b>Optional settings: email sender, Google sign-in, push notifications, AI model</b></summary>
-
-<br />
-
-```bash
-# AI model (defaults to openai/gpt-oss-120b)
-GROQ_MODEL=openai/gpt-oss-120b
-
-# Email sender. Defaults to noreply@MAILGUN_DOMAIN
-MAIL_FROM="Moodiary <noreply@mg.example.com>"
-
-# Google sign-in: the web client ID from Google Cloud. The app build needs the same one
-GOOGLE_CLIENT_ID=your_client_id.apps.googleusercontent.com
-
-# Push notifications (Firebase Admin)
-FIREBASE_SERVICE_ACCOUNT_JSON={...}
-```
-
-</details>
+You need a database address, a JWT secret and a Groq key. Mailgun is needed to sign up, because it
+sends the confirmation code. Google sign-in and phone push are optional, and
+[`backend/.env.example`](backend/.env.example) explains each setting.
 
 Check it is up with `GET /api/health`.
 
@@ -217,6 +192,7 @@ backend/            Express API
   routes/           auth, moods, journal, friends, chat, forums, notifications, resources, users, ai
   models/           Mongoose schemas
   socket.js         realtime messaging
+  .env.example      every setting, explained
   test/             API tests
 moodiary/           Flutter app
   lib/screens/      onboarding, home, calendar, journal, companion, friends, forums, profile, ...
