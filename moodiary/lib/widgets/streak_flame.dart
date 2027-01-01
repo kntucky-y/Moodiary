@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/moodiary_colors.dart';
+import 'glass.dart';
 import 'motion.dart';
 
 const _flameColor = Color(0xFFFB7A2C);
@@ -40,7 +41,7 @@ Future<void> showStreakCelebration(BuildContext context, int days) {
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Close',
-    barrierColor: Colors.black38,
+    barrierColor: context.mdOverlayBarrier,
     transitionDuration: reduceMotion(context)
         ? Duration.zero
         : const Duration(milliseconds: 220),
@@ -131,60 +132,56 @@ class _StreakCelebrationState extends State<_StreakCelebration>
     return Center(
       child: GestureDetector(
         onTap: () => Navigator.of(context).pop(),
-        child: Material(
-          color: context.mdSurface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-            side: BorderSide(color: context.mdLine),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(48, 32, 48, 32),
-            child: Semantics(
-              liveRegion: true,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedBuilder(
-                    animation: _controller,
-                    builder: (context, _) => CustomPaint(
-                      size: const Size.square(160),
-                      painter: _FlamePainter(
-                        light: _light.value,
-                        gray: context.mdMutedText,
-                        scale: 0.72 * _pop.value,
-                        sparks: _sparks.value,
-                        face: true,
+        child: GlassContainer(
+          floating: true,
+          tint: reduceMotion(context) ? null : context.mdDialogGlass,
+          borderRadius: BorderRadius.circular(context.mdRadiusXl),
+          padding: const EdgeInsets.fromLTRB(48, 32, 48, 32),
+          child: Semantics(
+            liveRegion: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, _) => CustomPaint(
+                    size: const Size.square(160),
+                    painter: _FlamePainter(
+                      light: _light.value,
+                      gray: context.mdMutedText,
+                      scale: 0.72 * _pop.value,
+                      sparks: _sparks.value,
+                      face: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FadeTransition(
+                  opacity: _words,
+                  child: Column(
+                    children: [
+                      Text(
+                        streakLabel(widget.days),
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w600,
+                          color: context.mdPrimaryText,
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  FadeTransition(
-                    opacity: _words,
-                    child: Column(
-                      children: [
-                        Text(
-                          streakLabel(widget.days),
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w600,
-                            color: context.mdPrimaryText,
-                          ),
+                      const SizedBox(height: 4),
+                      Text(
+                        widget.days == 1
+                            ? 'A good place to start.'
+                            : 'You showed up again today.',
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: context.mdMutedText,
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          widget.days == 1
-                              ? 'A good place to start.'
-                              : 'You showed up again today.',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: context.mdMutedText,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
