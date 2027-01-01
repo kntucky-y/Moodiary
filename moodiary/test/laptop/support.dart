@@ -66,6 +66,12 @@ int unreadMessages = 0;
 /// Makes every message, comment and entry fail to send.
 bool sendingFails = false;
 
+/// Makes the server answer every request for data with an error.
+bool loadingFails = false;
+
+/// Makes the server refuse the login, as after a password change.
+bool loginRefused = false;
+
 /// What the app sent, as "METHOD path body".
 final List<String> sent = [];
 
@@ -86,9 +92,12 @@ Map<String, Object?> _post(String id, String title, {bool details = false}) => {
 
 /// Answers the app's requests with a made-up person's data.
 MockClient fakeServer() => MockClient((request) async {
+  if (loginRefused) return http.Response('{}', 401);
   if (request.method != 'GET') {
     sent.add('${request.method} ${request.url.path} ${request.body}');
     if (sendingFails) return http.Response('{}', 500);
+  } else if (loadingFails) {
+    return http.Response('{}', 500);
   }
   final body = switch (request.url.path) {
     '/api/moods' when request.method == 'GET' =>
@@ -365,6 +374,8 @@ void testLaptop(
     _mockDevice(tester);
     _newPerson = newPerson;
     sendingFails = false;
+    loadingFails = false;
+    loginRefused = false;
     notification = _friendRequest;
     unreadMessages = 0;
     finishedToday.clear();
