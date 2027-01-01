@@ -82,6 +82,35 @@ ThemeData laptopTheme(BuildContext context) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: button(line: BorderSide(color: context.mdLine)),
     ),
+    iconButtonTheme: IconButtonThemeData(
+      style: ButtonStyle(
+        minimumSize: const WidgetStatePropertyAll(Size(44, 44)),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: small),
+        ),
+        side: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.focused)
+              ? BorderSide(width: 2, color: context.mdPrimaryText)
+              : null,
+        ),
+      ),
+    ),
+    // Floats above the field under a chat or a post, which it would cover.
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      width: 400,
+      insetPadding: const EdgeInsets.only(bottom: 96),
+      shape: RoundedRectangleBorder(borderRadius: small),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: context.mdSurface,
+      surfaceTintColor: Colors.transparent,
+      iconColor: context.mdMutedText,
+      shape: RoundedRectangleBorder(
+        borderRadius: small,
+        side: BorderSide(color: context.mdLine),
+      ),
+    ),
     textButtonTheme: TextButtonThemeData(style: button()),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(

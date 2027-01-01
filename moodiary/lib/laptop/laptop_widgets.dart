@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/moodiary_colors.dart';
 import '../widgets/motion.dart';
@@ -196,4 +197,106 @@ class FocusRing extends StatelessWidget {
       child: child,
     );
   }
+}
+
+/// A buddy's picture, or the first letter of their name.
+class BuddyAvatar extends StatelessWidget {
+  const BuddyAvatar({super.key, required this.name, required this.image});
+
+  final String name;
+  final ImageProvider<Object>? image;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: CircleAvatar(
+      radius: 22,
+      backgroundColor: context.mdSoftSurface,
+      backgroundImage: image,
+      child: image == null
+          ? Text(
+              name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: context.mdPrimaryText,
+              ),
+            )
+          : null,
+    ),
+  );
+}
+
+/// The field and button under a chat or a post. Enter sends, and Shift with
+/// Enter starts a new line.
+class LaptopComposer extends StatelessWidget {
+  const LaptopComposer({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.button,
+    required this.onSend,
+    this.onChanged,
+    this.maxLength,
+    this.busy = false,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final String button;
+  final VoidCallback onSend;
+  final ValueChanged<String>? onChanged;
+  final int? maxLength;
+  final bool busy;
+
+  void _enter() {
+    // While a word is being composed, Enter only accepts that word.
+    if (!busy && !controller.value.isComposingRangeValid) onSend();
+  }
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      border: Border(top: BorderSide(color: context.mdLine)),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        spacing: 12,
+        children: [
+          Expanded(
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.enter): _enter,
+                const SingleActivator(LogicalKeyboardKey.numpadEnter): _enter,
+              },
+              child: TextField(
+                controller: controller,
+                onChanged: onChanged,
+                minLines: 1,
+                maxLines: 4,
+                maxLength: maxLength,
+                textCapitalization: TextCapitalization.sentences,
+                style: TextStyle(fontSize: 14, color: context.mdPrimaryText),
+                decoration: laptopField(
+                  context,
+                  hint: hint,
+                ).copyWith(counterText: ''),
+              ),
+            ),
+          ),
+          // Level with the middle of a field that has one line.
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: LaptopButton(
+              label: button,
+              primary: true,
+              busy: busy,
+              onPressed: onSend,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
