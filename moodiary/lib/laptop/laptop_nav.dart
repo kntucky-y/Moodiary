@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../demo/demo_config.dart';
 import '../screens/app_shell.dart';
 import '../utils/transitions.dart';
+import 'drafts.dart';
 
 /// Window width where the laptop layout starts.
 const double kLaptopWidth = 1024;
@@ -56,6 +57,13 @@ class LaptopNav extends NavigatorObserver with ChangeNotifier {
   /// Friend requests waiting for an answer.
   final ValueNotifier<int> buddyRequests = ValueNotifier<int>(0);
 
+  /// Closes each section's open item when the browser's Back button is
+  /// pressed. They answer false when nothing is open.
+  final Map<MoodiaryTab, bool Function()> backHandlers = {};
+
+  /// A forum post another section asked for. Forums opens it and clears this.
+  final ValueNotifier<String?> postToOpen = ValueNotifier<String?>(null);
+
   final List<Route<dynamic>> _routes = [];
   MoodiaryShellState? _shell;
 
@@ -70,6 +78,8 @@ class LaptopNav extends NavigatorObserver with ChangeNotifier {
     if (_shell != shell) return;
     _shell = null;
     buddyRequests.value = 0;
+    postToOpen.value = null;
+    Drafts.clear();
     _changed();
   }
 
@@ -93,6 +103,11 @@ class LaptopNav extends NavigatorObserver with ChangeNotifier {
   void open(MoodiaryTab tab) {
     navigator?.popUntil((route) => route.isFirst);
     _shell?.selectTab(tab);
+  }
+
+  void openPost(String postId) {
+    postToOpen.value = postId;
+    open(MoodiaryTab.forums);
   }
 
   // Routes and shells change while widgets build, when listeners cannot.
