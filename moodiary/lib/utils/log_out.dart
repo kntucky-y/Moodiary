@@ -45,19 +45,13 @@ Future<void> confirmAndLogOut(BuildContext context) async {
   if (confirmed != true) return;
 
   final token = await SessionStore.instance.readToken();
-  if (token != null) {
-    try {
-      // Messages for this account must not reach the next person here.
-      await PushNotificationsService.instance
-          .unregisterWithAuthToken(token)
-          .timeout(const Duration(seconds: 3));
-    } catch (_) {
-      // Logging out also works offline.
-    }
-  }
   final prefs = await SharedPreferences.getInstance();
   await UserCache.clear(prefs);
   await SessionStore.instance.clearSession();
+  if (token != null) {
+    // Messages for this account must not reach the next person here.
+    unawaited(PushNotificationsService.instance.forgetAccount(token));
+  }
   await prefs.remove('user_name');
   todayMood.value = null;
   RealtimeNotifications.instance.disconnect();

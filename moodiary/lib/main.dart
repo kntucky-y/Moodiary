@@ -212,6 +212,7 @@ class _StartupGateState extends State<StartupGate> {
       await RealtimeNotifications.instance.ensureConnected(token: token);
     } on LoginRefused {
       await _clearStoredSession(prefs);
+      await PushNotificationsService.instance.forgetAccount(token);
     } catch (_) {
       // Offline, or the server is waking up: the login is still good.
     }
