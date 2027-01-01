@@ -57,7 +57,7 @@ void main() {
     );
     await tester.tap(find.text('Log in'));
     await settle(tester);
-    expect(find.text('Please fill in all fields'), findsOneWidget);
+    expect(find.text('Enter your email and password.'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
   });
 

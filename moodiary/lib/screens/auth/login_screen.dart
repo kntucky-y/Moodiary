@@ -206,7 +206,11 @@ class _LoginScreenState extends State<LoginScreen> {
     final name = _nameController.text.trim();
 
     if (email.isEmpty || password.isEmpty || (!_isLogin && name.isEmpty)) {
-      _showError('Please fill in all fields');
+      _showError(
+        _isLogin
+            ? 'Enter your email and password.'
+            : 'Enter your name, email and a password.',
+      );
       return;
     }
 
@@ -245,7 +249,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } on AuthException catch (error) {
       _showError(error.message);
     } catch (_) {
-      _showError('Cannot connect to the server right now');
+      _showError('Could not connect. Check your internet and try again.');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -261,7 +265,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } on AuthException catch (error) {
       if (mounted) _showError(error.message);
     } catch (_) {
-      if (mounted) _showError('Cannot connect to the server right now');
+      _showError('Could not connect. Check your internet and try again.');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -281,40 +285,53 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (trimmedEmail.isEmpty || !_isValidEmail(trimmedEmail)) {
       final emailController = TextEditingController(text: trimmedEmail);
+      String? problem;
       try {
         final email = await showGlassDialog<String>(
           context: context,
           builder: (dialogContext) {
-            return AlertDialog(
-              title: const Text('Reset password'),
-              content: TextField(
-                controller: emailController,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                  labelText: 'Email',
-                  hintText: 'you@example.com',
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.of(
-                    dialogContext,
-                  ).pop(emailController.text.trim()),
-                  child: const Text('Send code'),
-                ),
-              ],
+            return StatefulBuilder(
+              builder: (dialogContext, setDialogState) {
+                void send() {
+                  final email = emailController.text.trim();
+                  if (_isValidEmail(email)) {
+                    Navigator.of(dialogContext).pop(email);
+                  } else {
+                    setDialogState(() => problem = 'Enter your full email.');
+                  }
+                }
+
+                return AlertDialog(
+                  title: const Text('Reset password'),
+                  content: TextField(
+                    controller: emailController,
+                    autofocus: true,
+                    keyboardType: TextInputType.emailAddress,
+                    onSubmitted: (_) => send(),
+                    decoration: InputDecoration(
+                      labelText: 'Email',
+                      hintText: 'you@example.com',
+                      errorText: problem,
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed: send,
+                      child: const Text('Send code'),
+                    ),
+                  ],
+                );
+              },
             );
           },
         );
 
-        trimmedEmail = email?.trim() ?? '';
-        if (trimmedEmail.isEmpty || !_isValidEmail(trimmedEmail)) {
-          return;
-        }
+        if (email == null) return;
+        trimmedEmail = email;
       } finally {
         emailController.dispose();
       }
@@ -336,7 +353,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } on AuthException catch (error) {
       _showError(error.message);
     } catch (_) {
-      _showError('Cannot connect to the server right now');
+      _showError('Could not connect. Check your internet and try again.');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -357,8 +374,7 @@ class _LoginScreenState extends State<LoginScreen> {
       style: TextButton.styleFrom(
         foregroundColor: Theme.of(context).colorScheme.onSurface,
         padding: const EdgeInsets.symmetric(horizontal: 4),
-        minimumSize: const Size(0, 32),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: const Size(44, 44),
         textStyle: style.copyWith(decoration: TextDecoration.underline),
       ),
       child: Text(label),
