@@ -51,7 +51,7 @@ class _ProfileLaptop extends StatelessWidget {
               icon: const Icon(Icons.close_rounded, size: 20),
             ),
             LaptopButton(
-              label: 'Save changes',
+              label: LaptopScope.of(context) ? 'Save changes' : 'Save',
               icon: Icons.check_rounded,
               primary: true,
               onPressed: page._saveProfile,
@@ -65,7 +65,7 @@ class _ProfileLaptop extends StatelessWidget {
         ],
         children: [
           _AboutCard(page: page, user: user),
-          const SizedBox(height: 24),
+          SizedBox(height: LaptopScope.of(context) ? 24 : 16),
           LaptopColumns(
             left: [
               _TodayCard(page: page),
@@ -78,8 +78,8 @@ class _ProfileLaptop extends StatelessWidget {
             ],
             right: [
               _PostsCard(posts: page._myPosts(bundle, user)),
-              Card(
-                clipBehavior: Clip.antiAlias,
+              GlassContainer(
+                padding: EdgeInsets.zero,
                 child: _ProfileActions(page: page),
               ),
             ],
@@ -119,18 +119,30 @@ class _AboutCard extends StatelessWidget {
     final name = '${user['name'] ?? ''}';
     final bio = '${user['bio'] ?? ''}'.trim();
     final since = DateTime.tryParse('${user['createdAt']}');
+    final laptop = LaptopScope.of(context);
+    final nameField = _field('Name', page._nameController);
+    final email = _field(
+      'Email',
+      page._emailController,
+      keyboard: TextInputType.emailAddress,
+    );
+    final stacked = !laptop && page._isEditing;
     return LaptopCard(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 24,
+      child: Flex(
+        direction: stacked ? Axis.vertical : Axis.horizontal,
+        mainAxisSize: stacked ? MainAxisSize.min : MainAxisSize.max,
+        crossAxisAlignment: stacked
+            ? CrossAxisAlignment.stretch
+            : CrossAxisAlignment.start,
+        spacing: laptop ? 24 : 16,
         children: [
           Column(
             spacing: 8,
             children: [
               ExcludeSemantics(
                 child: CircleAvatar(
-                  radius: 48,
-                  backgroundColor: context.mdSoftSurface,
+                  radius: laptop ? 48 : 36,
+                  backgroundColor: context.mdSelected,
                   backgroundImage: image,
                   child: image == null
                       ? Text(
@@ -154,25 +166,26 @@ class _AboutCard extends StatelessWidget {
                 ),
             ],
           ),
-          Expanded(
+          Flexible(
+            flex: stacked ? 0 : 1,
+            fit: stacked ? FlexFit.loose : FlexFit.tight,
             child: page._isEditing
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 16,
                     children: [
-                      Row(
-                        spacing: 16,
-                        children: [
-                          Expanded(child: _field('Name', page._nameController)),
-                          Expanded(
-                            child: _field(
-                              'Email',
-                              page._emailController,
-                              keyboard: TextInputType.emailAddress,
-                            ),
-                          ),
-                        ],
-                      ),
+                      if (laptop)
+                        Row(
+                          spacing: 16,
+                          children: [
+                            Expanded(child: nameField),
+                            Expanded(child: email),
+                          ],
+                        )
+                      else ...[
+                        nameField,
+                        email,
+                      ],
                       _field(
                         'Bio',
                         page._bioController,
@@ -242,16 +255,20 @@ class _TodayCard extends StatelessWidget {
           Row(
             children: [
               const Expanded(child: LaptopHeading('Today')),
-              IconButton(
-                onPressed: () => LaptopNav.instance.open(MoodiaryTab.calendar),
-                tooltip: 'Open Calendar',
-                icon: const Icon(Icons.calendar_month_outlined, size: 20),
-              ),
-              IconButton(
-                onPressed: () => LaptopNav.instance.open(MoodiaryTab.journal),
-                tooltip: 'Open Journal',
-                icon: const Icon(Icons.book_outlined, size: 20),
-              ),
+              // Phones have both in the bar.
+              if (LaptopScope.of(context)) ...[
+                IconButton(
+                  onPressed: () =>
+                      LaptopNav.instance.open(MoodiaryTab.calendar),
+                  tooltip: 'Open Calendar',
+                  icon: const Icon(Icons.calendar_month_outlined, size: 20),
+                ),
+                IconButton(
+                  onPressed: () => LaptopNav.instance.open(MoodiaryTab.journal),
+                  tooltip: 'Open Journal',
+                  icon: const Icon(Icons.book_outlined, size: 20),
+                ),
+              ],
             ],
           ),
           Row(
@@ -303,10 +320,13 @@ class _PartnerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = partner['name'] as String? ?? 'Partner';
-    return Card(
-      clipBehavior: Clip.antiAlias,
+    return GlassContainer(
+      padding: EdgeInsets.zero,
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: LaptopScope.of(context) ? 24 : 16,
+          vertical: 8,
+        ),
         leading: BuddyAvatar(
           name: name,
           image: page._cachedAvatarImage(partner['avatarUrl'] as String?),
