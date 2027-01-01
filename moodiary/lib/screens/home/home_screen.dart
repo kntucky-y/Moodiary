@@ -6,6 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../laptop/laptop_frame.dart';
+import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
@@ -26,6 +29,8 @@ import '../journal/journal_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../profile/user_profile_screen.dart';
 import '../settings/settings_screen.dart';
+
+part 'home_laptop.dart';
 
 const _kPurple = Color(0xFFA076F9);
 
@@ -322,10 +327,27 @@ class _JournalPreview {
   };
 }
 
+const _weekdayNames = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+
 class _MiniMoodDay {
   final String label;
+  final String name;
   final int? score;
-  const _MiniMoodDay({required this.label, required this.score});
+  final int? moodLevel;
+  const _MiniMoodDay({
+    required this.label,
+    required this.name,
+    required this.score,
+    required this.moodLevel,
+  });
 }
 
 class HomeScreen extends StatefulWidget {
@@ -381,6 +403,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   late final AnimationController _entranceCtrl;
 
+  // Held here so an unsent message outlives a change of layout.
+  final TextEditingController _chatInput = TextEditingController();
+  bool _chatSheetOpen = false;
+  bool _wasVisible = true;
+
   @override
   void initState() {
     super.initState();
@@ -413,8 +440,36 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = Visibility.of(context);
+    final laptop = LaptopScope.of(context);
+    if (laptop && visible && !_wasVisible) _refreshOnReturn();
+    _wasVisible = visible;
+    if (laptop && _chatSheetOpen) {
+      // The panel beside the day replaces the sheet.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _chatSheetOpen) Navigator.of(context).pop();
+      });
+    }
+  }
+
+  /// Picks up what changed in Calendar and Journal, which on laptops are
+  /// sections beside Home instead of pages opened from it.
+  Future<void> _refreshOnReturn() async {
+    String moods() => _miniCalendarDays.map((day) => day.score).join(',');
+    final before = moods();
+    unawaited(_fetchJournalPreview());
+    await _loadMiniCalendarFromCache();
+    if (!mounted || moods() == before) return;
+    await _loadTodayTasks();
+    if (mounted) await _fetchAiInsights();
+  }
+
+  @override
   void dispose() {
     _entranceCtrl.dispose();
+    _chatInput.dispose();
     super.dispose();
   }
 
@@ -981,7 +1036,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       final entry = map[key];
       final rawScore = entry?['score'] ?? entry?['moodScore'];
       final score = rawScore is num ? rawScore.round() : null;
-      days.add(_MiniMoodDay(label: _weekdayLabel(date.weekday), score: score));
+      days.add(
+        _MiniMoodDay(
+          label: _weekdayLabel(date.weekday),
+          name: _weekdayNames[date.weekday - 1],
+          score: score,
+          moodLevel: (entry?['moodLevel'] as num?)?.toInt(),
+        ),
+      );
     }
     return days;
   }
@@ -1432,20 +1494,25 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
-  void _showCompanionChat() {
-    showModalBottomSheet(
+  Future<void> _showCompanionChat() async {
+    _chatSheetOpen = true;
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => _CompanionChat(
         companionName: widget.companionName,
         companionAsset: _companionAsset,
+        input: _chatInput,
       ),
     );
+    _chatSheetOpen = false;
   }
 
   @override
   Widget build(BuildContext context) {
+    if (LaptopScope.of(context)) return _HomeLaptop(home: this);
+
     final primaryText = context.mdPrimaryText;
     final subtleText = context.mdSecondaryText;
     final scaffoldColor = context.mdScaffold;
@@ -1818,10 +1885,12 @@ class _Header extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    IconButton(
-                      onPressed: onHamburger,
-                      icon: Icon(Icons.menu, color: primaryText, size: 26),
-                      tooltip: 'Open menu',
+                    PhoneOnly(
+                      child: IconButton(
+                        onPressed: onHamburger,
+                        icon: Icon(Icons.menu, color: primaryText, size: 26),
+                        tooltip: 'Open menu',
+                      ),
                     ),
                     Expanded(
                       child: Center(
@@ -2053,7 +2122,7 @@ class _AiInsightsCard extends StatelessWidget {
     required this.onOpenResources,
   });
 
-  String _trendText(_MoodInsights? insights) {
+  static String _trendText(_MoodInsights? insights) {
     if (insights == null) return 'Log a few moods to unlock insights.';
     final count = insights.last7.where((v) => v != null).length;
     if (count < 3) return 'Log a few more moods to unlock insights.';
@@ -2066,7 +2135,7 @@ class _AiInsightsCard extends StatelessWidget {
     return 'Your mood is $label $percent% this week.';
   }
 
-  String _analysisReflection(_MoodAnalysis analysis) {
+  static String _analysisReflection(_MoodAnalysis analysis) {
     final mood = analysis.detectedMood.trim();
     final scope = analysis.scope == 'week' ? 'this week' : 'today';
     if (mood.isEmpty) {
@@ -2977,9 +3046,15 @@ class _ChatMessage {
 class _CompanionChat extends StatefulWidget {
   final String companionName;
   final String companionAsset;
+  final TextEditingController input;
+
+  /// A panel beside the day, instead of a sheet above it.
+  final bool docked;
   const _CompanionChat({
     required this.companionName,
     required this.companionAsset,
+    required this.input,
+    this.docked = false,
   });
 
   @override
@@ -2988,7 +3063,7 @@ class _CompanionChat extends StatefulWidget {
 
 class _CompanionChatState extends State<_CompanionChat> {
   final List<_ChatMessage> _messages = [];
-  final TextEditingController _input = TextEditingController();
+  TextEditingController get _input => widget.input;
   final ScrollController _scroll = ScrollController();
   bool _loading = false;
   String? _token;
@@ -3010,7 +3085,6 @@ class _CompanionChatState extends State<_CompanionChat> {
 
   @override
   void dispose() {
-    _input.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -3119,6 +3193,8 @@ class _CompanionChatState extends State<_CompanionChat> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.docked) return _DockedChat(chat: this);
+
     final bool showPrompts = _messages.length <= 1;
     final secondarySurface = context.mdSecondarySurface;
     final primaryText = context.mdPrimaryText;
