@@ -565,12 +565,16 @@ class AuthService {
     );
   }
 
-  Future<void> markAllNotificationsRead({required String authToken}) async {
+  /// With a [friendshipId], marks only that chat's messages.
+  Future<void> markAllNotificationsRead({
+    required String authToken,
+    String? friendshipId,
+  }) async {
     await _sendAuthedJson(
       '/api/notifications/read-all',
       authToken: authToken,
       method: 'POST',
-      body: const {},
+      body: {'friendshipId': ?friendshipId},
     );
   }
 
