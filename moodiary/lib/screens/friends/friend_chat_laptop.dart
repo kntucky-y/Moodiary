@@ -1,6 +1,6 @@
 part of 'friend_chat_screen.dart';
 
-/// The chat beside the list of buddies.
+/// A chat: beside the list of buddies on laptops, a page of its own on phones.
 class _ChatLaptop extends StatelessWidget {
   const _ChatLaptop({required this.chat});
 
@@ -20,67 +20,65 @@ class _ChatLaptop extends StatelessWidget {
     final avatar = chat._cachedAvatarImage(friend.friendAvatarUrl);
     final mood = friend.friendMoodAsset;
     final items = chat._buildChatItems();
-    return Column(
+    final laptop = friend.onClose != null;
+    final menu = PopupMenuButton<VoidCallback>(
+      tooltip: 'Chat menu',
+      icon: const Icon(Icons.more_vert),
+      onSelected: (action) => action(),
+      itemBuilder: (_) => [
+        if (friend.friendUserId.isNotEmpty)
+          PopupMenuItem(
+            value: () => _openProfile(context),
+            child: const IconLabel(Icons.person_outline, 'View profile'),
+          ),
+        PopupMenuItem(
+          value: () => chat._onMenuAction(_ChatMenuAction.search),
+          child: const IconLabel(Icons.search, 'Search messages'),
+        ),
+        PopupMenuItem(
+          value: () => chat._onMenuAction(_ChatMenuAction.clearChat),
+          child: const IconLabel(Icons.delete_sweep_outlined, 'Clear chat'),
+        ),
+      ],
+    );
+    final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(32, 16, 24, 16),
-          child: Row(
-            spacing: 12,
-            children: [
-              BuddyAvatar(name: friend.friendName, image: avatar),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        friend.friendName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: laptopStrong(context).copyWith(fontSize: 16),
+        if (laptop) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(32, 16, 24, 16),
+            child: Row(
+              spacing: 12,
+              children: [
+                BuddyAvatar(name: friend.friendName, image: avatar),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          friend.friendName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: laptopStrong(context).copyWith(fontSize: 16),
+                        ),
                       ),
-                    ),
-                    if (friend.friendMoodLabel != null)
-                      Text(
-                        'Feeling ${friend.friendMoodLabel!.toLowerCase()}',
-                        style: laptopMuted(context),
-                      ),
-                  ],
+                      if (friend.friendMoodLabel != null)
+                        Text(
+                          'Feeling ${friend.friendMoodLabel!.toLowerCase()}',
+                          style: laptopMuted(context),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              if (mood != null) Drawing(asset: mood, size: 40),
-              PopupMenuButton<VoidCallback>(
-                tooltip: 'Chat menu',
-                icon: const Icon(Icons.more_vert),
-                onSelected: (action) => action(),
-                itemBuilder: (_) => [
-                  if (friend.friendUserId.isNotEmpty)
-                    PopupMenuItem(
-                      value: () => _openProfile(context),
-                      child: const IconLabel(
-                        Icons.person_outline,
-                        'View profile',
-                      ),
-                    ),
-                  PopupMenuItem(
-                    value: () => chat._onMenuAction(_ChatMenuAction.search),
-                    child: const IconLabel(Icons.search, 'Search messages'),
-                  ),
-                  PopupMenuItem(
-                    value: () => chat._onMenuAction(_ChatMenuAction.clearChat),
-                    child: const IconLabel(
-                      Icons.delete_sweep_outlined,
-                      'Clear chat',
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                if (mood != null) Drawing(asset: mood, size: 40),
+                menu,
+              ],
+            ),
           ),
-        ),
-        Divider(height: 1, color: context.mdLine),
+          Divider(height: 1, color: context.mdLine),
+        ],
         Expanded(
           child: chat._loading
               ? const Center(child: CircularProgressIndicator())
@@ -99,7 +97,14 @@ class _ChatLaptop extends StatelessWidget {
                       child: ListView.builder(
                         controller: chat._scrollController,
                         shrinkWrap: true,
-                        padding: const EdgeInsets.fromLTRB(32, 24, 32, 12),
+                        padding: laptop
+                            ? const EdgeInsets.fromLTRB(32, 24, 32, 12)
+                            : EdgeInsets.fromLTRB(
+                                16,
+                                MediaQuery.paddingOf(context).top + 8,
+                                16,
+                                12,
+                              ),
                         itemCount: items.length + (chat._friendTyping ? 1 : 0),
                         itemBuilder: (context, index) {
                           if (index == items.length) {
@@ -131,7 +136,10 @@ class _ChatLaptop extends StatelessWidget {
                             key: ValueKey(item.message!.id),
                             chat: chat,
                             message: item.message!,
-                            maxWidth: math.min(panel.maxWidth * 0.68, 560),
+                            maxWidth: math.min(
+                              panel.maxWidth * (laptop ? 0.68 : 0.8),
+                              560,
+                            ),
                           );
                         },
                       ),
@@ -150,10 +158,27 @@ class _ChatLaptop extends StatelessWidget {
         ),
       ],
     );
+    if (laptop) return content;
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: PhoneHeader(
+        title: friend.friendName,
+        subtitle: friend.friendMoodLabel == null
+            ? null
+            : 'Feeling ${friend.friendMoodLabel!.toLowerCase()}',
+        leading: BuddyAvatar(name: friend.friendName, image: avatar),
+        actions: [
+          if (mood != null) Drawing(asset: mood, size: 40),
+          menu,
+        ],
+      ),
+      body: Builder(builder: (_) => content),
+    );
   }
 }
 
-/// A message. Its menu shows under the pointer or with the keyboard focus.
+/// A message. Its menu shows under the pointer, with the keyboard focus, or on
+/// phones after a long press.
 class _LaptopBubble extends StatefulWidget {
   const _LaptopBubble({
     super.key,
@@ -179,6 +204,14 @@ class _LaptopBubbleState extends State<_LaptopBubble> {
     final message = widget.message;
     final mine = message.isMine;
     final color = mine ? context.mdOnAccentSoft : context.mdPrimaryText;
+    final phone = widget.chat.widget.onClose == null;
+    final text = message.isUnsent ? 'Message unsent' : message.text;
+    final style = TextStyle(
+      fontSize: 14,
+      height: 1.5,
+      color: color,
+      fontStyle: message.isUnsent ? FontStyle.italic : null,
+    );
     final bubble = Flexible(
       child: Container(
         constraints: BoxConstraints(maxWidth: widget.maxWidth),
@@ -193,15 +226,10 @@ class _LaptopBubbleState extends State<_LaptopBubble> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SelectableText(
-              message.isUnsent ? 'Message unsent' : message.text,
-              style: TextStyle(
-                fontSize: 14,
-                height: 1.5,
-                color: color,
-                fontStyle: message.isUnsent ? FontStyle.italic : null,
-              ),
-            ),
+            if (phone)
+              Text(text, style: style)
+            else
+              SelectableText(text, style: style),
             Text(
               message.pending
                   ? 'Sending'
@@ -212,6 +240,24 @@ class _LaptopBubbleState extends State<_LaptopBubble> {
         ),
       ),
     );
+    if (phone) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Row(
+          mainAxisAlignment: mine
+              ? MainAxisAlignment.end
+              : MainAxisAlignment.start,
+          children: [
+            GestureDetector(
+              onLongPress: message.pending
+                  ? null
+                  : () => widget.chat._showMessageActions(message),
+              child: bubble.child,
+            ),
+          ],
+        ),
+      );
+    }
     final menu = Focus(
       canRequestFocus: false,
       skipTraversal: true,
