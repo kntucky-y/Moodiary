@@ -148,10 +148,6 @@ class _ForumsScreenState extends State<ForumsScreen> {
           .toList();
       setState(() {
         _posts = posts;
-        // Laptops start with nothing open beside the list.
-        _activePostId = LaptopScope.of(context)
-            ? null
-            : decoded['activePostId'] as String?;
         // Always reopen forums in the default public feed to avoid
         // accidentally showing an empty filtered/archive view.
         _showMineOnly = false;
@@ -197,7 +193,6 @@ class _ForumsScreenState extends State<ForumsScreen> {
             },
           )
           .toList(),
-      'activePostId': _activePostId,
     };
     await prefs.setString(_kForumsCacheKey, jsonEncode(cache));
   }
