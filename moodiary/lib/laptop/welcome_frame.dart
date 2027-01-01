@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../services/theme_controller.dart';
 import '../theme/moodiary_colors.dart';
+import '../widgets/glass.dart';
 import '../widgets/motion.dart';
+import '../widgets/phone_header.dart';
 import 'laptop_nav.dart';
 import 'laptop_widgets.dart';
 
-/// What Moodiary is on the left, and a form on the right. Used by login,
+/// A form beside what Moodiary is, or by itself on phones. Used by login,
 /// sign-up, the email code and password reset.
 class WelcomeFrame extends StatelessWidget {
   const WelcomeFrame({
@@ -22,9 +24,10 @@ class WelcomeFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!LaptopScope.of(context)) return _buildPhone(context);
+
     final roomy = LaptopScope.roomyOf(context);
     return Scaffold(
-      backgroundColor: context.mdScaffold,
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -78,6 +81,29 @@ class WelcomeFrame extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildPhone(BuildContext context) => Scaffold(
+    extendBodyBehindAppBar: true,
+    appBar: PhoneHeader(title: title, onBack: onBack),
+    body: Builder(
+      builder: (context) => SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: phonePagePadding(context),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: GlassContainer(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _Message extends StatelessWidget {

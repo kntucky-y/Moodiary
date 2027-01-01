@@ -113,14 +113,11 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final laptop = LaptopScope.of(context);
     final form = [
       Text(
         'We sent a 6-digit code to ${widget.email}. '
         'Check your spam folder if you can\'t find it.',
-        style: theme.textTheme.bodyMedium?.copyWith(
-          color: context.mdSecondaryText,
-        ),
+        style: theme.textTheme.bodyMedium?.copyWith(color: context.mdMutedText),
       ),
       const SizedBox(height: 24),
       CodeField(
@@ -137,12 +134,6 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
           onPressed: _isBusy || _codeController.text.length != CodeField.length
               ? null
               : _submit,
-          style: laptop
-              ? null
-              : FilledButton.styleFrom(
-                  backgroundColor: theme.colorScheme.primary,
-                  foregroundColor: theme.colorScheme.onPrimary,
-                ),
           child: _isSubmitting
               ? const SizedBox(
                   width: 22,
@@ -165,26 +156,10 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       ),
     ];
 
-    if (laptop) {
-      return WelcomeFrame(
-        title: 'Confirm your email',
-        onBack: () => Navigator.of(context).pop(),
-        children: form,
-      );
-    }
-
-    return Scaffold(
-      backgroundColor: context.mdScaffold,
-      appBar: AppBar(title: const Text('Confirm your email')),
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: ListView(padding: const EdgeInsets.all(24), children: form),
-          ),
-        ),
-      ),
+    return WelcomeFrame(
+      title: 'Confirm your email',
+      onBack: () => Navigator.of(context).pop(),
+      children: form,
     );
   }
 }

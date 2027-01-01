@@ -179,7 +179,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final laptop = LaptopScope.of(context);
     final theme = Theme.of(context);
     final form = [
       TextField(
@@ -248,6 +247,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                               ? Icons.visibility_off_outlined
                               : Icons.visibility_outlined,
                         ),
+                        tooltip: _obscureNewPassword
+                            ? 'Show password'
+                            : 'Hide password',
                         onPressed: () => setState(
                           () => _obscureNewPassword = !_obscureNewPassword,
                         ),
@@ -266,6 +268,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                               ? Icons.visibility_off_outlined
                               : Icons.visibility_outlined,
                         ),
+                        tooltip: _obscureConfirmPassword
+                            ? 'Show password'
+                            : 'Hide password',
                         onPressed: () => setState(
                           () => _obscureConfirmPassword =
                               !_obscureConfirmPassword,
@@ -280,7 +285,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       const SizedBox(height: 32),
       SizedBox(
         width: double.infinity,
-        child: ElevatedButton(
+        child: FilledButton(
           onPressed: _isSubmitting || !_isOtpComplete ? null : _handleReset,
           child: _isSubmitting
               ? const SizedBox(
@@ -293,24 +298,12 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       ),
     ];
 
-    if (laptop) {
-      return WelcomeFrame(
-        title: 'Reset password',
-        onBack: Navigator.of(context).canPop()
-            ? () => Navigator.of(context).pop()
-            : null,
-        children: form,
-      );
-    }
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Reset password')),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: ListView(children: form),
-        ),
-      ),
+    return WelcomeFrame(
+      title: 'Reset password',
+      onBack: Navigator.of(context).canPop()
+          ? () => Navigator.of(context).pop()
+          : null,
+      children: form,
     );
   }
 }
