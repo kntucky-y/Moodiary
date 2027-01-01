@@ -166,6 +166,43 @@ void main() {
       expect(updated['score'], 51);
     });
 
+    test('a day with only finished tasks has no mood', () async {
+      final day = await api.ok(
+        'POST',
+        '/api/moods',
+        body: {'dateKey': '2026-01-16', 'taskScore': 10},
+      );
+      expect(day['moodLevel'], isNull);
+      expect(day['moodLevelScore'], 0);
+      expect(day['score'], 10);
+      final withMood = await api.ok(
+        'POST',
+        '/api/moods',
+        body: {'dateKey': '2026-01-16', 'moodLevel': 4},
+      );
+      expect(withMood['score'], 45);
+    });
+
+    test('a finished task counts once and can be undone', () async {
+      Future<Map<String, dynamic>> save({required bool done}) => api.ok(
+        'POST',
+        '/api/moods',
+        body: {
+          'dateKey': '2026-01-17',
+          'task': {'title': 'Walk', 'points': 10, 'done': done},
+        },
+      );
+      await save(done: true);
+      final twice = await save(done: true);
+      expect(twice['score'], 10);
+      expect(twice['completedTasks'], [
+        {'title': 'Walk', 'points': 10},
+      ]);
+      final undone = await save(done: false);
+      expect(undone['score'], 0);
+      expect(undone['completedTasks'], isEmpty);
+    });
+
     test('mood insights compute a trend, tasks and a cache', () async {
       final first = await api.ok('GET', '/api/ai/mood-insights');
       expect(first['last7'], hasLength(7));

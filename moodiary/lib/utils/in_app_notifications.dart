@@ -3,6 +3,7 @@ import 'dart:collection';
 
 import 'package:flutter/material.dart';
 
+import '../laptop/laptop_nav.dart';
 import '../theme/moodiary_colors.dart';
 import '../widgets/glass.dart';
 
@@ -117,15 +118,18 @@ class _InAppBannerState extends State<_InAppBanner>
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final top = media.padding.top + 16;
+    // On laptops the top holds each page's buttons, and the bottom its composer.
+    final laptop = LaptopScope.of(context);
 
     return Positioned(
-      top: top,
-      left: 16,
-      right: 16,
+      top: laptop ? null : media.padding.top + 16,
+      bottom: laptop ? 104 : null,
+      left: laptop ? null : 16,
+      right: laptop ? 24 : 16,
+      width: laptop ? 360 : null,
       child: SlideTransition(
         position: Tween<Offset>(
-          begin: const Offset(0, -0.3),
+          begin: Offset(0, laptop ? 0.3 : -0.3),
           end: Offset.zero,
         ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut)),
         child: GestureDetector(

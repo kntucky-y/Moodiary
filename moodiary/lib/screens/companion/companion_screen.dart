@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_widgets.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/transitions.dart';
 import '../../widgets/glass.dart';
@@ -92,7 +94,7 @@ class _Companion {
   String get asset => 'assets/doodle$id.png';
 }
 
-class CompanionScreen extends StatelessWidget {
+class CompanionScreen extends StatelessWidget implements LaptopFullPage {
   final String userName;
 
   const CompanionScreen({super.key, required this.userName});
@@ -213,18 +215,28 @@ class CompanionScreen extends StatelessWidget {
                         borderColor: context.mdGlassBorder,
                         padding: EdgeInsets.zero,
                         child: Center(
-                          child: Image.asset(
-                            companion.asset,
-                            width: 64,
-                            height: 64,
-                            fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) =>
-                                const Icon(
-                                  Icons.sentiment_satisfied_alt,
-                                  size: 48,
-                                  color: Color(0xFFCCCCCC),
+                          child: LaptopScope.of(context)
+                              ? Semantics(
+                                  label: companion.name,
+                                  child: Drawing(
+                                    asset: companion.asset,
+                                    size: 64,
+                                    ink: true,
+                                  ),
+                                )
+                              : Image.asset(
+                                  companion.asset,
+                                  semanticLabel: companion.name,
+                                  width: 64,
+                                  height: 64,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (context, error, stackTrace) =>
+                                      const Icon(
+                                        Icons.sentiment_satisfied_alt,
+                                        size: 48,
+                                        color: Color(0xFFCCCCCC),
+                                      ),
                                 ),
-                          ),
                         ),
                       ),
                     );
@@ -290,10 +302,13 @@ class _CompanionModal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final laptop = LaptopScope.of(context);
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       backgroundColor: Colors.transparent,
       elevation: 0,
+      // The width it had inside the phone column.
+      constraints: laptop ? const BoxConstraints(maxWidth: 480) : null,
       child: GlassContainer(
         blurSigma: context.mdGlassBlurMedium,
         borderRadius: BorderRadius.circular(24),
@@ -349,13 +364,15 @@ class _CompanionModal extends StatelessWidget {
                 Expanded(
                   child: OutlinedButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(50),
-                      ),
-                      side: BorderSide(color: context.mdInputBorder),
-                    ),
+                    style: laptop
+                        ? null
+                        : OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(50),
+                            ),
+                            side: BorderSide(color: context.mdInputBorder),
+                          ),
                     child: Text(
                       'Close',
                       style: TextStyle(color: context.mdSecondaryText),
@@ -366,16 +383,18 @@ class _CompanionModal extends StatelessWidget {
                 Expanded(
                   child: FilledButton(
                     onPressed: () => _choose(context),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _kPurple.withValues(
-                        alpha: context.isDarkMode ? 0.58 : 0.64,
-                      ),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(50),
-                      ),
-                    ),
+                    style: laptop
+                        ? null
+                        : FilledButton.styleFrom(
+                            backgroundColor: _kPurple.withValues(
+                              alpha: context.isDarkMode ? 0.58 : 0.64,
+                            ),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(50),
+                            ),
+                          ),
                     child: const Text(
                       'Choose',
                       style: TextStyle(fontWeight: FontWeight.bold),

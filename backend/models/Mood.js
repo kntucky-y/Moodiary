@@ -11,9 +11,9 @@ const moodLogSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
-    moodLevel: { // 1=Terrible, 2=Bad, 3=Okay, 4=Good, 5=Excellent
+    moodLevel: { // 1=Terrible, 2=Bad, 3=Okay, 4=Good, 5=Excellent, null=none chosen
       type: Number,
-      default: 3,
+      default: null,
       min: 1,
       max: 5,
     },
@@ -40,6 +40,11 @@ const moodLogSchema = new mongoose.Schema(
     taskScore: {
       type: Number,
       default: 0,
+    },
+    // The finished tasks behind taskScore, so every device shows the same ones
+    completedTasks: {
+      type: [{ _id: false, title: String, points: Number }],
+      default: [],
     },
     // score = moodScore + taskScore (combined total, computed by server)
     score: {

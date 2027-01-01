@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../laptop/laptop_frame.dart';
+import '../laptop/laptop_widgets.dart';
+
 class DataSaverMode {
   static const _prefsKey = 'settings_data_saver';
   static bool _enabled = false;
@@ -28,9 +31,12 @@ class DataSaverMode {
 
 /// Smooth fade + slight upward-slide page transition for all screen pushes.
 class FadeSlideRoute<T> extends PageRouteBuilder<T> {
-  FadeSlideRoute({required Widget page})
+  final Widget page;
+
+  FadeSlideRoute({required this.page, super.settings})
     : super(
-        pageBuilder: (context, animation, secondaryAnimation) => page,
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            LaptopColumn(child: page),
         transitionDuration: DataSaverMode.enabled
             ? Duration.zero
             : const Duration(milliseconds: 350),
@@ -107,14 +113,29 @@ class _TapScaleState extends State<TapScale>
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: (_) => _ctrl.forward(),
-      onTapUp: (_) {
-        _ctrl.reverse();
-        widget.onTap?.call();
+    return FocusableActionDetector(
+      enabled: widget.onTap != null,
+      mouseCursor: SystemMouseCursors.click,
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) => widget.onTap?.call(),
+        ),
+        // Browsers send Enter as this one.
+        ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+          onInvoke: (_) => widget.onTap?.call(),
+        ),
       },
-      onTapCancel: () => _ctrl.reverse(),
-      child: ScaleTransition(scale: _scaleAnim, child: widget.child),
+      child: GestureDetector(
+        onTapDown: (_) => _ctrl.forward(),
+        onTapUp: (_) => _ctrl.reverse(),
+        // Also what lets screen readers press the card.
+        onTap: widget.onTap,
+        onTapCancel: () => _ctrl.reverse(),
+        child: ScaleTransition(
+          scale: _scaleAnim,
+          child: FocusRing(radius: 16, child: widget.child),
+        ),
+      ),
     );
   }
 }

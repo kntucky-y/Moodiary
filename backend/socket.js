@@ -8,6 +8,7 @@ const { ensureFriendshipAccess } = require('./utils/friendships');
 const { sendPushNotification } = require('./utils/push_notifications');
 const { allowedOrigins } = require('./utils/cors');
 const { resolveUserId } = require('./utils/session');
+const { describeError } = require('./utils/errors');
 
 let ioInstance;
 
@@ -76,7 +77,7 @@ const initSocket = (server) => {
     try {
       socket.userId = await resolveUserId(token);
     } catch (err) {
-      console.error('Session check error', err);
+      console.error('Session check error', describeError(err));
     }
     next(socket.userId ? undefined : new Error('Unauthorized'));
   });
@@ -221,7 +222,7 @@ const emitNotification = (targets, payload) => {
       payload: payload || {},
     }));
     NotificationHistory.insertMany(documents, { ordered: false }).catch((err) => {
-      console.warn('Notification history persistence failed:', err.message);
+      console.warn('Notification history persistence failed:', describeError(err));
     });
   }
 
@@ -232,7 +233,7 @@ const emitNotification = (targets, payload) => {
   }
 
   sendPushNotification(recipientIds, payload).catch((err) => {
-    console.warn('Push send failed:', err.message);
+    console.warn('Push send failed:', describeError(err));
   });
 };
 

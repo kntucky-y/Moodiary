@@ -6,6 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../laptop/drafts.dart';
+import '../../laptop/laptop_frame.dart';
+import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_split.dart';
+import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
@@ -25,6 +30,8 @@ import '../companion/companion_screen.dart';
 import '../journal/journal_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../settings/settings_screen.dart';
+
+part 'forums_laptop.dart';
 
 const _kPurple = Color(0xFFA076F9);
 const _kSubtle = Color(0xFF8A8A8D);
@@ -47,7 +54,7 @@ const _commentMoodAssets = <String>[
   'assets/excellent.png',
 ];
 
-class ForumsScreen extends StatefulWidget {
+class ForumsScreen extends StatefulWidget implements LaptopWidePage {
   final String userName;
   final int companionId;
   final String companionName;
@@ -90,7 +97,48 @@ class _ForumsScreenState extends State<ForumsScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.onShellTabSelected != null) {
+      LaptopNav.instance.backHandlers[MoodiaryTab.forums] = _backFromPost;
+      LaptopNav.instance.postToOpen.addListener(_openRequestedPost);
+    }
     _init();
+  }
+
+  @override
+  void dispose() {
+    final nav = LaptopNav.instance;
+    nav.postToOpen.removeListener(_openRequestedPost);
+    if (nav.backHandlers[MoodiaryTab.forums] == _backFromPost) {
+      nav.backHandlers.remove(MoodiaryTab.forums);
+    }
+    super.dispose();
+  }
+
+  bool _backFromPost() {
+    if (_activePostId == null) return false;
+    _closePostDetail();
+    return true;
+  }
+
+  /// Opens the post another section asked for, once the posts are here.
+  Future<void> _openRequestedPost() async {
+    final request = LaptopNav.instance.postToOpen;
+    final postId = request.value;
+    if (postId == null || _token == null || _loading) return;
+    request.value = null;
+    bool listed() => _posts.any((post) => post.id == postId);
+    if (!listed()) {
+      _showArchived = false;
+      await _fetchPosts();
+      if (!mounted) return;
+    }
+    if (listed()) {
+      _openPostDetail(postId);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('That post is no longer available.')),
+      );
+    }
   }
 
   Future<void> _init() async {
@@ -102,6 +150,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
     } else {
       await _loadCachedPosts();
       await _fetchPosts();
+      if (mounted) await _openRequestedPost();
     }
   }
 
@@ -116,7 +165,10 @@ class _ForumsScreenState extends State<ForumsScreen> {
           .toList();
       setState(() {
         _posts = posts;
-        _activePostId = decoded['activePostId'] as String?;
+        // Laptops start with nothing open beside the list.
+        _activePostId = LaptopScope.of(context)
+            ? null
+            : decoded['activePostId'] as String?;
         // Always reopen forums in the default public feed to avoid
         // accidentally showing an empty filtered/archive view.
         _showMineOnly = false;
@@ -146,6 +198,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
               'likedByMe': post.likedByMe,
               'isMine': post.isMine,
               'commentCount': post.commentCount,
+              'createdAt': post.createdAt?.toIso8601String(),
               'comments': post.comments
                   .map(
                     (comment) => {
@@ -204,6 +257,11 @@ class _ForumsScreenState extends State<ForumsScreen> {
         final parsed = data
             .map((e) => _ForumPost.fromJson(e as Map<String, dynamic>))
             .toList();
+        // The list comes without comments, so the open post keeps its own
+        // until its details are here again.
+        final open = _posts.where((p) => p.id == _activePostId).firstOrNull;
+        final openIndex = parsed.indexWhere((p) => p.id == open?.id);
+        if (open != null && openIndex >= 0) parsed[openIndex] = open;
         setState(() {
           _posts = parsed;
           if (widget.initialPostId != null &&
@@ -217,6 +275,8 @@ class _ForumsScreenState extends State<ForumsScreen> {
           _loading = false;
         });
         await _savePostsCache();
+        final openId = _activePostId;
+        if (openId != null && mounted) unawaited(_fetchPostDetail(openId));
       } else {
         setState(() => _loading = false);
         if (!silent || _posts.isEmpty) {
@@ -654,6 +714,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
     final titleController = TextEditingController();
     final contentController = TextEditingController();
     bool anonymous = true;
+    final laptop = LaptopScope.of(context);
 
     final draft = await showDialog<Map<String, dynamic>>(
       context: context,
@@ -663,10 +724,15 @@ class _ForumsScreenState extends State<ForumsScreen> {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             return Dialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(28),
-              ),
-              child: Padding(
+              shape: laptop
+                  ? null
+                  : RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+              child: Container(
+                constraints: BoxConstraints(
+                  maxWidth: laptop ? 560 : double.infinity,
+                ),
                 padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -686,6 +752,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
                         ),
                         IconButton(
                           onPressed: () => Navigator.of(ctx).pop(),
+                          tooltip: 'Close',
                           icon: const Icon(
                             Icons.close_rounded,
                             color: _kSubtle,
@@ -709,6 +776,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
                         hintStyle: TextStyle(color: secondaryText),
                       ),
                     ),
+                    if (laptop) const SizedBox(height: 12),
                     TextField(
                       controller: contentController,
                       maxLines: 5,
@@ -745,6 +813,12 @@ class _ForumsScreenState extends State<ForumsScreen> {
                           child: FilledButton.tonal(
                             onPressed: () => Navigator.of(ctx).pop(),
                             style: FilledButton.styleFrom(
+                              backgroundColor: laptop
+                                  ? context.mdSoftSurface
+                                  : null,
+                              foregroundColor: laptop
+                                  ? context.mdPrimaryText
+                                  : null,
                               padding: const EdgeInsets.symmetric(vertical: 13),
                             ),
                             child: const Text('Cancel'),
@@ -764,7 +838,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
                               });
                             },
                             style: FilledButton.styleFrom(
-                              backgroundColor: _kPurple,
+                              backgroundColor: laptop ? null : _kPurple,
                               padding: const EdgeInsets.symmetric(vertical: 13),
                             ),
                             child: const Text('Post'),
@@ -794,6 +868,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
     if (postIndex < 0 || _token == null) return;
     final reasonCtrl = TextEditingController();
     final detailsCtrl = TextEditingController();
+    final laptop = LaptopScope.of(context);
 
     final payload = await showDialog<Map<String, String>>(
       context: context,
@@ -801,10 +876,13 @@ class _ForumsScreenState extends State<ForumsScreen> {
         final primaryText = Theme.of(ctx).colorScheme.onSurface;
         final secondaryText = primaryText.withValues(alpha: 0.7);
         return Dialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(26),
-          ),
-          child: Padding(
+          shape: laptop
+              ? null
+              : RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+          child: Container(
+            constraints: BoxConstraints(
+              maxWidth: laptop ? 560 : double.infinity,
+            ),
             padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -825,6 +903,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
                     ),
                     IconButton(
                       onPressed: () => Navigator.of(ctx).pop(),
+                      tooltip: 'Close',
                       icon: Icon(Icons.close_rounded, color: secondaryText),
                     ),
                   ],
@@ -867,7 +946,9 @@ class _ForumsScreenState extends State<ForumsScreen> {
                         'details': detailsCtrl.text.trim(),
                       });
                     },
-                    style: FilledButton.styleFrom(backgroundColor: _kPurple),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: laptop ? null : _kPurple,
+                    ),
                     child: const Text('Submit Report'),
                   ),
                 ),
@@ -907,15 +988,10 @@ class _ForumsScreenState extends State<ForumsScreen> {
     }
   }
 
-  Future<void> _addComment(String text) async {
-    final activeId = _activePostId;
-    if (activeId == null || _token == null) return;
+  /// Answers whether the comment was added.
+  Future<bool> _addComment(_ForumPost post, String text) async {
     final trimmed = text.trim();
-    if (trimmed.isEmpty) return;
-
-    final i = _posts.indexWhere((p) => p.id == activeId);
-    if (i < 0) return;
-    final post = _posts[i];
+    if (_token == null || trimmed.isEmpty) return false;
 
     try {
       final resp = await http.post(
@@ -928,7 +1004,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
           'isAnonymous': true,
         }),
       );
-      if (!mounted) return;
+      if (!mounted) return resp.statusCode == 201;
       if (resp.statusCode == 201) {
         final updated = _ForumPost.fromJson(
           jsonDecode(resp.body) as Map<String, dynamic>,
@@ -937,21 +1013,22 @@ class _ForumsScreenState extends State<ForumsScreen> {
           final idx = _posts.indexWhere((p) => p.id == updated.id);
           if (idx >= 0) {
             _posts[idx] = updated;
-            _activePostId = updated.id;
           }
         });
         await _savePostsCache();
+        return true;
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Failed to add comment: ${resp.body}')),
         );
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('Failed to add comment: $e')));
     }
+    return false;
   }
 
   String _todayStr() {
@@ -973,6 +1050,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (LaptopScope.of(context)) return _ForumsLaptop(page: this);
     final primaryText = context.mdPrimaryText;
     final secondaryText = context.mdSecondaryText;
     final visiblePosts = _visiblePosts;
@@ -1012,14 +1090,16 @@ class _ForumsScreenState extends State<ForumsScreen> {
                           children: [
                             Row(
                               children: [
-                                IconButton(
-                                  onPressed: _openSidebar,
-                                  icon: Icon(
-                                    Icons.menu,
-                                    color: primaryText,
-                                    size: 26,
+                                PhoneOnly(
+                                  child: IconButton(
+                                    onPressed: _openSidebar,
+                                    icon: Icon(
+                                      Icons.menu,
+                                      color: primaryText,
+                                      size: 26,
+                                    ),
+                                    tooltip: 'Open menu',
                                   ),
-                                  tooltip: 'Open menu',
                                 ),
                                 Expanded(
                                   child: Center(
@@ -1148,7 +1228,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
                           switchOutCurve: Curves.easeInCubic,
                           child: detailPost != null
                               ? _ForumDetailView(
-                                  key: const ValueKey('forum-detail'),
+                                  key: ValueKey('forum-${detailPost.id}'),
                                   post: detailPost,
                                   showArchivedActions: _showArchived,
                                   onOpenPost: _openPostDetail,
@@ -1167,7 +1247,8 @@ class _ForumsScreenState extends State<ForumsScreen> {
                                           detailPost.id,
                                         )
                                       : null,
-                                  onAddComment: _addComment,
+                                  onAddComment: (text) =>
+                                      _addComment(detailPost, text),
                                   loadingComments: detailLoading,
                                 )
                               : _ForumListView(
@@ -1408,7 +1489,7 @@ class _ForumDetailView extends StatefulWidget {
   final VoidCallback? onArchiveTap;
   final VoidCallback? onRecoverTap;
   final VoidCallback? onDeletePermanentlyTap;
-  final Future<void> Function(String) onAddComment;
+  final Future<bool> Function(String) onAddComment;
 
   const _ForumDetailView({
     super.key,
@@ -1430,7 +1511,7 @@ class _ForumDetailView extends StatefulWidget {
 }
 
 class _ForumDetailViewState extends State<_ForumDetailView> {
-  final TextEditingController _commentCtrl = TextEditingController();
+  late final _commentCtrl = DraftController('post-${widget.post.id}');
   bool _submittingComment = false;
 
   @override
@@ -1592,9 +1673,16 @@ class _ForumDetailViewState extends State<_ForumDetailView> {
                                   final text = _commentCtrl.text;
                                   if (text.trim().isEmpty) return;
                                   setState(() => _submittingComment = true);
-                                  await widget.onAddComment(text);
-                                  if (!mounted) return;
-                                  _commentCtrl.clear();
+                                  final added = await widget.onAddComment(text);
+                                  if (!mounted) {
+                                    if (added) {
+                                      Drafts.texts.remove(
+                                        _commentCtrl.draftKey,
+                                      );
+                                    }
+                                    return;
+                                  }
+                                  if (added) _commentCtrl.clear();
                                   setState(() => _submittingComment = false);
                                 },
                           child: Center(
@@ -1912,6 +2000,7 @@ class _ForumPost {
   final bool isMine;
   final List<_ForumComment> comments;
   final int commentCount;
+  final DateTime? createdAt;
   int likes;
   bool likedByMe;
 
@@ -1927,6 +2016,7 @@ class _ForumPost {
     required this.isMine,
     required this.comments,
     required this.commentCount,
+    this.createdAt,
     required this.likes,
     required this.likedByMe,
   });
@@ -1949,6 +2039,7 @@ class _ForumPost {
       commentCount:
           (json['commentCount'] as int?) ??
           (json['comments'] as List<dynamic>? ?? const []).length,
+      createdAt: DateTime.tryParse('${json['createdAt']}')?.toLocal(),
       likes: (json['likes'] as int?) ?? 0,
       likedByMe: (json['likedByMe'] as bool?) ?? false,
     );

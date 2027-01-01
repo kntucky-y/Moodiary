@@ -4,6 +4,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../laptop/laptop_frame.dart';
+import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_page.dart';
+import '../../laptop/laptop_split.dart';
+import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
@@ -17,6 +22,7 @@ import '../../utils/transitions.dart';
 import '../../utils/user_cache.dart';
 import '../../widgets/app_sidebar.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/streak_flame.dart';
 import '../../widgets/user_profile_popup.dart';
 import '../app_shell.dart';
 import '../calendar/calendar_screen.dart';
@@ -26,7 +32,9 @@ import '../onboarding/onboarding_screen.dart';
 import '../settings/settings_screen.dart';
 import 'mbti_test_screen.dart';
 
-class UserProfileScreen extends StatefulWidget {
+part 'user_profile_laptop.dart';
+
+class UserProfileScreen extends StatefulWidget implements LaptopWidePage {
   final ShellTabSelector? onShellTabSelected;
   final bool showTopNav;
   final ShellNavVisibilitySetter? onShellNavVisibilityChanged;
@@ -49,6 +57,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   bool _sidebarOpen = false;
   bool _headerCollapsed = false;
   bool _isEditing = false;
+  bool _visible = true;
   bool _isProfilePublic = false;
   bool _savingProfileVisibility = false;
   bool _didHydrateProfileVisibility = false;
@@ -56,6 +65,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   int _companionId = 1;
   String _companionName = 'Companion';
   int _streakCount = 0;
+  bool _streakLit = false;
   String? _selectedAvatarDataUrl;
   String? _currentAvatarUrl;
   int _todayMoodScore = 0;
@@ -88,6 +98,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     _loadProfile();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = Visibility.of(context);
+    // On laptops this page stays open while Calendar changes the mood it shows.
+    if (visible && !_visible && LaptopScope.of(context)) _loadProfile();
+    _visible = visible;
+  }
+
   Future<void> _loadProfile() async {
     final prefs = await SharedPreferences.getInstance();
     _userId = await SessionStore.instance.readUserId() ?? '';
@@ -99,12 +118,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     _companionId = prefs.getInt('companion_id') ?? 1;
     _companionName = prefs.getString('companion_name') ?? 'Companion';
     _streakCount = await StreakUtils.refreshFromMoodCache(prefs);
+    _streakLit = _streakCount > 0 && StreakUtils.keptToday(prefs);
 
     final now = DateTime.now();
     final dateKey =
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    final scoreKey = 'mood_score_$dateKey';
-    _todayMoodScore = prefs.getInt(scoreKey) ?? 0;
+    _todayMoodScore = 0;
 
     final rawCache = prefs.getString('mood_logs_cache');
     if (rawCache != null) {
@@ -478,10 +497,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               children: [
                 Row(
                   children: [
-                    IconButton(
-                      onPressed: () => _setSidebarOpen(true),
-                      icon: Icon(Icons.menu, color: primaryText, size: 26),
-                      tooltip: 'Open menu',
+                    PhoneOnly(
+                      child: IconButton(
+                        onPressed: () => _setSidebarOpen(true),
+                        icon: Icon(Icons.menu, color: primaryText, size: 26),
+                        tooltip: 'Open menu',
+                      ),
                     ),
                     Expanded(
                       child: Center(
@@ -553,8 +574,62 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
+  List<Map<String, dynamic>> _myPosts(
+    Map<String, dynamic>? bundle,
+    Map<String, dynamic> userData,
+  ) => (bundle?['posts'] as List<Map<String, dynamic>>? ?? const [])
+      .where((p) => p['isMine'] == true || p['authorName'] == userData['name'])
+      .take(3)
+      .toList();
+
+  List<Map<String, dynamic>> _recentMbti(Map<String, dynamic>? bundle) =>
+      (bundle?['mbtiHistory'] as List<Map<String, dynamic>>? ?? const [])
+          .take(3)
+          .toList();
+
+  /// Copies the loaded profile into the switch and the edit fields.
+  void _fillFrom(Map<String, dynamic> userData) {
+    if (!_didHydrateProfileVisibility) {
+      _isProfilePublic = (userData['isProfilePublic'] as bool?) ?? false;
+      _didHydrateProfileVisibility = true;
+    }
+    _currentAvatarUrl = userData['avatarUrl'] as String?;
+    if (!_isEditing &&
+        _nameController.text.isEmpty &&
+        userData['name'] != null) {
+      _nameController.text = userData['name'] as String;
+      _emailController.text = userData['email'] as String? ?? '';
+      _bioController.text = userData['bio'] as String? ?? '';
+    }
+  }
+
+  Future<void> _takeMbtiTest() async {
+    final completed = await Navigator.of(context).push<bool>(
+      FadeSlideRoute(page: MbtiTestScreen(userName: _currentUserName)),
+    );
+    if (completed == true && mounted) {
+      await _refreshProfileBundleInBackground();
+    }
+  }
+
+  Future<void> _showPartner(Map<String, dynamic> partner) async {
+    final partnerId = partner['id']?.toString();
+    if (partnerId == null || partnerId.isEmpty) return;
+    await showUserProfilePopup(context, userId: partnerId);
+  }
+
+  void _startEditing() => setState(() => _isEditing = true);
+
+  /// Drops what was typed. The fields are filled again from the saved profile.
+  void _cancelEditing() => setState(() {
+    _isEditing = false;
+    _selectedAvatarDataUrl = null;
+    _nameController.clear();
+  });
+
   @override
   Widget build(BuildContext context) {
+    if (LaptopScope.of(context)) return _ProfileLaptop(page: this);
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       backgroundColor: context.mdScaffold,
@@ -599,29 +674,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                       return const Center(child: Text('Profile not found'));
                     }
 
-                    final posts =
-                        (bundle?['posts'] as List<Map<String, dynamic>>? ??
-                                const [])
-                            .where(
-                              (p) =>
-                                  p['isMine'] == true ||
-                                  p['authorName'] == userData['name'],
-                            )
-                            .take(3)
-                            .toList();
-                    if (!_didHydrateProfileVisibility) {
-                      _isProfilePublic =
-                          (userData['isProfilePublic'] as bool?) ?? false;
-                      _didHydrateProfileVisibility = true;
-                    }
-                    final mbtiHistory =
-                        (bundle?['mbtiHistory']
-                                    as List<Map<String, dynamic>>? ??
-                                const [])
-                            .take(3)
-                            .toList();
-
-                    _currentAvatarUrl = userData['avatarUrl'] as String?;
+                    final posts = _myPosts(bundle, userData);
+                    final mbtiHistory = _recentMbti(bundle);
+                    _fillFrom(userData);
                     final displayedAvatarUrl =
                         _selectedAvatarDataUrl ?? _currentAvatarUrl;
                     final displayedAvatarImage = _cachedAvatarImage(
@@ -631,14 +686,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                       partner?['avatarUrl'] as String?,
                     );
 
-                    if (!_isEditing &&
-                        _nameController.text.isEmpty &&
-                        userData['name'] != null) {
-                      _nameController.text = userData['name'] as String;
-                      _emailController.text =
-                          userData['email'] as String? ?? '';
-                      _bioController.text = userData['bio'] as String? ?? '';
-                    }
                     final isNarrowProfileLayout =
                         MediaQuery.of(context).size.width < 520;
                     final avatarRadius = isNarrowProfileLayout ? 40.0 : 48.0;
@@ -923,10 +970,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                     padding: const EdgeInsets.all(12),
                                     child: Row(
                                       children: [
-                                        const Icon(
-                                          Icons.local_fire_department_rounded,
-                                          color: Color(0xFFEA580C),
-                                        ),
+                                        StreakFlame(lit: _streakLit, size: 24),
                                         const SizedBox(width: 10),
                                         Expanded(
                                           child: Text(
@@ -950,18 +994,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                     borderRadius: BorderRadius.circular(12),
                                     child: InkWell(
                                       borderRadius: BorderRadius.circular(12),
-                                      onTap: () async {
-                                        final partnerId = partner['id']
-                                            ?.toString();
-                                        if (partnerId == null ||
-                                            partnerId.isEmpty) {
-                                          return;
-                                        }
-                                        await showUserProfilePopup(
-                                          context,
-                                          userId: partnerId,
-                                        );
-                                      },
+                                      onTap: () => _showPartner(partner),
                                       child: Container(
                                         width: double.infinity,
                                         padding: const EdgeInsets.all(12),
@@ -1062,22 +1095,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                       Align(
                                         alignment: Alignment.centerLeft,
                                         child: OutlinedButton(
-                                          onPressed: () async {
-                                            final completed =
-                                                await Navigator.of(
-                                                  context,
-                                                ).push<bool>(
-                                                  FadeSlideRoute(
-                                                    page: MbtiTestScreen(
-                                                      userName:
-                                                          _currentUserName,
-                                                    ),
-                                                  ),
-                                                );
-                                            if (completed == true && mounted) {
-                                              await _refreshProfileBundleInBackground();
-                                            }
-                                          },
+                                          onPressed: _takeMbtiTest,
                                           child: Text(
                                             (userData['mbtiLatestType']
                                                         as String?) ==

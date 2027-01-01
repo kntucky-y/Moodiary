@@ -21,6 +21,17 @@ extension MoodiaryColors on BuildContext {
       isDarkMode ? Colors.white24 : const Color(0xFFDDDDDD);
   Color get mdAccentPurple => const Color(0xFFA076F9);
 
+  // Laptop layout: flat surfaces, thin lines, and purple only as a soft fill.
+  Color get mdMutedText =>
+      isDarkMode ? const Color(0xFFA7A9B8) : const Color(0xFF62626C);
+  Color get mdSoftSurface =>
+      isDarkMode ? const Color(0xFF23283A) : const Color(0xFFF0ECE6);
+  Color get mdLine =>
+      isDarkMode ? const Color(0xFF2E3446) : const Color(0xFFE2DDD5);
+  Color get mdAccentSoft =>
+      isDarkMode ? const Color(0xFFB9A3EE) : const Color(0xFFD9CBFA);
+  Color get mdOnAccentSoft => const Color(0xFF1A1A2E);
+
   Color get mdGlassSurface => isDarkMode
       ? Colors.white.withValues(alpha: 0.12)
       : Colors.white.withValues(alpha: 0.34);

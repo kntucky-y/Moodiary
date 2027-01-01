@@ -1,4 +1,5 @@
 const { resolveUserId } = require('../utils/session');
+const { describeError } = require('../utils/errors');
 
 module.exports = async function authMiddleware(req, res, next) {
   const header = req.headers['authorization'];
@@ -10,7 +11,7 @@ module.exports = async function authMiddleware(req, res, next) {
   try {
     userId = await resolveUserId(header.slice(7));
   } catch (err) {
-    console.error('Session check error', err);
+    console.error('Session check error', describeError(err));
     return res.status(503).json({ error: 'Unable to check your login right now' });
   }
 

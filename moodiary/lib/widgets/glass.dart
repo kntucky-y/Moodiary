@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
+import '../laptop/laptop_nav.dart';
 import '../theme/moodiary_colors.dart';
 
 class GlassContainer extends StatelessWidget {
@@ -34,8 +35,20 @@ class GlassContainer extends StatelessWidget {
   Widget build(BuildContext context) {
     final resolvedRadius =
         borderRadius ?? BorderRadius.circular(context.mdRadiusLg);
-    final baseColor = backgroundColor ?? context.mdGlassSurface;
-    final baseBorder = borderColor ?? context.mdGlassBorder;
+    // Laptops use flat cards. The widgets stay the same, so a resize keeps
+    // the state of what is inside.
+    final flat = LaptopScope.of(context);
+    final glassColor = backgroundColor ?? context.mdGlassSurface;
+    final baseColor = flat
+        ? glassColor == context.mdGlassSurface ||
+                  glassColor == context.mdGlassSurfaceStrong
+              ? context.mdSurface
+              : Color.alphaBlend(glassColor, context.mdSurface)
+        : glassColor;
+    final glassBorder = borderColor ?? context.mdGlassBorder;
+    final baseBorder = flat && glassBorder == context.mdGlassBorder
+        ? context.mdLine
+        : glassBorder;
     final overlayTop = context.mdGlassHighlight.withValues(
       alpha: context.isDarkMode ? 0.10 : 0.14,
     );
@@ -48,6 +61,7 @@ class GlassContainer extends StatelessWidget {
       child: ClipRRect(
         borderRadius: resolvedRadius,
         child: BackdropFilter(
+          enabled: !flat,
           filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -55,11 +69,11 @@ class GlassContainer extends StatelessWidget {
               gradient: gradient,
               borderRadius: resolvedRadius,
               border: Border.all(color: baseBorder),
-              boxShadow: shadows ?? context.mdGlassShadows,
+              boxShadow: flat ? null : shadows ?? context.mdGlassShadows,
             ),
             child: Stack(
               children: [
-                if (showTintOverlay)
+                if (showTintOverlay && !flat)
                   Positioned.fill(
                     child: IgnorePointer(
                       child: DecoratedBox(

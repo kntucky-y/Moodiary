@@ -9,6 +9,11 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../laptop/laptop_frame.dart';
+import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_page.dart';
+import '../../laptop/laptop_split.dart';
+import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
@@ -27,9 +32,11 @@ import '../journal/journal_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../settings/settings_screen.dart';
 
+part 'resources_laptop.dart';
+
 const _kResourcesCacheKey = 'resources_cache_v1';
 
-class ResourcesScreen extends StatefulWidget {
+class ResourcesScreen extends StatefulWidget implements LaptopWidePage {
   final String userName;
   final int companionId;
   final String companionName;
@@ -536,8 +543,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                   : context.mdGlassBorder,
               padding: const EdgeInsets.all(12),
               onTap: () {
-                setState(() => _selectedClinic = clinic);
-                _moveMapSafely(_clinicPoint(clinic), 14.5);
+                _selectClinic(clinic);
                 _showClinicDetails(clinic);
               },
               child: Column(
@@ -645,15 +651,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                       child: FilledButton.icon(
                         onPressed: () {
                           Navigator.of(context).pop();
-                          _confirmClinicAction(
-                            title:
-                                'Call ${clinic['name'] as String? ?? 'Clinic'}',
-                            description: clinic['phone'] as String? ?? '',
-                            address: clinic['address'] as String? ?? '',
-                            actionLabel: 'Call',
-                            onAction: () =>
-                                _launchPhone(clinic['phone'] as String? ?? ''),
-                          );
+                          _askToCall(clinic);
                         },
                         icon: const Icon(Icons.call),
                         label: const Text('Call'),
@@ -664,14 +662,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                       child: OutlinedButton.icon(
                         onPressed: () {
                           Navigator.of(context).pop();
-                          _confirmClinicAction(
-                            title: 'Open website',
-                            description: clinic['website'] as String? ?? '',
-                            address: clinic['address'] as String? ?? '',
-                            actionLabel: 'Open',
-                            onAction: () =>
-                                _launchUrl(clinic['website'] as String? ?? ''),
-                          );
+                          _askToOpenWebsite(clinic);
                         },
                         icon: const Icon(Icons.public),
                         label: const Text('Website'),
@@ -686,6 +677,23 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
       },
     );
   }
+
+  Future<void> _askToCall(Map<String, dynamic> clinic) => _confirmClinicAction(
+    title: 'Call ${clinic['name'] as String? ?? 'Clinic'}',
+    description: clinic['phone'] as String? ?? '',
+    address: clinic['address'] as String? ?? '',
+    actionLabel: 'Call',
+    onAction: () => _launchPhone(clinic['phone'] as String? ?? ''),
+  );
+
+  Future<void> _askToOpenWebsite(Map<String, dynamic> clinic) =>
+      _confirmClinicAction(
+        title: 'Open website',
+        description: clinic['website'] as String? ?? '',
+        address: clinic['address'] as String? ?? '',
+        actionLabel: 'Open',
+        onAction: () => _launchUrl(clinic['website'] as String? ?? ''),
+      );
 
   Future<void> _confirmClinicAction({
     required String title,
@@ -980,23 +988,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
         .toList();
   }
 
-  Widget _buildNearbyClinicsSection() {
-    final center = _currentCenter;
-
-    if (_clinicError != null && center == null) {
-      return _ErrorStateCard(
-        icon: Icons.local_hospital_outlined,
-        title: 'Clinic map unavailable',
-        message: _clinicError!,
-        actionLabel: 'Try again',
-        onAction: _bootstrapNearbyClinics,
-      );
-    }
-
-    if (center == null) {
-      return const _LoadingCard();
-    }
-
+  Widget _clinicMap(LatLng center) {
     final markers = <Marker>[
       Marker(
         point: center,
@@ -1013,7 +1005,8 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
             behavior: HitTestBehavior.opaque,
             onTap: () {
               setState(() => _selectedClinic = clinic);
-              _showClinicDetails(clinic);
+              // Laptops show the details beside the map.
+              if (!LaptopScope.of(context)) _showClinicDetails(clinic);
             },
             child: SizedBox(
               width: 44,
@@ -1032,6 +1025,69 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
         ),
       ),
     ];
+
+    return FlutterMap(
+      mapController: _mapController,
+      options: MapOptions(
+        initialCenter: center,
+        initialZoom: 13,
+        interactionOptions: const InteractionOptions(
+          flags: InteractiveFlag.all,
+        ),
+        onTap: (tapPosition, point) {
+          if (_selectedClinic != null) {
+            setState(() => _selectedClinic = null);
+          }
+        },
+        onLongPress: (tapPosition, point) {
+          _searchAroundPoint(point);
+        },
+        onMapReady: () {
+          _isMapReady = true;
+          final pendingCenter = _pendingMapCenter;
+          if (pendingCenter != null) {
+            _mapController.move(pendingCenter, _pendingMapZoom);
+            _pendingMapCenter = null;
+          }
+        },
+      ),
+      children: [
+        TileLayer(
+          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+          userAgentPackageName: 'com.moodiary.app',
+        ),
+        MarkerLayer(markers: markers),
+      ],
+    );
+  }
+
+  void _selectClinic(Map<String, dynamic> clinic) {
+    setState(() => _selectedClinic = clinic);
+    _moveMapSafely(_clinicPoint(clinic), 14.5);
+  }
+
+  void _setRadius(int value) {
+    setState(() => _radiusMeters = value);
+    _updateMapZoomForRadius();
+    _loadNearbyClinics();
+  }
+
+  Widget _buildNearbyClinicsSection() {
+    final center = _currentCenter;
+
+    if (_clinicError != null && center == null) {
+      return _ErrorStateCard(
+        icon: Icons.local_hospital_outlined,
+        title: 'Clinic map unavailable',
+        message: _clinicError!,
+        actionLabel: 'Try again',
+        onAction: _bootstrapNearbyClinics,
+      );
+    }
+
+    if (center == null) {
+      return const _LoadingCard();
+    }
 
     return GlassContainer(
       blurSigma: context.mdGlassBlurMedium,
@@ -1092,11 +1148,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                 PopupMenuButton<int>(
                   tooltip: 'Search radius',
                   initialValue: _radiusMeters,
-                  onSelected: (value) {
-                    setState(() => _radiusMeters = value);
-                    _updateMapZoomForRadius();
-                    _loadNearbyClinics();
-                  },
+                  onSelected: _setRadius,
                   itemBuilder: (context) => _radiusOptions
                       .map(
                         (radius) => PopupMenuItem<int>(
@@ -1146,43 +1198,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
             padding: const EdgeInsets.all(16),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(20),
-              child: SizedBox(
-                height: 260,
-                child: FlutterMap(
-                  mapController: _mapController,
-                  options: MapOptions(
-                    initialCenter: center,
-                    initialZoom: 13,
-                    interactionOptions: const InteractionOptions(
-                      flags: InteractiveFlag.all,
-                    ),
-                    onTap: (tapPosition, point) {
-                      if (_selectedClinic != null) {
-                        setState(() => _selectedClinic = null);
-                      }
-                    },
-                    onLongPress: (tapPosition, point) {
-                      _searchAroundPoint(point);
-                    },
-                    onMapReady: () {
-                      _isMapReady = true;
-                      final pendingCenter = _pendingMapCenter;
-                      if (pendingCenter != null) {
-                        _mapController.move(pendingCenter, _pendingMapZoom);
-                        _pendingMapCenter = null;
-                      }
-                    },
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'com.moodiary.app',
-                    ),
-                    MarkerLayer(markers: markers),
-                  ],
-                ),
-              ),
+              child: SizedBox(height: 260, child: _clinicMap(center)),
             ),
           ),
           Padding(
@@ -1202,6 +1218,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (LaptopScope.of(context)) return _ResourcesLaptop(page: this);
     final pagePadding = MediaQuery.of(context).size.width >= 700 ? 20.0 : 16.0;
     const headerHorizontalPadding = 20.0;
     final primaryText = context.mdPrimaryText;
@@ -1233,14 +1250,16 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                         children: [
                           Row(
                             children: [
-                              IconButton(
-                                onPressed: _openSidebar,
-                                icon: Icon(
-                                  Icons.menu,
-                                  color: primaryText,
-                                  size: 26,
+                              PhoneOnly(
+                                child: IconButton(
+                                  onPressed: _openSidebar,
+                                  icon: Icon(
+                                    Icons.menu,
+                                    color: primaryText,
+                                    size: 26,
+                                  ),
+                                  tooltip: 'Open menu',
                                 ),
-                                tooltip: 'Open menu',
                               ),
                               Expanded(
                                 child: Center(

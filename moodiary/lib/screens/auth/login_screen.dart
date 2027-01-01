@@ -7,6 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../demo/demo_config.dart';
 import '../../demo/demo_widgets.dart';
+import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_widgets.dart';
+import '../../laptop/welcome_frame.dart';
 import '../../services/auth_service.dart';
 import '../../services/push_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
@@ -17,13 +20,17 @@ import '../../utils/user_cache.dart';
 import '../../widgets/google_button.dart';
 import '../app_shell.dart';
 import '../companion/companion_screen.dart';
+import '../legal/legal_screens.dart';
 import '../profile/mbti_test_screen.dart';
 import 'reset_password_screen.dart';
 import 'verify_email_screen.dart';
 
+part 'login_laptop.dart';
+
 const _kPurple = Color(0xFF9B7FDB);
 
-class LoginScreen extends StatefulWidget {
+class LoginScreen extends StatefulWidget
+    implements LaptopFullPage, LaptopWidePage {
   const LoginScreen({super.key, this.startDemo = false});
 
   /// Signs in to the demo account as soon as the screen opens.
@@ -38,6 +45,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLogin = true;
   bool _obscurePasswordSignup = true;
   bool _isLoading = false;
+  String? _error; // Shown in the form on laptops, in a snack bar on phones.
 
   final _emailController = TextEditingController();
   final _nameController = TextEditingController();
@@ -179,6 +187,19 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  void _switchForm() => setState(() {
+    _isLogin = !_isLogin;
+    _error = null;
+  });
+
+  void _togglePassword() => setState(() {
+    if (_isLogin) {
+      _obscurePassword = !_obscurePassword;
+    } else {
+      _obscurePasswordSignup = !_obscurePasswordSignup;
+    }
+  });
+
   Future<void> _submit() async {
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
@@ -189,7 +210,10 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
 
     try {
       var data = _isLogin
@@ -244,6 +268,10 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _showError(String message) {
+    if (LaptopScope.of(context)) {
+      setState(() => _error = message);
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), backgroundColor: Colors.redAccent),
     );
@@ -328,6 +356,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (LaptopScope.of(context)) return _LoginLaptop(login: this);
+
     final primaryText = context.mdPrimaryText;
     final subtleText = context.mdSecondaryText;
     final viewPadding = MediaQuery.of(context).padding;
@@ -526,14 +556,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                       color: subtleText,
                                       size: 20,
                                     ),
-                                    onPressed: () => setState(() {
-                                      if (_isLogin) {
-                                        _obscurePassword = !_obscurePassword;
-                                      } else {
-                                        _obscurePasswordSignup =
-                                            !_obscurePasswordSignup;
-                                      }
-                                    }),
+                                    onPressed: _togglePassword,
                                   ),
                                 ),
                           ),
@@ -599,6 +622,11 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                           ],
+                          // Google can create an account from either form.
+                          if (!_isLogin || kGoogleSignIn) ...[
+                            const SizedBox(height: 16),
+                            Center(child: _buildLegalNotice(subtleText)),
+                          ],
                           SizedBox(height: sectionGap),
                           // Sign up link
                           Row(
@@ -611,8 +639,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 style: TextStyle(color: subtleText),
                               ),
                               GestureDetector(
-                                onTap: () =>
-                                    setState(() => _isLogin = !_isLogin),
+                                onTap: _switchForm,
                                 child: Text(
                                   _isLogin ? 'Sign up' : 'Log in',
                                   style: const TextStyle(
@@ -633,20 +660,55 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
           // Back button — must be last in Stack to receive touches
-          Positioned(
-            top: MediaQuery.of(context).padding.top + 8,
-            left: 8,
-            child: IconButton(
-              icon: const Icon(
-                Icons.arrow_back_ios,
-                color: Color(0xFF888888),
-                size: 20,
+          // A laptop window made narrow has no slides to go back to.
+          if (Navigator.of(context).canPop())
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 8,
+              left: 8,
+              child: IconButton(
+                icon: const Icon(
+                  Icons.arrow_back_ios,
+                  color: Color(0xFF888888),
+                  size: 20,
+                ),
+                onPressed: () => Navigator.of(context).pop(),
               ),
-              onPressed: () => Navigator.of(context).pop(),
             ),
-          ),
         ],
       ),
+    );
+  }
+
+  Widget _buildLegalNotice(Color? color) {
+    final style = TextStyle(
+      // Buttons ignore the app's font unless it is named; phones are as is.
+      fontFamily: LaptopScope.of(context)
+          ? Theme.of(context).textTheme.bodySmall?.fontFamily
+          : null,
+      color: color,
+      fontSize: 13,
+    );
+    Widget link(String label, Widget page) => TextButton(
+      onPressed: () => Navigator.of(context).push(FadeSlideRoute(page: page)),
+      style: TextButton.styleFrom(
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        minimumSize: const Size(0, 32),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        textStyle: style.copyWith(decoration: TextDecoration.underline),
+      ),
+      child: Text(label),
+    );
+
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text('By creating an account, you agree to the', style: style),
+        link('Terms of Service', const TermsOfServiceScreen()),
+        Text('and', style: style),
+        link('Privacy Policy', const PrivacyPolicyScreen()),
+      ],
     );
   }
 

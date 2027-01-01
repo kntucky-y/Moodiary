@@ -52,14 +52,17 @@ Json buildMoodLog({
   required String id,
   required String userId,
   required String dateKey,
-  required int moodLevel,
+  required int? moodLevel,
   required List<String> activities,
   required int activityScore,
   required int taskScore,
+  List<Json> completedTasks = const [],
   required String createdAt,
   String? updatedAt,
 }) {
-  final moodLevelScore = kMoodLevelPoints[(moodLevel - 1).clamp(0, 4)];
+  final moodLevelScore = moodLevel == null
+      ? 0
+      : kMoodLevelPoints[(moodLevel - 1).clamp(0, 4)];
   final moodScore = moodLevelScore + activityScore;
   return {
     '_id': id,
@@ -74,6 +77,7 @@ Json buildMoodLog({
     'moodScore': moodScore,
     'score': moodScore + taskScore,
     'taskScore': taskScore,
+    'completedTasks': completedTasks,
     'updatedAt': updatedAt ?? createdAt,
   };
 }

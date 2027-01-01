@@ -3,8 +3,9 @@
 const describeError = (err) => ({
   name: err.name,
   code: err.code,
+  status: err.status,
   fields: err.errors && Object.keys(err.errors),
-  at: String(err.stack).split('\n').filter((line) => /^\s+at /.test(line)).slice(0, 5),
+  at: String(err.stack).split('\n').filter((line) => /^\s+at .*:\d+:\d+\)?$/.test(line)).slice(0, 5),
 });
 
 // Our own errors carry a status and a message meant for people. Anything else
@@ -15,4 +16,4 @@ const sendError = (res, err) => {
   return res.status(500).json({ error: 'Something went wrong. Please try again.' });
 };
 
-module.exports = { sendError };
+module.exports = { describeError, sendError };

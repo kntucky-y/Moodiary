@@ -1,11 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../laptop/drafts.dart';
+import '../../laptop/laptop_detail.dart';
+import '../../laptop/laptop_frame.dart';
+import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_split.dart';
+import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
@@ -23,6 +30,8 @@ import '../calendar/calendar_screen.dart';
 import '../companion/companion_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../settings/settings_screen.dart';
+
+part 'journal_laptop.dart';
 
 const _kPurple = Color(0xFFA076F9);
 const _kSubtle = Color(0xFF8A8A8D);
@@ -66,12 +75,55 @@ class _JournalEntry {
   );
 }
 
+/// Saves a page. Answers what went wrong, or null.
+Future<String?> _savePage(JournalPage page, String? token) async {
+  final written = page.written;
+  final title = page.title.text.trim();
+  final content = page.content.text.trim();
+  if (title.isEmpty || content.isEmpty) {
+    return 'Please fill in both title and content.';
+  }
+  try {
+    final body = jsonEncode({
+      'title': title,
+      'content': content,
+      'tag': page.tag,
+    });
+    final headers = {
+      'Content-Type': 'application/json',
+      if (token != null) 'Authorization': 'Bearer $token',
+    };
+    final resp = page.entryId != null
+        ? await http.put(
+            Uri.parse('$_kBaseUrl/api/journal/${page.entryId}'),
+            headers: headers,
+            body: body,
+          )
+        : await http.post(
+            Uri.parse('$_kBaseUrl/api/journal'),
+            headers: headers,
+            body: body,
+          );
+    if (resp.statusCode != 200 && resp.statusCode != 201) {
+      return 'Failed to save: ${resp.body}';
+    }
+    page.entryId = (jsonDecode(resp.body) as Map)['_id'] as String?;
+    page.markSaved(written);
+    return null;
+  } catch (e) {
+    return 'Error: $e';
+  }
+}
+
 // ─── JournalScreen ────────────────────────────────────────────────────────────
-class JournalScreen extends StatefulWidget {
+class JournalScreen extends StatefulWidget implements LaptopWidePage {
   final String userName;
   final int companionId;
   final String companionName;
   final bool showTopNav;
+
+  /// Opens a blank page straight away.
+  final bool startWriting;
 
   const JournalScreen({
     super.key,
@@ -79,13 +131,15 @@ class JournalScreen extends StatefulWidget {
     required this.companionId,
     required this.companionName,
     this.showTopNav = true,
+    this.startWriting = false,
   });
 
   @override
   State<JournalScreen> createState() => _JournalScreenState();
 }
 
-class _JournalScreenState extends State<JournalScreen> with RouteAware {
+class _JournalScreenState extends State<JournalScreen>
+    with RouteAware, LaptopDetail<JournalScreen> {
   List<_JournalEntry> _activeEntries = [];
   List<_JournalEntry> _archivedEntries = [];
   bool _loading = true;
@@ -96,6 +150,39 @@ class _JournalScreenState extends State<JournalScreen> with RouteAware {
   final Set<String> _workingIds = <String>{};
   bool _activeLoaded = false;
   bool _archivedLoaded = false;
+  bool _saving = false;
+
+  @override
+  MoodiaryTab get section => MoodiaryTab.journal;
+
+  @override
+  Widget? get detailPage {
+    final page = Drafts.journal;
+    return page == null
+        ? null
+        : _JournalEditorScreen(
+            token: _token,
+            page: page,
+            onSaved: _refreshEntries,
+          );
+  }
+
+  @override
+  void detailClosed() => _open(null);
+
+  @override
+  bool backFromDetail() {
+    if (Drafts.journal == null) return false;
+    _leavePage().then((left) {
+      if (left && mounted) _open(null);
+    });
+    return true;
+  }
+
+  void _open(JournalPage? page) {
+    setState(() => Drafts.journal = page);
+    syncDetail();
+  }
 
   @override
   void initState() {
@@ -125,6 +212,10 @@ class _JournalScreenState extends State<JournalScreen> with RouteAware {
 
   Future<void> _init() async {
     _token = await SessionStore.instance.readToken();
+    // A new page that is still unsaved is today's entry already.
+    final draft = Drafts.journal;
+    final writing = draft != null && draft.entryId == null && draft.unsaved;
+    if (widget.startWriting && mounted && !writing) unawaited(_openEditor());
     await _fetchEntries(archived: false, force: true);
   }
 
@@ -271,6 +362,8 @@ class _JournalScreenState extends State<JournalScreen> with RouteAware {
 
   Future<void> _archiveEntry(_JournalEntry entry) async {
     if (_token == null) return;
+    final open = Drafts.journal?.entryId == entry.id;
+    if (open && !await _leavePage()) return;
     final shouldArchive = await _confirmAction(
       title: 'Archive journal?',
       message: 'This will move it to Archive and you can recover it later.',
@@ -290,6 +383,7 @@ class _JournalScreenState extends State<JournalScreen> with RouteAware {
         final archivedJson = payload['entry'];
         setState(() {
           _activeEntries.removeWhere((e) => e.id == entry.id);
+          if (Drafts.journal?.entryId == entry.id) Drafts.journal = null;
           if (archivedJson is Map<String, dynamic>) {
             final archivedEntry = _JournalEntry.fromJson(archivedJson);
             _archivedEntries.removeWhere((e) => e.id == archivedEntry.id);
@@ -399,21 +493,44 @@ class _JournalScreenState extends State<JournalScreen> with RouteAware {
 
   Future<void> _openEditor({_JournalEntry? existing}) async {
     setState(() => _fabExpanded = false);
-    final result = await Navigator.of(context).push<bool>(
-      FadeSlideRoute(
-        page: _JournalEditorScreen(
-          token: _token,
-          companionId: widget.companionId,
-          existing: existing,
-        ),
-      ),
+    final openId = Drafts.journal?.entryId;
+    if (existing != null && existing.id == openId) return;
+    if (!await _leavePage() || !mounted) return;
+    _open(
+      existing == null
+          ? JournalPage()
+          : JournalPage(
+              entryId: existing.id,
+              date: existing.createdAt,
+              title: existing.title,
+              content: existing.content,
+              tag: existing.tag,
+            ),
     );
-    if (result == true) {
-      await _fetchEntries(archived: false, force: true);
-      if (_showArchived) {
-        await _fetchEntries(archived: true, force: true);
-      }
-    }
+  }
+
+  /// Asks what to do with unsaved changes. False means stay on the page.
+  Future<bool> _leavePage() async {
+    if (!Drafts.unsavedJournal) return true;
+    final save = await askToSave(context, 'Save this page?');
+    if (save == null || !mounted) return false;
+    return !save || await _saveOpenPage();
+  }
+
+  void _chooseTag(String tag) => setState(() => Drafts.journal?.tag = tag);
+
+  Future<bool> _saveOpenPage() async {
+    final page = Drafts.journal;
+    if (page == null || _saving) return false;
+    setState(() => _saving = true);
+    final problem = await _savePage(page, _token);
+    if (!mounted) return problem == null;
+    setState(() => _saving = false);
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(problem ?? 'Page saved.')));
+    if (problem == null) await _refreshEntries();
+    return problem == null;
   }
 
   String _formatDate(DateTime dt) {
@@ -463,6 +580,7 @@ class _JournalScreenState extends State<JournalScreen> with RouteAware {
 
   @override
   Widget build(BuildContext context) {
+    if (LaptopScope.of(context)) return _JournalLaptop(page: this);
     final shownEntries = _showArchived ? _archivedEntries : _activeEntries;
     final primaryText = context.mdPrimaryText;
     return Scaffold(
@@ -480,12 +598,14 @@ class _JournalScreenState extends State<JournalScreen> with RouteAware {
                       children: [
                         Row(
                           children: [
-                            GestureDetector(
-                              onTap: _openSidebar,
-                              child: Icon(
-                                Icons.menu,
-                                size: 26,
-                                color: primaryText,
+                            PhoneOnly(
+                              child: GestureDetector(
+                                onTap: _openSidebar,
+                                child: Icon(
+                                  Icons.menu,
+                                  size: 26,
+                                  color: primaryText,
+                                ),
                               ),
                             ),
                             const Spacer(),
@@ -999,13 +1119,13 @@ class _EntryCard extends StatelessWidget {
 // ─── Journal Editor Screen ────────────────────────────────────────────────────
 class _JournalEditorScreen extends StatefulWidget {
   final String? token;
-  final int companionId;
-  final _JournalEntry? existing;
+  final JournalPage page;
+  final VoidCallback onSaved;
 
   const _JournalEditorScreen({
     required this.token,
-    required this.companionId,
-    this.existing,
+    required this.page,
+    required this.onSaved,
   });
 
   @override
@@ -1013,78 +1133,21 @@ class _JournalEditorScreen extends StatefulWidget {
 }
 
 class _JournalEditorScreenState extends State<_JournalEditorScreen> {
-  late final TextEditingController _titleCtrl;
-  late final TextEditingController _bodyCtrl;
-  String _selectedTag = 'okay';
   bool _saving = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _titleCtrl = TextEditingController(text: widget.existing?.title ?? '');
-    _bodyCtrl = TextEditingController(text: widget.existing?.content ?? '');
-    _selectedTag = widget.existing?.tag ?? 'okay';
-  }
-
-  @override
-  void dispose() {
-    _titleCtrl.dispose();
-    _bodyCtrl.dispose();
-    super.dispose();
-  }
-
   Future<void> _save() async {
-    final title = _titleCtrl.text.trim();
-    final content = _bodyCtrl.text.trim();
-    if (title.isEmpty || content.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill in both title and content.')),
-      );
+    setState(() => _saving = true);
+    final problem = await _savePage(widget.page, widget.token);
+    if (problem == null) widget.onSaved();
+    if (!mounted) return;
+    if (problem == null) {
+      Navigator.of(context).pop();
       return;
     }
-    setState(() => _saving = true);
-    try {
-      final body = jsonEncode({
-        'title': title,
-        'content': content,
-        'tag': _selectedTag,
-      });
-      final headers = {
-        'Content-Type': 'application/json',
-        if (widget.token != null) 'Authorization': 'Bearer ${widget.token}',
-      };
-      http.Response resp;
-      if (widget.existing != null) {
-        resp = await http.put(
-          Uri.parse('$_kBaseUrl/api/journal/${widget.existing!.id}'),
-          headers: headers,
-          body: body,
-        );
-      } else {
-        resp = await http.post(
-          Uri.parse('$_kBaseUrl/api/journal'),
-          headers: headers,
-          body: body,
-        );
-      }
-      if (mounted) {
-        if (resp.statusCode == 200 || resp.statusCode == 201) {
-          Navigator.of(context).pop(true);
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Failed to save: ${resp.body}')),
-          );
-          setState(() => _saving = false);
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error: $e')));
-        setState(() => _saving = false);
-      }
-    }
+    setState(() => _saving = false);
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(problem)));
   }
 
   @override
@@ -1102,7 +1165,7 @@ class _JournalEditorScreenState extends State<_JournalEditorScreen> {
               child: Row(
                 children: [
                   GestureDetector(
-                    onTap: () => Navigator.of(context).pop(false),
+                    onTap: () => Navigator.of(context).pop(),
                     child: Icon(
                       Icons.arrow_back_ios_new_rounded,
                       size: 24,
@@ -1147,7 +1210,7 @@ class _JournalEditorScreenState extends State<_JournalEditorScreen> {
                 child: Column(
                   children: [
                     TextField(
-                      controller: _titleCtrl,
+                      controller: widget.page.title,
                       style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.bold,
@@ -1167,7 +1230,7 @@ class _JournalEditorScreenState extends State<_JournalEditorScreen> {
                     ),
                     Expanded(
                       child: TextField(
-                        controller: _bodyCtrl,
+                        controller: widget.page.content,
                         maxLines: null,
                         expands: true,
                         style: TextStyle(
@@ -1193,8 +1256,8 @@ class _JournalEditorScreenState extends State<_JournalEditorScreen> {
             ),
             // ── Tag picker ───────────────────────────────────────────────────
             _TagPicker(
-              selected: _selectedTag,
-              onSelect: (tag) => setState(() => _selectedTag = tag),
+              selected: widget.page.tag,
+              onSelect: (tag) => setState(() => widget.page.tag = tag),
             ),
             SizedBox(height: MediaQuery.of(context).padding.bottom + 4),
           ],

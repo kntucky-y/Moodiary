@@ -5,6 +5,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import '../demo/demo_config.dart';
 import '../demo/demo_realtime.dart';
+import '../laptop/laptop_nav.dart';
 import '../utils/in_app_notifications.dart';
 import 'auth_service.dart';
 import 'local_notifications_service.dart';
@@ -104,11 +105,13 @@ class RealtimeNotifications {
         payload['text'] as String? ??
         'You have a new update.';
     final icon = _iconFor(type);
-    InAppNotifications.instance.show(
-      title: title,
-      message: message,
-      icon: icon,
-    );
+    if (!LaptopNav.instance.isReading(payload['friendshipId'])) {
+      InAppNotifications.instance.show(
+        title: title,
+        message: message,
+        icon: icon,
+      );
+    }
     LocalNotificationsService.instance.showInstant(
       title: title,
       message: message,
