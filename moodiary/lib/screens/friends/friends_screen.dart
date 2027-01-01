@@ -22,6 +22,7 @@ import '../../widgets/folding.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/loading_shapes.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/page_note.dart';
 import '../../widgets/phone_header.dart';
 import '../../widgets/user_profile_popup.dart';
 import '../app_shell.dart';
@@ -53,6 +54,7 @@ class FriendsScreen extends StatefulWidget implements LaptopWidePage {
 class _FriendsScreenState extends State<FriendsScreen>
     with LaptopDetail<FriendsScreen> {
   bool _loading = true;
+  bool _failed = false;
   String? _token;
   late String _currentUserName;
   List<_FriendSummary> _friends = [];
@@ -338,16 +340,25 @@ class _FriendsScreenState extends State<FriendsScreen>
           _incoming = incoming;
           _outgoing = outgoing;
           _loading = false;
+          _failed = false;
         });
         await _saveFriendsCache();
       } else {
-        setState(() => _loading = false);
+        _loadFailed();
       }
-    } on TimeoutException {
-      setState(() => _loading = false);
     } catch (_) {
-      setState(() => _loading = false);
+      if (mounted) _loadFailed();
     }
+  }
+
+  void _loadFailed() => setState(() {
+    _loading = false;
+    _failed = true;
+  });
+
+  void _retry() {
+    setState(() => _loading = true);
+    _loadFriends();
   }
 
   Future<void> _acceptRequest(String id) async {
@@ -412,7 +423,7 @@ class _FriendsScreenState extends State<FriendsScreen>
       } else {
         final message = _responseErrorMessage(
           resp,
-          fallback: 'Unable to remove friend',
+          fallback: 'Could not remove this friend.',
         );
         if (!mounted) return;
         showProblem(message);
@@ -487,7 +498,7 @@ class _FriendsScreenState extends State<FriendsScreen>
       }
       final message = _responseErrorMessage(
         resp,
-        fallback: 'Unable to update relationship',
+        fallback: 'Could not save this change.',
       );
       if (!mounted) return;
       showProblem(message);
@@ -533,7 +544,7 @@ class _FriendsScreenState extends State<FriendsScreen>
 
   String _responseErrorMessage(http.Response resp, {required String fallback}) {
     if (resp.body.isEmpty) {
-      return '$fallback (${resp.statusCode})';
+      return fallback;
     }
     try {
       final decoded = jsonDecode(resp.body);
@@ -546,7 +557,7 @@ class _FriendsScreenState extends State<FriendsScreen>
     } catch (_) {
       // Ignore parsing issues and fall back to generic copy.
     }
-    return '$fallback (${resp.statusCode})';
+    return fallback;
   }
 
   void _openAddFriendSheet() => _open(findFriends: true);

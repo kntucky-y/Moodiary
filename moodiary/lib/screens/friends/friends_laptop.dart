@@ -37,14 +37,7 @@ class _BuddiesLaptop extends StatelessWidget with _Requests {
                 Folding(children: [...page._outgoing.map(_sent)]),
                 if (page._incoming.isNotEmpty || page._outgoing.isNotEmpty)
                   const SizedBox(height: 16),
-                if (page._friends.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      'No buddies yet. Find friends to start a chat.',
-                      style: laptopMuted(context),
-                    ),
-                  ),
+                if (page._friends.isEmpty) _BuddiesNote(page: page),
                 Folding(
                   children: [
                     for (final friend in page._friends)
@@ -174,25 +167,7 @@ class _BuddiesPhone extends StatelessWidget with _Requests {
                         ...page._outgoing.map(_sent),
                       ]),
                     if (page._friends.isEmpty)
-                      GlassContainer(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          spacing: 12,
-                          children: [
-                            const Drawing(asset: 'assets/love.png', size: 72),
-                            Text(
-                              'No buddies yet. Find friends to start a chat.',
-                              textAlign: TextAlign.center,
-                              style: laptopMuted(context),
-                            ),
-                            LaptopButton(
-                              label: 'Find friends',
-                              primary: true,
-                              onPressed: page._openAddFriendSheet,
-                            ),
-                          ],
-                        ),
-                      )
+                      _BuddiesNote(page: page)
                     else
                       _group(
                         page._incoming.isEmpty && page._outgoing.isEmpty
@@ -217,6 +192,23 @@ class _BuddiesPhone extends StatelessWidget with _Requests {
             ),
     ),
   );
+}
+
+/// Shown in place of the buddies when there are none.
+class _BuddiesNote extends StatelessWidget {
+  const _BuddiesNote({required this.page});
+
+  final _FriendsScreenState page;
+
+  @override
+  Widget build(BuildContext context) => page._failed
+      ? LoadFailed(what: 'your buddies', onRetry: page._retry)
+      : PageNote(
+          asset: 'assets/love.png',
+          text: 'No buddies yet. Find friends to start a chat.',
+          action: 'Find friends',
+          onAction: page._openAddFriendSheet,
+        );
 }
 
 class _ListHeading extends StatelessWidget {
