@@ -674,7 +674,23 @@ class DemoBackend {
       const [],
     ).map((e) => e.toString()).toList();
     final activityScore = pick<num>('activityScore', 0).toInt();
-    final taskScore = pick<num>('taskScore', 0).toInt();
+    var taskScore = pick<num>('taskScore', 0).toInt();
+    final completedTasks = [
+      ...(existing?['completedTasks'] as List? ?? const []).whereType<Json>(),
+    ];
+    final task = req.body['task'];
+    if (task is Map) {
+      final saved = completedTasks
+          .where((t) => t['title'] == task['title'])
+          .firstOrNull;
+      if (task['done'] == true && saved == null) {
+        completedTasks.add({'title': task['title'], 'points': task['points']});
+        taskScore += (task['points'] as num).toInt();
+      } else if (task['done'] == false && saved != null) {
+        completedTasks.remove(saved);
+        taskScore -= (saved['points'] as num).toInt();
+      }
+    }
     final now = isoNow();
     final log = buildMoodLog(
       id: (existing?['_id'] as String?) ?? newObjectId(),
@@ -684,6 +700,7 @@ class DemoBackend {
       activities: activities,
       activityScore: activityScore,
       taskScore: taskScore,
+      completedTasks: completedTasks,
       createdAt: (existing?['createdAt'] as String?) ?? now,
       updatedAt: now,
     );

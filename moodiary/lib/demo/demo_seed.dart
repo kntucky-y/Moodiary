@@ -56,6 +56,7 @@ Json buildMoodLog({
   required List<String> activities,
   required int activityScore,
   required int taskScore,
+  List<Json> completedTasks = const [],
   required String createdAt,
   String? updatedAt,
 }) {
@@ -76,6 +77,7 @@ Json buildMoodLog({
     'moodScore': moodScore,
     'score': moodScore + taskScore,
     'taskScore': taskScore,
+    'completedTasks': completedTasks,
     'updatedAt': updatedAt ?? createdAt,
   };
 }
