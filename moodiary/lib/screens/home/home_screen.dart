@@ -754,7 +754,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (token == null) {
       if (mounted) {
         setState(() {
-          _analysisError = 'Please log in to analyze your mood.';
+          _analysisError = 'Log in to look at your mood.';
           _analysisLoading = false;
         });
       }
@@ -799,7 +799,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _analysisError = e.toString();
+        _analysisError = plainReason(
+          e,
+          'Could not look at your mood right now. Please try again.',
+        );
         _analysisLoading = false;
       });
     }
