@@ -13,8 +13,12 @@ void main() {
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    Actions.invoke(
+      tester.element(find.text('Card')),
+      const ButtonActivateIntent(),
+    );
     await tester.tap(find.text('Card'));
     await tester.pumpAndSettle();
-    expect(taps, 2);
+    expect(taps, 3);
   });
 }

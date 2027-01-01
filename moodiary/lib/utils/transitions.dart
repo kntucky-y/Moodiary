@@ -120,13 +120,16 @@ class _TapScaleState extends State<TapScale>
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (_) => widget.onTap?.call(),
         ),
+        // Browsers send Enter as this one.
+        ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+          onInvoke: (_) => widget.onTap?.call(),
+        ),
       },
       child: GestureDetector(
         onTapDown: (_) => _ctrl.forward(),
-        onTapUp: (_) {
-          _ctrl.reverse();
-          widget.onTap?.call();
-        },
+        onTapUp: (_) => _ctrl.reverse(),
+        // Also what lets screen readers press the card.
+        onTap: widget.onTap,
         onTapCancel: () => _ctrl.reverse(),
         child: ScaleTransition(
           scale: _scaleAnim,
