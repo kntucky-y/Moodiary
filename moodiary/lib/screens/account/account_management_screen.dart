@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_page.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/push_notifications_service.dart';
@@ -15,7 +17,7 @@ import '../../widgets/google_button.dart';
 import '../app_shell.dart';
 import '../onboarding/onboarding_screen.dart';
 
-class AccountManagementScreen extends StatefulWidget {
+class AccountManagementScreen extends StatefulWidget implements LaptopWidePage {
   const AccountManagementScreen({super.key});
 
   @override
@@ -289,6 +291,237 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final password = [
+      // Change Password Section
+      Text('Change Password', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 16),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Current Password
+              TextField(
+                controller: _currentPasswordController,
+                obscureText: !_showCurrentPassword,
+                decoration: InputDecoration(
+                  labelText: 'Current Password',
+                  hintText: 'Enter your current password',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _showCurrentPassword
+                          ? Icons.visibility_off
+                          : Icons.visibility,
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _showCurrentPassword = !_showCurrentPassword;
+                      });
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // New Password
+              TextField(
+                controller: _newPasswordController,
+                obscureText: !_showNewPassword,
+                decoration: InputDecoration(
+                  labelText: 'New Password',
+                  hintText: 'Enter your new password (min 8 characters)',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _showNewPassword
+                          ? Icons.visibility_off
+                          : Icons.visibility,
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _showNewPassword = !_showNewPassword;
+                      });
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Confirm Password
+              TextField(
+                controller: _confirmPasswordController,
+                obscureText: !_showConfirmPassword,
+                decoration: InputDecoration(
+                  labelText: 'Confirm Password',
+                  hintText: 'Re-enter your new password',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _showConfirmPassword
+                          ? Icons.visibility_off
+                          : Icons.visibility,
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _showConfirmPassword = !_showConfirmPassword;
+                      });
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              // Change Password Button
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _isChangingPassword ? null : _changePassword,
+                  child: _isChangingPassword
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Change Password'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ];
+    final safety = [
+      Text('Safety Controls', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 16),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    'Blocked Users',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    onPressed: _loadingSafetyLists ? null : _loadSafetyLists,
+                    tooltip: LaptopScope.of(context) ? 'Refresh' : null,
+                    icon: const Icon(Icons.refresh),
+                  ),
+                ],
+              ),
+              if (_loadingSafetyLists)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: LinearProgressIndicator(),
+                ),
+              if (_blockedUsers.isEmpty)
+                const Text('No blocked users.')
+              else
+                ..._blockedUsers.map(
+                  (user) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text((user['name'] as String?) ?? 'User'),
+                    trailing: _allowAgain('Unblock', user, _unblockUser),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              Text(
+                'Muted Users',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              if (_mutedUsers.isEmpty)
+                const Text('No muted users.')
+              else
+                ..._mutedUsers.map(
+                  (user) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text((user['name'] as String?) ?? 'User'),
+                    trailing: _allowAgain('Unmute', user, _unmuteUser),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ];
+    final danger = [
+      // Danger Zone
+      Text(
+        'Danger Zone',
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+          color: Theme.of(context).colorScheme.error,
+        ),
+      ),
+      const SizedBox(height: 16),
+
+      // Delete Account
+      Card(
+        color: Theme.of(context).colorScheme.errorContainer,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Delete Account',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.error,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Permanently delete your account and all associated data. This action cannot be undone.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onErrorContainer,
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _deleteAccount,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Theme.of(context).colorScheme.error,
+                    foregroundColor: Theme.of(context).colorScheme.onError,
+                  ),
+                  child: const Text('Delete My Account'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ];
+
+    if (LaptopScope.of(context)) {
+      Widget section(List<Widget> parts) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: parts,
+      );
+      return LaptopPage(
+        title: 'Account management',
+        children: [
+          LaptopColumns(
+            left: [section(password)],
+            right: [section(safety), section(danger)],
+          ),
+        ],
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('Account Management'), elevation: 0),
       body: SingleChildScrollView(
@@ -296,244 +529,36 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Change Password Section
-            Text(
-              'Change Password',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Current Password
-                    TextField(
-                      controller: _currentPasswordController,
-                      obscureText: !_showCurrentPassword,
-                      decoration: InputDecoration(
-                        labelText: 'Current Password',
-                        hintText: 'Enter your current password',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            _showCurrentPassword
-                                ? Icons.visibility_off
-                                : Icons.visibility,
-                          ),
-                          onPressed: () {
-                            setState(() {
-                              _showCurrentPassword = !_showCurrentPassword;
-                            });
-                          },
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // New Password
-                    TextField(
-                      controller: _newPasswordController,
-                      obscureText: !_showNewPassword,
-                      decoration: InputDecoration(
-                        labelText: 'New Password',
-                        hintText: 'Enter your new password (min 8 characters)',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            _showNewPassword
-                                ? Icons.visibility_off
-                                : Icons.visibility,
-                          ),
-                          onPressed: () {
-                            setState(() {
-                              _showNewPassword = !_showNewPassword;
-                            });
-                          },
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Confirm Password
-                    TextField(
-                      controller: _confirmPasswordController,
-                      obscureText: !_showConfirmPassword,
-                      decoration: InputDecoration(
-                        labelText: 'Confirm Password',
-                        hintText: 'Re-enter your new password',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            _showConfirmPassword
-                                ? Icons.visibility_off
-                                : Icons.visibility,
-                          ),
-                          onPressed: () {
-                            setState(() {
-                              _showConfirmPassword = !_showConfirmPassword;
-                            });
-                          },
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Change Password Button
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: _isChangingPassword ? null : _changePassword,
-                        child: _isChangingPassword
-                            ? const SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Text('Change Password'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            ...password,
             const SizedBox(height: 32),
-
-            Text(
-              'Safety Controls',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          'Blocked Users',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const Spacer(),
-                        IconButton(
-                          onPressed: _loadingSafetyLists
-                              ? null
-                              : _loadSafetyLists,
-                          icon: const Icon(Icons.refresh),
-                        ),
-                      ],
-                    ),
-                    if (_loadingSafetyLists)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
-                        child: LinearProgressIndicator(),
-                      ),
-                    if (_blockedUsers.isEmpty)
-                      const Text('No blocked users.')
-                    else
-                      ..._blockedUsers.map(
-                        (user) => ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text((user['name'] as String?) ?? 'User'),
-                          trailing: TextButton(
-                            onPressed: () => _unblockUser(
-                              (user['_id'] ?? user['id']).toString(),
-                            ),
-                            child: const Text('Unblock'),
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Muted Users',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    if (_mutedUsers.isEmpty)
-                      const Text('No muted users.')
-                    else
-                      ..._mutedUsers.map(
-                        (user) => ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text((user['name'] as String?) ?? 'User'),
-                          trailing: TextButton(
-                            onPressed: () => _unmuteUser(
-                              (user['_id'] ?? user['id']).toString(),
-                            ),
-                            child: const Text('Unmute'),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
+            ...safety,
             const SizedBox(height: 32),
-
-            // Danger Zone
-            Text(
-              'Danger Zone',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                color: Theme.of(context).colorScheme.error,
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Delete Account
-            Card(
-              color: Theme.of(context).colorScheme.errorContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Delete Account',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.error,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Permanently delete your account and all associated data. This action cannot be undone.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onErrorContainer,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: _deleteAccount,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Theme.of(context).colorScheme.error,
-                          foregroundColor: Theme.of(
-                            context,
-                          ).colorScheme.onError,
-                        ),
-                        child: const Text('Delete My Account'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            ...danger,
           ],
         ),
       ),
     );
+  }
+
+  /// Unblocks or unmutes someone.
+  Widget _allowAgain(
+    String label,
+    Map<String, dynamic> user,
+    Future<void> Function(String id) action,
+  ) {
+    void onPressed() => action((user['_id'] ?? user['id']).toString());
+    return LaptopScope.of(context)
+        ? IconButton(
+            onPressed: onPressed,
+            tooltip: '$label ${(user['name'] as String?) ?? 'user'}',
+            icon: Icon(
+              label == 'Unblock'
+                  ? Icons.lock_open_rounded
+                  : Icons.volume_up_outlined,
+              size: 20,
+            ),
+          )
+        : TextButton(onPressed: onPressed, child: Text(label));
   }
 }
 
