@@ -7,5 +7,5 @@ external set _onBeforeUnload(JSFunction handler);
 void warnBeforeLeaving(bool Function() unsaved) {
   // Browsers show their own words; any returned text makes them ask.
   _onBeforeUnload =
-      ((JSAny? _) => unsaved() ? 'Unsaved journal page'.toJS : null).toJS;
+      ((JSAny? _) => unsaved() ? 'Unsaved changes'.toJS : null).toJS;
 }

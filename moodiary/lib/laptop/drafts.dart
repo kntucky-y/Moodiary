@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 /// Text people are still writing. It is kept in memory only, until the page is
@@ -9,11 +10,17 @@ abstract final class Drafts {
   /// The open journal page.
   static JournalPage? journal;
 
+  /// The day whose mood is open in Calendar.
+  static MoodDraft? mood;
+
   static bool get unsavedJournal => journal?.unsaved ?? false;
+  static bool get unsavedMood => mood?.unsaved ?? false;
+  static bool get unsaved => unsavedJournal || unsavedMood;
 
   static void clear() {
     texts.clear();
     journal = null;
+    mood = null;
   }
 }
 
@@ -63,4 +70,27 @@ class JournalPage {
 
   /// Takes what was sent, since people keep typing while it saves.
   void markSaved((String, String, String) sent) => _saved = sent;
+}
+
+/// A day's mood and activities while they are being chosen.
+class MoodDraft {
+  MoodDraft(this.day, {this.level = 0, Iterable<String> activities = const []})
+    : activities = {...activities} {
+    markSaved(chosen);
+  }
+
+  final DateTime day;
+
+  /// From 1 to 5, or 0 until a mood is chosen.
+  int level;
+  final Set<String> activities;
+  late (int, Set<String>) _saved;
+
+  /// What is chosen now.
+  (int, Set<String>) get chosen => (level, {...activities});
+
+  bool get unsaved => level != _saved.$1 || !setEquals(activities, _saved.$2);
+
+  /// Takes what was sent, since people keep choosing while it saves.
+  void markSaved((int, Set<String>) sent) => _saved = sent;
 }

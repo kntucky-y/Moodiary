@@ -78,7 +78,7 @@ Future<void> _run() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ThemeController.instance.load();
   connectHostPage(ThemeController.instance);
-  if (!kDemoMode) warnBeforeLeaving(() => Drafts.unsavedJournal);
+  if (!kDemoMode) warnBeforeLeaving(() => Drafts.unsaved);
   await DataSaverMode.load();
   InAppNotifications.instance.configure(_rootNavigatorKey);
   final startupRoute = _resolveStartupResetRoute(Uri.base);

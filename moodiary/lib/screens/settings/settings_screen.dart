@@ -112,13 +112,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   // On phones, the slide-out menu has its own Log out.
   Future<void> _confirmAndLogOut() async {
+    final unsaved = [
+      if (Drafts.unsavedJournal) 'your journal page',
+      if (Drafts.unsavedMood) 'your mood',
+    ].join(' and ');
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Log out?'),
         content: Text(
-          Drafts.unsavedJournal
-              ? 'Your open journal page is not saved. Logging out deletes it.'
+          unsaved.isNotEmpty
+              ? 'Not saved yet: $unsaved. Logging out deletes what you changed.'
               : 'Are you sure you want to log out? You can sign in again anytime.',
         ),
         actions: [
