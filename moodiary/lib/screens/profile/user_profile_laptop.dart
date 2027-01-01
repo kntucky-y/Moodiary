@@ -20,22 +20,7 @@ class _ProfileLaptop extends StatelessWidget {
             if (loading)
               const LoadingShapes()
             else
-              Row(
-                spacing: 8,
-                children: [
-                  Flexible(
-                    child: Text(
-                      'Your profile could not load.',
-                      style: laptopMuted(context),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: page._loadProfile,
-                    tooltip: 'Try again',
-                    icon: const Icon(Icons.refresh_rounded, size: 20),
-                  ),
-                ],
-              ),
+              LoadFailed(what: 'your profile', onRetry: page._loadProfile),
           ],
         );
       }
@@ -389,10 +374,12 @@ class _MbtiCard extends StatelessWidget {
                     style: laptopMuted(context),
                   ),
                 ),
-                Text(
-                  '${entry['createdAt'] ?? ''}'.split('T').first,
-                  style: laptopMuted(context),
-                ),
+                Text(switch (DateTime.tryParse('${entry['createdAt']}')) {
+                  final date? => MaterialLocalizations.of(
+                    context,
+                  ).formatShortDate(date.toLocal()),
+                  null => '',
+                }, style: laptopMuted(context)),
               ],
             ),
           ),
@@ -413,26 +400,37 @@ class _PostsCard extends StatelessWidget {
       children: [
         const LaptopHeading('Your forum posts'),
         if (posts.isEmpty)
-          Text('No public forum posts yet.', style: laptopMuted(context)),
+          Text('No forum posts yet.', style: laptopMuted(context)),
         for (final post in posts)
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  post['title'] as String? ?? 'Untitled post',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: laptopStrong(context),
+          Semantics(
+            button: true,
+            child: InkWell(
+              onTap: () =>
+                  LaptopNav.instance.openPost('${post['id'] ?? post['_id']}'),
+              borderRadius: BorderRadius.circular(context.mdRadiusSm),
+              focusColor: Colors.transparent,
+              child: FocusRing(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        post['title'] as String? ?? 'Untitled post',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: laptopStrong(context),
+                      ),
+                      Text(
+                        post['content'] as String? ?? '',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: laptopMuted(context),
+                      ),
+                    ],
+                  ),
                 ),
-                Text(
-                  post['content'] as String? ?? '',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: laptopMuted(context),
-                ),
-              ],
+              ),
             ),
           ),
       ],

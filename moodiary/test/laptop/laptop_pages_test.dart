@@ -63,7 +63,7 @@ void main() {
           (MoodiaryTab.resources, ['A calm walk', 'Harbor Clinic']),
           (
             MoodiaryTab.profile,
-            ['sam@example.com', 'No public forum posts yet.', 'Log out'],
+            ['sam@example.com', 'No forum posts yet.', 'Log out'],
           ),
           (MoodiaryTab.settings, ['Less motion', 'Delete account']),
         ]) {

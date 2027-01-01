@@ -20,6 +20,7 @@ import '../../utils/transitions.dart';
 import '../../utils/user_cache.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/loading_shapes.dart';
+import '../../widgets/page_note.dart';
 import '../../widgets/streak_flame.dart';
 import '../../widgets/user_profile_popup.dart';
 import '../app_shell.dart';
