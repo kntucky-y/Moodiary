@@ -15,6 +15,7 @@ import '../../services/session_store.dart';
 import '../../services/theme_controller.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/avatar_utils.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../utils/transitions.dart';
 import '../../utils/user_cache.dart';
 import '../../widgets/glass.dart';
@@ -92,7 +93,10 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      _showError('Could not load blocked/muted users: $e');
+      showProblem(
+        plainReason(e, 'Could not load these lists.'),
+        retry: _loadSafetyLists,
+      );
     } finally {
       if (mounted) setState(() => _loadingSafetyLists = false);
     }
@@ -107,9 +111,9 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
         targetUserId: targetUserId,
       );
       await _loadSafetyLists();
-      _showSuccess('User unblocked');
+      showDone('Unblocked.');
     } catch (e) {
-      _showError('Could not unblock user: $e');
+      showProblem(plainReason(e, 'Could not unblock them. Please try again.'));
     }
   }
 
@@ -122,31 +126,31 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
         targetUserId: targetUserId,
       );
       await _loadSafetyLists();
-      _showSuccess('User unmuted');
+      showDone('Unmuted.');
     } catch (e) {
-      _showError('Could not unmute user: $e');
+      showProblem(plainReason(e, 'Could not unmute them. Please try again.'));
     }
   }
 
   Future<void> _changePassword() async {
     // Validation
     if (_currentPasswordController.text.isEmpty) {
-      _showError('Current password is required');
+      showProblem('Enter your current password.');
       return;
     }
 
     if (_newPasswordController.text.isEmpty) {
-      _showError('New password is required');
+      showProblem('Enter a new password.');
       return;
     }
 
     if (_newPasswordController.text.length < 8) {
-      _showError('Password must be at least 8 characters long');
+      showProblem('The new password needs at least 8 characters.');
       return;
     }
 
     if (_newPasswordController.text != _confirmPasswordController.text) {
-      _showError('Passwords do not match');
+      showProblem('The new passwords do not match.');
       return;
     }
 
@@ -163,7 +167,7 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
       );
 
       if (mounted) {
-        _showSuccess('Password changed successfully');
+        showDone('Password changed.');
         _currentPasswordController.clear();
         _newPasswordController.clear();
         _confirmPasswordController.clear();
@@ -173,7 +177,9 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
       if (newToken != null) await _continueWithToken(newToken);
     } catch (e) {
       if (mounted) {
-        _showError('Error: $e');
+        showProblem(
+          plainReason(e, 'Could not change your password. Please try again.'),
+        );
       }
     } finally {
       if (mounted) {
@@ -279,21 +285,11 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
       }
     } catch (e) {
       if (mounted) {
-        _showError('Error deleting account: $e');
+        showProblem(
+          plainReason(e, 'Could not delete your account. Please try again.'),
+        );
       }
     }
-  }
-
-  void _showError(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  void _showSuccess(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override

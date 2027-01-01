@@ -11,8 +11,10 @@ import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/session_store.dart';
 import '../../services/theme_controller.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../utils/transitions.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/loading_shapes.dart';
 import '../account/account_management_screen.dart';
 import '../legal/legal_screens.dart';
 
@@ -100,12 +102,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _showPermissionSnack() {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Enable notification permissions in system settings to receive reminders.',
-        ),
-      ),
+    showProblem(
+      'Allow notifications in your system settings to get reminders.',
     );
   }
 
@@ -123,20 +121,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
         authToken: token,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            kDemoMode
-                ? 'Demo mode sends no email, so no report went out.'
-                : 'Your week is on its way to your email.',
-          ),
-        ),
+      showDone(
+        kDemoMode
+            ? 'The demo sends no email, so nothing went out.'
+            : 'Your week is on its way to your email.',
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not send the email: $e')));
+      showProblem(
+        plainReason(e, 'Could not send the email.'),
+        retry: _emailMyWeek,
+      );
     } finally {
       if (mounted) setState(() => _sendingWeek = false);
     }
@@ -146,7 +141,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     if (_loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const LaptopPage(title: 'Settings', children: [LoadingShapes()]);
     }
 
     final appearance = _Group(
