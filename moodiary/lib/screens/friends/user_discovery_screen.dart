@@ -15,6 +15,7 @@ import '../../utils/in_app_notifications.dart';
 import '../../utils/transitions.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/loading_shapes.dart';
+import '../../widgets/page_note.dart';
 import '../../widgets/phone_header.dart';
 import '../../widgets/user_profile_popup.dart';
 import '../forums/forums_screen.dart';
@@ -39,6 +40,7 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
   String _companionName = 'Companion';
   bool _loading = false;
   bool _loadingSuggested = false;
+  bool _failed = false;
   bool _hasSearched = false;
   List<Map<String, dynamic>> _results = [];
   List<Map<String, dynamic>> _suggested = [];
@@ -61,23 +63,22 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
 
   Future<void> _loadSuggested() async {
     if (_authToken.isEmpty) return;
-    setState(() => _loadingSuggested = true);
+    setState(() {
+      _loadingSuggested = true;
+      _failed = false;
+    });
     try {
       final usersFuture = AuthService.instance.getSuggestedUsers(
         authToken: _authToken,
         limit: 12,
       );
-      final connectedFuture = AuthService.instance.getConnectedUserIds(
-        authToken: _authToken,
-      );
+      // Suggestions are still useful without knowing who is a friend already.
+      final connectedFuture = AuthService.instance
+          .getConnectedUserIds(authToken: _authToken)
+          .catchError((_) => <String>{});
 
       final users = await usersFuture;
-      Set<String> connectedIds = const {};
-      try {
-        connectedIds = await connectedFuture;
-      } catch (_) {
-        // If connected user fetch fails, keep suggestions usable.
-      }
+      final connectedIds = await connectedFuture;
 
       if (!mounted) return;
       setState(() {
@@ -89,7 +90,7 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
         }).toList();
       });
     } catch (_) {
-      // Keep UI usable even if suggestions fail.
+      if (mounted) setState(() => _failed = true);
     } finally {
       if (mounted) {
         setState(() => _loadingSuggested = false);
@@ -118,6 +119,7 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
     setState(() {
       _loading = true;
       _hasSearched = true;
+      _failed = false;
     });
 
     try {
@@ -132,7 +134,10 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      showProblem('Could not search. Check your connection and try again.');
+      setState(() {
+        _results = [];
+        _failed = true;
+      });
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -286,18 +291,19 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
       ),
       if (people.isEmpty && loading)
         const LoadingShapes(rows: 3)
+      else if (people.isEmpty && _failed)
+        LoadFailed(
+          what: _hasSearched ? 'the results' : 'suggestions',
+          onRetry: _hasSearched
+              ? () => _search(_searchController.text.trim())
+              : _loadSuggested,
+        )
       else if (people.isEmpty)
-        Padding(
-          padding: const EdgeInsets.all(32),
-          child: Center(
-            child: Text(
-              _hasSearched
-                  ? 'Nobody found. Try a full name or email.'
-                  : 'No suggestions yet. Search for a friend above.',
-              textAlign: TextAlign.center,
-              style: laptopMuted(context),
-            ),
-          ),
+        PageNote(
+          asset: _hasSearched ? 'assets/sad.png' : 'assets/wink.png',
+          text: _hasSearched
+              ? 'Nobody found. Try a full name or email.'
+              : 'No suggestions yet. Search for a friend above.',
         )
       else
         GlassContainer(
