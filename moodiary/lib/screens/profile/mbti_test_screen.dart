@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
 import '../../services/session_store.dart';
 import '../../theme/moodiary_colors.dart';
@@ -449,15 +450,21 @@ class _MbtiTestScreenState extends State<MbtiTestScreen> {
                 borderColor: context.mdGlassBorder,
                 padding: EdgeInsets.zero,
                 child: Center(
-                  child: Image.asset(
-                    'assets/doodle${i + 1}.png',
-                    width: 60,
-                    height: 60,
-                    fit: BoxFit.contain,
-                    filterQuality: FilterQuality.high,
-                    errorBuilder: (context, error, stackTrace) =>
-                        const Icon(Icons.sentiment_satisfied_alt_rounded),
-                  ),
+                  child: LaptopScope.of(context)
+                      ? Drawing(
+                          asset: 'assets/doodle${i + 1}.png',
+                          size: 60,
+                          ink: true,
+                        )
+                      : Image.asset(
+                          'assets/doodle${i + 1}.png',
+                          width: 60,
+                          height: 60,
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.high,
+                          errorBuilder: (context, error, stackTrace) =>
+                              const Icon(Icons.sentiment_satisfied_alt_rounded),
+                        ),
                 ),
               ),
             ),

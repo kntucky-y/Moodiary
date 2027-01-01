@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_widgets.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/transitions.dart';
 import '../../widgets/glass.dart';
@@ -214,19 +215,28 @@ class CompanionScreen extends StatelessWidget implements LaptopFullPage {
                         borderColor: context.mdGlassBorder,
                         padding: EdgeInsets.zero,
                         child: Center(
-                          child: Image.asset(
-                            companion.asset,
-                            semanticLabel: companion.name,
-                            width: 64,
-                            height: 64,
-                            fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) =>
-                                const Icon(
-                                  Icons.sentiment_satisfied_alt,
-                                  size: 48,
-                                  color: Color(0xFFCCCCCC),
+                          child: LaptopScope.of(context)
+                              ? Semantics(
+                                  label: companion.name,
+                                  child: Drawing(
+                                    asset: companion.asset,
+                                    size: 64,
+                                    ink: true,
+                                  ),
+                                )
+                              : Image.asset(
+                                  companion.asset,
+                                  semanticLabel: companion.name,
+                                  width: 64,
+                                  height: 64,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (context, error, stackTrace) =>
+                                      const Icon(
+                                        Icons.sentiment_satisfied_alt,
+                                        size: 48,
+                                        color: Color(0xFFCCCCCC),
+                                      ),
                                 ),
-                          ),
                         ),
                       ),
                     );
