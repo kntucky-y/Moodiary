@@ -1,71 +1,32 @@
-import 'dart:async';
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 
 import '../screens/app_shell.dart';
 import '../screens/calendar/calendar_screen.dart';
 import '../screens/journal/journal_screen.dart';
 import '../screens/profile/user_profile_screen.dart';
 import '../screens/settings/settings_screen.dart';
-import '../services/auth_service.dart';
-import '../services/realtime_notifications.dart';
-import '../services/session_store.dart';
+import '../services/inbox.dart';
 import '../services/theme_controller.dart';
 import '../theme/moodiary_colors.dart';
+import '../widgets/notification_bell.dart';
 import 'laptop_nav.dart';
 import 'laptop_widgets.dart';
 
 /// The menu at the left of every section on laptops.
-class LaptopMenu extends StatefulWidget {
+class LaptopMenu extends StatelessWidget {
   const LaptopMenu({super.key});
 
-  @override
-  State<LaptopMenu> createState() => _LaptopMenuState();
-}
-
-class _LaptopMenuState extends State<LaptopMenu> {
-  final _nav = LaptopNav.instance;
-  late final StreamSubscription<Map<String, dynamic>> _updates;
-
-  @override
-  void initState() {
-    super.initState();
-    _updates = RealtimeNotifications.instance.stream.listen((update) {
-      if ('${update['type']}'.startsWith('friend')) _countRequests();
-    });
-    _countRequests();
-  }
-
-  @override
-  void dispose() {
-    _updates.cancel();
-    super.dispose();
-  }
-
-  Future<void> _countRequests() async {
-    final token = await SessionStore.instance.readToken();
-    if (token == null) return;
-    try {
-      final response = await http.get(
-        Uri.parse('$kBackendBaseUrl/api/friends'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-      if (!mounted || response.statusCode != 200) return;
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final incoming = (data['pending'] as Map?)?['incoming'] as List?;
-      _nav.buddyRequests.value = incoming?.length ?? 0;
-    } catch (_) {
-      // The count is a hint; Buddies shows its own errors.
-    }
-  }
+  static final _nav = LaptopNav.instance;
 
   @override
   Widget build(BuildContext context) {
     // The frame listens to LaptopNav and rebuilds the menu's parent only.
     return ListenableBuilder(
-      listenable: Listenable.merge([_nav, _nav.buddyRequests]),
+      listenable: Listenable.merge([
+        _nav,
+        Inbox.instance.requests,
+        Inbox.instance.messages,
+      ]),
       builder: (context, _) => _buildMenu(context),
     );
   }
@@ -82,7 +43,6 @@ class _LaptopMenuState extends State<LaptopMenu> {
       UserProfileScreen() => MoodiaryTab.profile,
       _ => shell.tab,
     };
-    final requests = _nav.buddyRequests.value;
 
     Widget item(
       MoodiaryTab tab,
@@ -150,7 +110,7 @@ class _LaptopMenuState extends State<LaptopMenu> {
                                 Icons.people_alt_outlined,
                                 Icons.people_alt,
                                 'Buddies',
-                                count: requests,
+                                count: Inbox.instance.community,
                               ),
                               item(
                                 MoodiaryTab.forums,
@@ -203,7 +163,7 @@ class _Brand extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      padding: const EdgeInsets.fromLTRB(12, 8, 0, 0),
       child: Row(
         children: [
           const Drawing(asset: 'assets/love.png', size: 32),
@@ -220,6 +180,7 @@ class _Brand extends StatelessWidget {
               ),
             ),
           ),
+          const NotificationBell(),
         ],
       ),
     );
@@ -304,7 +265,7 @@ class _MenuItem extends StatelessWidget {
                       ),
                       if (count > 0)
                         Semantics(
-                          label: '$count waiting requests',
+                          label: '$count new',
                           excludeSemantics: true,
                           child: Container(
                             constraints: const BoxConstraints(minWidth: 24),

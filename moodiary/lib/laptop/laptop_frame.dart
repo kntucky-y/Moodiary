@@ -147,20 +147,3 @@ class LaptopColumn extends StatelessWidget {
     );
   }
 }
-
-/// Hides a control on laptops, where the menu replaces it, and keeps its
-/// space so what sits beside it stays put.
-class PhoneOnly extends StatelessWidget {
-  const PhoneOnly({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Visibility(
-    visible: !LaptopScope.of(context),
-    maintainState: true,
-    maintainAnimation: true,
-    maintainSize: true,
-    child: child,
-  );
-}

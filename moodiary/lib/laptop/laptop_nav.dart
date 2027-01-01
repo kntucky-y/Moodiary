@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../demo/demo_config.dart';
 import '../screens/app_shell.dart';
+import '../services/inbox.dart';
 import '../utils/transitions.dart';
 import 'drafts.dart';
 
@@ -54,9 +55,6 @@ class LaptopNav extends NavigatorObserver with ChangeNotifier {
 
   static final LaptopNav instance = LaptopNav._();
 
-  /// Friend requests waiting for an answer.
-  final ValueNotifier<int> buddyRequests = ValueNotifier<int>(0);
-
   /// Closes each section's open item when the browser's Back button is
   /// pressed. They answer false when nothing is open.
   final Map<MoodiaryTab, bool Function()> backHandlers = {};
@@ -64,18 +62,21 @@ class LaptopNav extends NavigatorObserver with ChangeNotifier {
   /// A forum post another section asked for. Forums opens it and clears this.
   final ValueNotifier<String?> postToOpen = ValueNotifier<String?>(null);
 
-  /// The buddy whose chat is open beside the list.
+  /// A chat another section asked for. Buddies opens it and clears this.
+  final ValueNotifier<String?> chatToOpen = ValueNotifier<String?>(null);
+
+  /// The buddy whose chat is open.
   String? openBuddyId;
 
-  /// Whether that buddy's chat is on a laptop screen right now.
+  /// Whether that buddy's chat is on screen right now. Phones show it as a
+  /// page of its own, which closes before anything else opens.
   bool isReading(Object? friendshipId) {
     final shell = _shell;
     return shell != null &&
         friendshipId != null &&
         friendshipId == openBuddyId &&
         shell.tab == MoodiaryTab.buddies &&
-        openPage == null &&
-        LaptopScope.of(shell.context);
+        (!LaptopScope.of(shell.context) || openPage == null);
   }
 
   final List<Route<dynamic>> _routes = [];
@@ -85,14 +86,16 @@ class LaptopNav extends NavigatorObserver with ChangeNotifier {
 
   void attach(MoodiaryShellState shell) {
     _shell = shell;
+    Inbox.instance.start();
     _changed();
   }
 
   void detach(MoodiaryShellState shell) {
     if (_shell != shell) return;
     _shell = null;
-    buddyRequests.value = 0;
+    Inbox.instance.stop();
     postToOpen.value = null;
+    chatToOpen.value = null;
     openBuddyId = null;
     Drafts.clear();
     _changed();
@@ -123,6 +126,12 @@ class LaptopNav extends NavigatorObserver with ChangeNotifier {
   void openPost(String postId) {
     postToOpen.value = postId;
     open(MoodiaryTab.forums);
+  }
+
+  void openChat(String friendshipId) {
+    open(MoodiaryTab.buddies);
+    // A chat that is closing on a phone finishes first.
+    Future(() => chatToOpen.value = friendshipId);
   }
 
   // Routes and shells change while widgets build, when listeners cannot.

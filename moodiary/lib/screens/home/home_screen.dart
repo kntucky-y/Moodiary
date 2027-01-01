@@ -6,30 +6,20 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../laptop/laptop_frame.dart';
 import '../../laptop/laptop_nav.dart';
 import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
-import '../../services/local_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
-import '../../services/theme_controller.dart';
 import '../../theme/moodiary_colors.dart';
-import '../../utils/avatar_utils.dart';
 import '../../utils/streak_utils.dart';
 import '../../utils/transitions.dart';
-import '../../utils/user_cache.dart';
-import '../../widgets/app_sidebar.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/notification_bell.dart';
+import '../../widgets/phone_header.dart';
 import '../../widgets/streak_flame.dart';
 import '../app_shell.dart';
-import '../calendar/calendar_screen.dart';
-import '../companion/companion_screen.dart';
-import '../journal/journal_screen.dart';
-import '../onboarding/onboarding_screen.dart';
-import '../profile/user_profile_screen.dart';
-import '../settings/settings_screen.dart';
 
 part 'home_laptop.dart';
 
@@ -355,18 +345,12 @@ class HomeScreen extends StatefulWidget {
   final String userName;
   final int companionId;
   final String companionName;
-  final String? initialProfileAvatarUrl;
-  final bool showBottomNav;
-  final ShellTabSelector? onShellTabSelected;
 
   const HomeScreen({
     super.key,
     required this.userName,
     required this.companionId,
     required this.companionName,
-    this.initialProfileAvatarUrl,
-    this.showBottomNav = true,
-    this.onShellTabSelected,
   });
 
   @override
@@ -375,10 +359,6 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   int? _selectedMood;
-  bool _sidebarOpen = false;
-  bool _headerCollapsed = false;
-  String? _profileAvatarUrl;
-  ImageProvider<Object>? _profileAvatarImage;
 
   List<_MoodTask> _todayTasks = [];
   List<bool> _completedStates = [false, false, false];
@@ -419,12 +399,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       vsync: this,
       duration: const Duration(milliseconds: 900),
     );
-    final initialAvatar = widget.initialProfileAvatarUrl?.trim();
-    if (initialAvatar != null && initialAvatar.isNotEmpty) {
-      _profileAvatarUrl = initialAvatar;
-      _profileAvatarImage = avatarImageProvider(initialAvatar);
-    }
-    _loadProfileAvatar();
     _loadTodayTasks();
     _loadAiInsights();
     _loadMoodAnalysis();
@@ -432,23 +406,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _loadMiniCalendarFromCache();
   }
 
-  Future<void> _loadProfileAvatar() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    final avatarUrl = prefs.getString('user_avatar_url');
-    if (avatarUrl == _profileAvatarUrl) return;
-    setState(() {
-      _profileAvatarUrl = avatarUrl;
-      _profileAvatarImage = avatarImageProvider(avatarUrl);
-    });
-  }
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final visible = Visibility.of(context);
     final laptop = LaptopScope.of(context);
-    if (laptop && visible && !_wasVisible) _refreshOnReturn();
+    if (visible && !_wasVisible) _refreshOnReturn();
     _wasVisible = visible;
     if (laptop && _chatSheetOpen) {
       // The panel beside the day replaces the sheet.
@@ -458,8 +421,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     }
   }
 
-  /// Picks up what changed in Calendar and Journal, which on laptops are
-  /// sections beside Home instead of pages opened from it.
+  /// Picks up what changed in Calendar and Journal.
   Future<void> _refreshOnReturn() async {
     String moods() => _miniCalendarDays.map((day) => day.score).join(',');
     final before = moods();
@@ -477,15 +439,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _entranceCtrl.dispose();
     _chatInput.dispose();
     super.dispose();
-  }
-
-  bool _onScrollNotification(ScrollNotification notification) {
-    final collapsed =
-        notification.metrics.pixels > context.mdHeaderCollapseOffset;
-    if (collapsed != _headerCollapsed) {
-      setState(() => _headerCollapsed = collapsed);
-    }
-    return false;
   }
 
   String _dateKey() {
@@ -1224,86 +1177,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     return 'Good evening!';
   }
 
-  String get _formattedDate {
-    final now = DateTime.now();
-    return '${now.year}/${now.month.toString().padLeft(2, '0')}/${now.day.toString().padLeft(2, '0')}';
-  }
-
-  void _openShellTab(MoodiaryTab tab) {
-    setState(() => _sidebarOpen = false);
-    final onShellTabSelected = widget.onShellTabSelected;
-    if (onShellTabSelected != null) {
-      onShellTabSelected(tab, fromSidebar: false);
-      return;
-    }
-    Navigator.of(context).pushAndRemoveUntil(
-      FadeSlideRoute(
-        page: MoodiaryShell(
-          userName: widget.userName,
-          companionId: widget.companionId,
-          companionName: widget.companionName,
-          initialTab: tab,
-          initialHideTopNav: false,
-        ),
-      ),
-      (_) => false,
-    );
-  }
-
-  Future<void> _openCalendarScreen() async {
-    final wasLit = _streakLit;
-    await Navigator.of(context).push(
-      FadeSlideRoute(
-        page: CalendarScreen(
-          userName: widget.userName,
-          companionId: widget.companionId,
-          companionName: widget.companionName,
-        ),
-      ),
-    );
-    await _refreshAfterMoodUpdate();
-    _celebrateIfLit(wasLit);
-  }
-
-  Future<void> _openJournalScreen() async {
-    await Navigator.of(context).push(
-      FadeSlideRoute(
-        page: JournalScreen(
-          userName: widget.userName,
-          companionId: widget.companionId,
-          companionName: widget.companionName,
-        ),
-      ),
-    );
-    await _loadJournalPreview();
-  }
-
-  Future<void> _handleCalendarTap() async {
-    await _openCalendarScreen();
-  }
-
-  Future<void> _handleJournalTap() async {
-    await _openJournalScreen();
-  }
-
-  Future<void> _logout() async {
-    final prefs = await SharedPreferences.getInstance();
-    await UserCache.clear(prefs);
-    await SessionStore.instance.clearSession();
-    await prefs.remove('user_name');
-    RealtimeNotifications.instance.disconnect();
-    await ThemeController.instance.resetToDefault();
-    await LocalNotificationsService.instance.cancelAllScheduled();
-    if (mounted) {
-      unawaited(
-        Navigator.of(context).pushAndRemoveUntil(
-          FadeSlideRoute(page: const OnboardingScreen()),
-          (_) => false,
-        ),
-      );
-    }
-  }
-
   void _showTaskDetail(int index) {
     if (_todayTasks.isEmpty) return;
     final task = _todayTasks[index];
@@ -1487,508 +1360,268 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final cardShadow = context.mdCardGlow;
 
     return Scaffold(
-      extendBody: true,
       backgroundColor: scaffoldColor,
       body: Stack(
         children: [
           Column(
             children: [
-              _Header(
-                formattedDate: _formattedDate,
-                greeting: _greeting,
-                companionAsset: _companionAsset,
-                companionName: widget.companionName,
-                collapsed: _headerCollapsed,
-                onHamburger: () => setState(() => _sidebarOpen = true),
-                onProfileTap: () async {
-                  await Navigator.of(
-                    context,
-                  ).push(FadeSlideRoute(page: const UserProfileScreen()));
-                  await _loadProfileAvatar();
-                },
-                profileAvatarUrl: _profileAvatarUrl,
-                profileAvatarImage: _profileAvatarImage,
-                onCompanionTap: _showCompanionChat,
+              PhoneHeader(
+                title:
+                    '${_greeting.replaceAll('!', '')}, ${widget.userName.split(' ').first}',
+                subtitle: MaterialLocalizations.of(
+                  context,
+                ).formatFullDate(DateTime.now()),
+                actions: const [NotificationBell()],
               ),
               Expanded(
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: _onScrollNotification,
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'AI Insights',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: primaryText,
-                          ),
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    8,
+                    20,
+                    MediaQuery.paddingOf(context).bottom + 24,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                          color: cardColor,
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: [
+                            BoxShadow(
+                              color: cardShadow,
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 12),
-                        Reveal(
-                          id: 'home-insights',
-                          child: _AiInsightsCard(
-                            insights: _insights,
-                            loading: _insightsLoading,
-                            error: _insightsError,
-                            onRetry: _fetchAiInsights,
-                            analysis: _analysis,
-                            analysisLoading: _analysisLoading,
-                            analysisError: _analysisError,
-                            onAnalyzeDay: () => _fetchMoodAnalysis('day'),
-                            onAnalyzeWeek: () => _fetchMoodAnalysis('week'),
-                            onOpenResources: () =>
-                                _openShellTab(MoodiaryTab.resources),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Your Day',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: primaryText,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Reveal(
-                          id: 'home-score',
-                          child: _MoodScoreCard(
-                            score: _moodScore,
-                            streakCount: _streakCount,
-                            streakLit: _streakLit,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Container(
-                          decoration: BoxDecoration(
-                            color: cardColor,
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: [
-                              BoxShadow(
-                                color: cardShadow,
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            children: [
-                              Text(
-                                'How are you today?',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 15,
-                                  color: primaryText,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceAround,
-                                children: List.generate(_moods.length, (i) {
-                                  final mood = _moods[i];
-                                  final selected = _selectedMood == i;
-                                  return TapScale(
-                                    scale: 0.9,
-                                    onTap: () => _selectMood(i),
-                                    child: AnimatedScale(
-                                      scale: selected ? 1.2 : 1.0,
-                                      duration: DataSaverMode.gateDuration(
-                                        normal: const Duration(
-                                          milliseconds: 200,
-                                        ),
-                                      ),
-                                      child: Column(
-                                        children: [
-                                          Image.asset(
-                                            mood.asset,
-                                            width: 44,
-                                            height: 44,
-                                            errorBuilder:
-                                                (context, error, stackTrace) =>
-                                                    Icon(
-                                                      Icons.sentiment_neutral,
-                                                      size: 44,
-                                                      color: subtleText,
-                                                    ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            mood.label,
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              color: selected
-                                                  ? _kPurple
-                                                  : subtleText,
-                                              fontWeight: selected
-                                                  ? FontWeight.bold
-                                                  : FontWeight.normal,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                }),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        _HomeCalendarJournalCard(
-                          days: _miniCalendarDays,
-                          journal: _journalPreview,
-                          journalLoading: _journalLoading,
-                          journalError: _journalError,
-                          onCalendarTap: _handleCalendarTap,
-                          onJournalTap: _handleJournalTap,
-                        ),
-                        const SizedBox(height: 24),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
                           children: [
                             Text(
-                              "Today's Tasks",
+                              'How are you today?',
                               style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 15,
                                 color: primaryText,
                               ),
                             ),
-                            if (_pendingCount > 0)
-                              Container(
-                                width: 24,
-                                height: 24,
-                                decoration: const BoxDecoration(
-                                  color: Colors.red,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    '$_pendingCount',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
+                            const SizedBox(height: 12),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceAround,
+                              children: List.generate(_moods.length, (i) {
+                                final mood = _moods[i];
+                                final selected = _selectedMood == i;
+                                return TapScale(
+                                  scale: 0.9,
+                                  onTap: () => _selectMood(i),
+                                  child: AnimatedScale(
+                                    scale: selected ? 1.2 : 1.0,
+                                    duration: DataSaverMode.gateDuration(
+                                      normal: const Duration(milliseconds: 200),
                                     ),
+                                    child: Column(
+                                      children: [
+                                        Image.asset(
+                                          mood.asset,
+                                          width: 44,
+                                          height: 44,
+                                          errorBuilder:
+                                              (context, error, stackTrace) =>
+                                                  Icon(
+                                                    Icons.sentiment_neutral,
+                                                    size: 44,
+                                                    color: subtleText,
+                                                  ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          mood.label,
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            color: selected
+                                                ? _kPurple
+                                                : subtleText,
+                                            fontWeight: selected
+                                                ? FontWeight.bold
+                                                : FontWeight.normal,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Reveal(
+                        id: 'home-score',
+                        child: _MoodScoreCard(
+                          score: _moodScore,
+                          streakCount: _streakCount,
+                          streakLit: _streakLit,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            "Today's Tasks",
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: primaryText,
+                            ),
+                          ),
+                          if (_pendingCount > 0)
+                            Container(
+                              width: 24,
+                              height: 24,
+                              decoration: const BoxDecoration(
+                                color: Colors.red,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Center(
+                                child: Text(
+                                  '$_pendingCount',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
                                   ),
                                 ),
                               ),
-                          ],
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      if (_tasksLoading)
+                        const _TasksLoadingIndicator()
+                      else if (_todayTasks.isEmpty)
+                        _AiTasksEmptyState(onRetry: _fetchAiInsights)
+                      else
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final crossAxisCount = constraints.maxWidth >= 700
+                                ? 2
+                                : 1;
+                            return GridView.builder(
+                              padding: EdgeInsets.zero,
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: _todayTasks.length,
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: crossAxisCount,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
+                                    childAspectRatio: crossAxisCount == 1
+                                        ? 3.4
+                                        : 3.0,
+                                  ),
+                              itemBuilder: (context, i) => _TaskTile(
+                                task: _todayTasks[i],
+                                completed: _completedStates[i],
+                                onTap: () => _showTaskDetail(i),
+                              ),
+                            );
+                          },
                         ),
-                        const SizedBox(height: 12),
-                        if (_tasksLoading)
-                          const _TasksLoadingIndicator()
-                        else if (_todayTasks.isEmpty)
-                          _AiTasksEmptyState(onRetry: _fetchAiInsights)
-                        else
-                          LayoutBuilder(
-                            builder: (context, constraints) {
-                              final crossAxisCount = constraints.maxWidth >= 700
-                                  ? 2
-                                  : 1;
-                              return GridView.builder(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                itemCount: _todayTasks.length,
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: crossAxisCount,
-                                      crossAxisSpacing: 12,
-                                      mainAxisSpacing: 12,
-                                      childAspectRatio: crossAxisCount == 1
-                                          ? 3.4
-                                          : 3.0,
-                                    ),
-                                itemBuilder: (context, i) => _TaskTile(
-                                  task: _todayTasks[i],
-                                  completed: _completedStates[i],
-                                  onTap: () => _showTaskDetail(i),
-                                ),
-                              );
-                            },
-                          ),
-                        SizedBox(
-                          height: MediaQuery.of(context).padding.bottom + 16,
+                      const SizedBox(height: 24),
+                      _HomeLink(
+                        leading: Image.asset(
+                          _companionAsset,
+                          width: 32,
+                          height: 32,
                         ),
-                      ],
-                    ),
+                        title: 'Talk with ${widget.companionName}',
+                        onTap: _showCompanionChat,
+                      ),
+                      const SizedBox(height: 24),
+                      Text(
+                        'This week',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: primaryText,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Reveal(
+                        id: 'home-insights',
+                        child: _AiInsightsCard(
+                          insights: _insights,
+                          loading: _insightsLoading,
+                          error: _insightsError,
+                          onRetry: _fetchAiInsights,
+                          analysis: _analysis,
+                          analysisLoading: _analysisLoading,
+                          analysisError: _analysisError,
+                          onAnalyzeDay: () => _fetchMoodAnalysis('day'),
+                          onAnalyzeWeek: () => _fetchMoodAnalysis('week'),
+                          onOpenResources: () =>
+                              LaptopNav.instance.open(MoodiaryTab.resources),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _HomeLink(
+                        leading: Icon(
+                          Icons.volunteer_activism_outlined,
+                          color: primaryText,
+                        ),
+                        title: 'Find support',
+                        subtitle: 'Articles, and clinics near you',
+                        onTap: () =>
+                            LaptopNav.instance.open(MoodiaryTab.resources),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ],
           ),
-          if (_sidebarOpen)
-            Positioned.fill(
-              child: GestureDetector(
-                onTap: () => setState(() => _sidebarOpen = false),
-                child: Container(color: context.mdOverlayBarrier),
-              ),
-            ),
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-            left: _sidebarOpen ? 0 : -280,
-            top: 0,
-            bottom: 0,
-            width: 260,
-            child: AppSidebar(
-              userName: widget.userName,
-              activeSection: SidebarSection.home,
-              onClose: () => setState(() => _sidebarOpen = false),
-              onNavigateHome: () => setState(() => _sidebarOpen = false),
-              onNavigateUserProfile: () => _openShellTab(MoodiaryTab.profile),
-              onNavigateCalendar: () {
-                setState(() => _sidebarOpen = false);
-                Navigator.of(context).push(
-                  FadeSlideRoute(
-                    page: CalendarScreen(
-                      userName: widget.userName,
-                      companionId: widget.companionId,
-                      companionName: widget.companionName,
-                    ),
-                  ),
-                );
-              },
-              onNavigateJournal: () {
-                setState(() => _sidebarOpen = false);
-                Navigator.of(context).push(
-                  FadeSlideRoute(
-                    page: JournalScreen(
-                      userName: widget.userName,
-                      companionId: widget.companionId,
-                      companionName: widget.companionName,
-                    ),
-                  ),
-                );
-              },
-              onNavigateFriends: () => _openShellTab(MoodiaryTab.buddies),
-              onNavigateForums: () => _openShellTab(MoodiaryTab.forums),
-              onNavigateResources: () => _openShellTab(MoodiaryTab.resources),
-              onNavigateSettings: () {
-                setState(() => _sidebarOpen = false);
-                Navigator.of(context).push(
-                  FadeSlideRoute(
-                    page: SettingsScreen(userName: widget.userName),
-                  ),
-                );
-              },
-              onChangeCompanion: () {
-                setState(() => _sidebarOpen = false);
-                Navigator.of(context).push(
-                  FadeSlideRoute(
-                    page: CompanionScreen(userName: widget.userName),
-                  ),
-                );
-              },
-              onLogout: () {
-                setState(() => _sidebarOpen = false);
-                _logout();
-              },
-            ),
-          ),
         ],
       ),
-      bottomNavigationBar: widget.showBottomNav
-          ? (_sidebarOpen
-                ? null
-                : _BottomNav(
-                    userName: widget.userName,
-                    companionId: widget.companionId,
-                    companionName: widget.companionName,
-                  ))
-          : null,
     );
   }
 }
 
-// ─── Header ────────────────────────────────────────────────────────────────────
-class _Header extends StatelessWidget {
-  final String formattedDate;
-  final String greeting;
-  final String companionAsset;
-  final String companionName;
-  final bool collapsed;
-  final String? profileAvatarUrl;
-  final ImageProvider<Object>? profileAvatarImage;
-  final VoidCallback onHamburger;
-  final VoidCallback onProfileTap;
-  final VoidCallback onCompanionTap;
-
-  const _Header({
-    required this.formattedDate,
-    required this.greeting,
-    required this.companionAsset,
-    required this.companionName,
-    required this.collapsed,
-    required this.profileAvatarUrl,
-    required this.profileAvatarImage,
-    required this.onHamburger,
-    required this.onProfileTap,
-    required this.onCompanionTap,
+/// A row that opens something else.
+class _HomeLink extends StatelessWidget {
+  const _HomeLink({
+    required this.leading,
+    required this.title,
+    this.subtitle,
+    required this.onTap,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    final primaryText = context.mdPrimaryText;
-    final secondaryText = context.mdSecondaryText;
+  final Widget leading;
+  final String title;
+  final String? subtitle;
+  final VoidCallback onTap;
 
-    return SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-        child: SizedBox(
-          width: double.infinity,
-          child: GlassContainer(
-            blurSigma: context.mdGlassBlurSmall,
-            borderRadius: BorderRadius.circular(22),
-            backgroundColor: context.mdGlassSurfaceStrong,
-            borderColor: context.mdGlassBorder,
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    PhoneOnly(
-                      child: IconButton(
-                        onPressed: onHamburger,
-                        icon: Icon(Icons.menu, color: primaryText, size: 26),
-                        tooltip: 'Open menu',
-                      ),
-                    ),
-                    Expanded(
-                      child: Center(
-                        child: Text(
-                          formattedDate,
-                          style: TextStyle(
-                            color: primaryText,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: onProfileTap,
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: context.mdGlassSurface,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: context.mdGlassBorder),
-                        ),
-                        child: CircleAvatar(
-                          radius: 16,
-                          backgroundColor: Colors.transparent,
-                          backgroundImage: profileAvatarImage,
-                          child: profileAvatarImage == null
-                              ? Icon(Icons.person, color: primaryText, size: 18)
-                              : null,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                AnimatedSize(
-                  duration: context.mdHeaderCollapseDuration,
-                  curve: Curves.easeOutCubic,
-                  child: collapsed
-                      ? const SizedBox.shrink()
-                      : AnimatedOpacity(
-                          duration: context.mdHeaderFadeDuration,
-                          opacity: collapsed ? 0 : 1,
-                          child: Column(
-                            children: [
-                              const SizedBox(height: 8),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  'Home',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .headlineMedium
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                        color: primaryText,
-                                      ),
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  '$greeting Ready to take care of yourself today?',
-                                  style: TextStyle(
-                                    color: secondaryText,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: TapScale(
-                    onTap: onCompanionTap,
-                    child: GlassContainer(
-                      blurSigma: context.mdGlassBlurSmall,
-                      borderRadius: BorderRadius.circular(14),
-                      backgroundColor: context.mdGlassSurface,
-                      borderColor: context.mdGlassBorder,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: collapsed ? 6 : 8,
-                      ),
-                      child: Row(
-                        children: [
-                          Image.asset(
-                            companionAsset,
-                            width: collapsed ? 28 : 34,
-                            height: collapsed ? 28 : 34,
-                            fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) => Icon(
-                              Icons.sentiment_satisfied_alt,
-                              size: collapsed ? 22 : 26,
-                              color: secondaryText,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              collapsed
-                                  ? 'Talk to companion'
-                                  : 'Talk with $companionName',
-                              style: TextStyle(
-                                color: primaryText,
-                                fontSize: collapsed ? 12 : 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            color: secondaryText,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  @override
+  Widget build(BuildContext context) => Material(
+    color: context.mdSurface,
+    shape: RoundedRectangleBorder(
+      side: BorderSide(color: context.mdLine),
+      borderRadius: BorderRadius.circular(context.mdRadiusLg),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      leading: leading,
+      title: Text(title),
+      subtitle: subtitle == null ? null : Text(subtitle!),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: onTap,
+    ),
+  );
 }
 
 // ─── Task Card ────────────────────────────────────────────────────────────────
@@ -2055,14 +1688,6 @@ class _TaskGlyph extends StatelessWidget {
       child: Icon(icon, color: color, size: size),
     );
   }
-}
-
-Color _miniDotColor(int score) {
-  if (score >= 70) return const Color(0xFF10B981);
-  if (score >= 40) return const Color(0xFF84CC16);
-  if (score >= 20) return const Color(0xFFFACC15);
-  if (score >= 0) return const Color(0xFFF97316);
-  return const Color(0xFFEF4444);
 }
 
 class _AiInsightsCard extends StatelessWidget {
@@ -2300,183 +1925,6 @@ class _AiInsightsCard extends StatelessWidget {
   }
 }
 
-class _HomeCalendarJournalCard extends StatelessWidget {
-  final List<_MiniMoodDay> days;
-  final _JournalPreview? journal;
-  final bool journalLoading;
-  final String? journalError;
-  final VoidCallback onCalendarTap;
-  final VoidCallback onJournalTap;
-
-  const _HomeCalendarJournalCard({
-    required this.days,
-    required this.journal,
-    required this.journalLoading,
-    required this.journalError,
-    required this.onCalendarTap,
-    required this.onJournalTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final primaryText = context.mdPrimaryText;
-    final subtleText = context.mdSecondaryText;
-    final dividerColor = context.isDarkMode
-        ? Colors.white12
-        : const Color(0xFFE6E6E6);
-    final emptyDotColor = context.isDarkMode
-        ? const Color(0xFF2A2F45)
-        : const Color(0xFFE5E7EB);
-
-    return GlassContainer(
-      blurSigma: context.mdGlassBlurMedium,
-      borderRadius: BorderRadius.circular(20),
-      backgroundColor: context.mdGlassSurface,
-      borderColor: context.mdGlassBorder,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
-        children: [
-          Expanded(
-            child: TapScale(
-              onTap: onCalendarTap,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Calendar',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: primaryText,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: days.isEmpty
-                        ? List.generate(
-                            7,
-                            (i) => _MiniDot(label: '', color: emptyDotColor),
-                          )
-                        : days
-                              .map(
-                                (day) => _MiniDot(
-                                  label: day.label,
-                                  color: day.score == null
-                                      ? emptyDotColor
-                                      : _miniDotColor(day.score!),
-                                ),
-                              )
-                              .toList(),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Tap to open your calendar',
-                    style: TextStyle(fontSize: 11, color: subtleText),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(width: 1, height: 78, color: dividerColor),
-          const SizedBox(width: 12),
-          Expanded(
-            child: TapScale(
-              onTap: onJournalTap,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Journal',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: primaryText,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    if (journalLoading)
-                      Text(
-                        'Loading entry...',
-                        style: TextStyle(fontSize: 11, color: subtleText),
-                      )
-                    else if (journal == null)
-                      Text(
-                        'Write your first entry',
-                        style: TextStyle(fontSize: 11, color: subtleText),
-                      )
-                    else
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            journal!.title.isEmpty
-                                ? 'Untitled'
-                                : journal!.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: primaryText,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            journal!.content,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 11, color: subtleText),
-                          ),
-                        ],
-                      ),
-                    if (journalError != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          'Tap to retry.',
-                          style: TextStyle(fontSize: 10, color: subtleText),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MiniDot extends StatelessWidget {
-  final String label;
-  final Color color;
-
-  const _MiniDot({required this.label, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Container(
-          width: 14,
-          height: 14,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          style: TextStyle(fontSize: 10, color: context.mdSecondaryText),
-        ),
-      ],
-    );
-  }
-}
-
 class _TaskTile extends StatelessWidget {
   final _MoodTask task;
   final bool completed;
@@ -2601,12 +2049,14 @@ class _TasksLoadingIndicator extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Text(
-              'Generating personalized tasks...',
-              style: TextStyle(
-                fontSize: 13,
-                color: subtleText,
-                fontStyle: FontStyle.italic,
+            Flexible(
+              child: Text(
+                'Generating personalized tasks...',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: subtleText,
+                  fontStyle: FontStyle.italic,
+                ),
               ),
             ),
           ],
@@ -2780,53 +2230,60 @@ class _MoodScoreCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '🌟 Mood Score',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
-                  color: primaryText,
+          // On narrow phones the score moves below its name.
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 8,
+              children: [
+                Text(
+                  '🌟 Mood Score',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                    color: primaryText,
+                  ),
                 ),
-              ),
-              Row(
-                children: [
-                  CountUp(
-                    value: score,
-                    suffix: ' pts',
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: _kPurple,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _statusColor.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: _statusColor.withValues(alpha: 0.5),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CountUp(
+                      value: score,
+                      suffix: ' pts',
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: _kPurple,
                       ),
                     ),
-                    child: Text(
-                      _statusLabel,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: _statusColor,
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _statusColor.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: _statusColor.withValues(alpha: 0.5),
+                        ),
+                      ),
+                      child: Text(
+                        _statusLabel,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: _statusColor,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           Text(_message, style: TextStyle(fontSize: 12, color: subtleText)),
@@ -2857,164 +2314,6 @@ class _MoodScoreCard extends StatelessWidget {
       ),
     );
   }
-}
-
-// ─── Bottom Nav ───────────────────────────────────────────────────────────────
-class _BottomNav extends StatelessWidget {
-  final String userName;
-  final int companionId;
-  final String companionName;
-  const _BottomNav({
-    required this.userName,
-    required this.companionId,
-    required this.companionName,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final items = [
-      _NavItem(
-        Icons.account_circle_outlined,
-        'Profile',
-        onTap: () {
-          Navigator.of(context).pushAndRemoveUntil(
-            FadeSlideRoute(
-              page: MoodiaryShell(
-                userName: userName,
-                companionId: companionId,
-                companionName: companionName,
-                initialTab: MoodiaryTab.profile,
-              ),
-            ),
-            (_) => false,
-          );
-        },
-      ),
-      _NavItem(
-        Icons.people_alt_rounded,
-        'Buddies',
-        onTap: () {
-          Navigator.of(context).pushAndRemoveUntil(
-            FadeSlideRoute(
-              page: MoodiaryShell(
-                userName: userName,
-                companionId: companionId,
-                companionName: companionName,
-                initialTab: MoodiaryTab.buddies,
-              ),
-            ),
-            (_) => false,
-          );
-        },
-      ),
-      _NavItem(Icons.home_rounded, 'Home', active: true, onTap: () {}),
-      _NavItem(
-        Icons.chat_bubble_outline,
-        'Forums',
-        onTap: () {
-          Navigator.of(context).pushAndRemoveUntil(
-            FadeSlideRoute(
-              page: MoodiaryShell(
-                userName: userName,
-                companionId: companionId,
-                companionName: companionName,
-                initialTab: MoodiaryTab.forums,
-              ),
-            ),
-            (_) => false,
-          );
-        },
-      ),
-      _NavItem(
-        Icons.folder_outlined,
-        'Resources',
-        onTap: () {
-          Navigator.of(context).pushAndRemoveUntil(
-            FadeSlideRoute(
-              page: MoodiaryShell(
-                userName: userName,
-                companionId: companionId,
-                companionName: companionName,
-                initialTab: MoodiaryTab.resources,
-              ),
-            ),
-            (_) => false,
-          );
-        },
-      ),
-    ];
-    final navBg = context.mdSurface;
-    final borderColor = context.isDarkMode
-        ? Colors.white10
-        : const Color(0xFFF0F0F0);
-    final inactiveColor = context.mdSecondaryText;
-
-    final media = MediaQuery.of(context);
-    final horizontalInset = media.size.width >= 700 ? 20.0 : 16.0;
-    final bottomInset = media.padding.bottom > 0 ? 4.0 : 8.0;
-
-    return SafeArea(
-      minimum: EdgeInsets.fromLTRB(
-        horizontalInset,
-        0,
-        horizontalInset,
-        bottomInset,
-      ),
-      child: GlassContainer(
-        blurSigma: context.mdGlassBlurSmall,
-        borderRadius: BorderRadius.circular(context.mdRadiusLg),
-        backgroundColor: navBg.withValues(
-          alpha: context.isDarkMode ? 0.62 : 0.78,
-        ),
-        borderColor: borderColor,
-        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: items
-              .map(
-                (item) => TapScale(
-                  onTap: item.onTap,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        item.icon,
-                        color: item.active ? _kPurple : inactiveColor,
-                        size: 22,
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        item.label,
-                        style: TextStyle(
-                          fontSize: 8,
-                          color: item.active ? _kPurple : inactiveColor,
-                          fontWeight: item.active
-                              ? FontWeight.bold
-                              : FontWeight.normal,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-              .toList(),
-        ),
-      ),
-    );
-  }
-}
-
-class _NavItem {
-  final IconData icon;
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-  const _NavItem(
-    this.icon,
-    this.label, {
-    this.active = false,
-    required this.onTap,
-  });
 }
 
 // ─── Companion Chat ──────────────────────────────────────────────────────────

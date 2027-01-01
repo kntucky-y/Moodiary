@@ -52,6 +52,17 @@ Map<String, Object?> _saveTask(Map<String, dynamic> task) {
   return _today();
 }
 
+const _friendRequest = {
+  'type': 'friend_request',
+  'payload': {'message': 'Mika wants to be your buddy'},
+};
+
+/// The one notification waiting on the server.
+Map<String, Object?> notification = _friendRequest;
+
+/// How many messages from buddies are unread.
+int unreadMessages = 0;
+
 /// Makes every message, comment and entry fail to send.
 bool sendingFails = false;
 
@@ -134,13 +145,13 @@ MockClient fakeServer() => MockClient((request) async {
       'items': [
         {
           'id': 'n1',
-          'type': 'friend_request',
           'isRead': false,
-          'payload': {'message': 'Mika wants to be your buddy'},
+          ...notification,
           'createdAt': DateTime.now().toIso8601String(),
         },
       ],
       'unreadCount': 1,
+      'unreadMessages': unreadMessages,
       'hasMore': false,
     },
     final path when path.startsWith('/api/users/profile/') => {
@@ -354,19 +365,11 @@ void testLaptop(
     _mockDevice(tester);
     _newPerson = newPerson;
     sendingFails = false;
+    notification = _friendRequest;
+    unreadMessages = 0;
     finishedToday.clear();
     sent.clear();
-    // Settings' phone cards set off this debug-only note, today as well.
-    final report = FlutterError.onError;
-    FlutterError.onError = (details) {
-      if ('${details.exception}'.startsWith('ListTile background')) return;
-      report?.call(details);
-    };
-    try {
-      await http.runWithClient(() => body(tester), fakeServer);
-    } finally {
-      FlutterError.onError = report;
-    }
+    await http.runWithClient(() => body(tester), fakeServer);
     // Close pages, and with them their timers.
     await tester.pumpWidget(const SizedBox.shrink());
     RealtimeNotifications.instance.disconnect();

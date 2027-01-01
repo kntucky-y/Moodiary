@@ -94,53 +94,59 @@ class _NotificationRow extends StatelessWidget {
     final time = DateTime.tryParse('${item['createdAt']}');
     return Reveal(
       id: 'notification-$id',
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Row(
-          spacing: 16,
-          children: [
-            Icon(page._icon(item), size: 20, color: context.mdMutedText),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      child: InkWell(
+        onTap: () => page._openItem(item),
+        borderRadius: BorderRadius.circular(context.mdRadiusSm),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(
+            spacing: 16,
+            children: [
+              Icon(page._icon(item), size: 20, color: context.mdMutedText),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      page._title(item),
+                      semanticsLabel: read
+                          ? null
+                          : '${page._title(item)}, unread',
+                      style: read
+                          ? laptopMuted(context)
+                          : laptopStrong(context),
+                    ),
+                    Text(
+                      page._subtitle(item),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: laptopMuted(context),
+                    ),
+                  ],
+                ),
+              ),
+              if (time != null)
+                Text(
+                  shortAgo(context, time),
+                  style: laptopMuted(context).copyWith(fontSize: 12),
+                ),
+              Row(
                 children: [
-                  Text(
-                    page._title(item),
-                    semanticsLabel: read
-                        ? null
-                        : '${page._title(item)}, unread',
-                    style: read ? laptopMuted(context) : laptopStrong(context),
-                  ),
-                  Text(
-                    page._subtitle(item),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: laptopMuted(context),
+                  if (!read)
+                    IconButton(
+                      onPressed: id.isEmpty ? null : () => page._markAsRead(id),
+                      tooltip: 'Mark as read',
+                      icon: const Icon(Icons.check_rounded, size: 20),
+                    ),
+                  IconButton(
+                    onPressed: id.isEmpty ? null : () => page._deleteItem(id),
+                    tooltip: 'Delete',
+                    icon: const Icon(Icons.delete_outline, size: 20),
                   ),
                 ],
               ),
-            ),
-            if (time != null)
-              Text(
-                shortAgo(context, time),
-                style: laptopMuted(context).copyWith(fontSize: 12),
-              ),
-            Row(
-              children: [
-                if (!read)
-                  IconButton(
-                    onPressed: id.isEmpty ? null : () => page._markAsRead(id),
-                    tooltip: 'Mark as read',
-                    icon: const Icon(Icons.check_rounded, size: 20),
-                  ),
-                IconButton(
-                  onPressed: id.isEmpty ? null : () => page._deleteItem(id),
-                  tooltip: 'Delete',
-                  icon: const Icon(Icons.delete_outline, size: 20),
-                ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

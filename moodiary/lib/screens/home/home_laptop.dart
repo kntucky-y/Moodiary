@@ -551,7 +551,7 @@ class _WeekCard extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: LaptopButton(
                 label: 'Open resources',
-                onPressed: () => home._openShellTab(MoodiaryTab.resources),
+                onPressed: () => LaptopNav.instance.open(MoodiaryTab.resources),
               ),
             ),
           ],

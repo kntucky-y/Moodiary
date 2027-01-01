@@ -6,30 +6,22 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../laptop/laptop_detail.dart';
-import '../../laptop/laptop_frame.dart';
 import '../../laptop/laptop_nav.dart';
 import '../../laptop/laptop_split.dart';
 import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
-import '../../services/local_notifications_service.dart';
+import '../../services/inbox.dart';
 import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
-import '../../services/theme_controller.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/avatar_utils.dart';
 import '../../utils/transitions.dart';
-import '../../utils/user_cache.dart';
-import '../../widgets/app_sidebar.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/phone_header.dart';
 import '../../widgets/user_profile_popup.dart';
 import '../app_shell.dart';
-import '../calendar/calendar_screen.dart';
-import '../companion/companion_screen.dart';
 import '../forums/forums_screen.dart';
-import '../journal/journal_screen.dart';
-import '../onboarding/onboarding_screen.dart';
-import '../settings/settings_screen.dart';
 import 'friend_chat_screen.dart';
 import 'user_discovery_screen.dart';
 
@@ -44,18 +36,12 @@ class FriendsScreen extends StatefulWidget implements LaptopWidePage {
   final String userName;
   final int companionId;
   final String companionName;
-  final ShellTabSelector? onShellTabSelected;
-  final bool showTopNav;
-  final ShellNavVisibilitySetter? onShellNavVisibilityChanged;
 
   const FriendsScreen({
     super.key,
     required this.userName,
     required this.companionId,
     required this.companionName,
-    this.onShellTabSelected,
-    this.showTopNav = true,
-    this.onShellNavVisibilityChanged,
   });
 
   @override
@@ -65,8 +51,6 @@ class FriendsScreen extends StatefulWidget implements LaptopWidePage {
 class _FriendsScreenState extends State<FriendsScreen>
     with LaptopDetail<FriendsScreen> {
   bool _loading = true;
-  bool _sidebarOpen = false;
-  bool _headerCollapsed = false;
   String? _token;
   late String _currentUserName;
   List<_FriendSummary> _friends = [];
@@ -105,14 +89,45 @@ class _FriendsScreenState extends State<FriendsScreen>
       _openBuddyId = buddyId;
       _findingFriends = findFriends;
     });
-    LaptopNav.instance.openBuddyId = buddyId;
+    final nav = LaptopNav.instance;
+    for (final chat in {nav.openBuddyId, buddyId}.nonNulls) {
+      Inbox.instance.readChat(chat);
+    }
+    nav.openBuddyId = buddyId;
     syncDetail();
+  }
+
+  /// Opens the chat another section asked for, once the buddies are here.
+  Future<void> _openRequestedChat() async {
+    final request = LaptopNav.instance.chatToOpen;
+    final chat = request.value;
+    if (chat == null || _token == null || _loading) return;
+    request.value = null;
+    bool isBuddy() => _friends.any((friend) => friend.id == chat);
+    // Someone new may not be in the list yet.
+    if (!isBuddy()) await _loadFriends();
+    if (!mounted) return;
+    if (isBuddy()) {
+      _open(buddyId: chat);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('You are not buddies anymore.')),
+      );
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final chat = _openBuddyId;
+    if (chat != null && Visibility.of(context)) Inbox.instance.readChat(chat);
   }
 
   @override
   void initState() {
     super.initState();
     LaptopNav.instance.openBuddyId = null;
+    LaptopNav.instance.chatToOpen.addListener(_openRequestedChat);
     _currentUserName = widget.userName;
     _notificationSub = RealtimeNotifications.instance.stream.listen(
       _handleNotification,
@@ -123,16 +138,8 @@ class _FriendsScreenState extends State<FriendsScreen>
   @override
   void dispose() {
     _notificationSub?.cancel();
+    LaptopNav.instance.chatToOpen.removeListener(_openRequestedChat);
     super.dispose();
-  }
-
-  bool _onScrollNotification(ScrollNotification notification) {
-    final collapsed =
-        notification.metrics.pixels > context.mdHeaderCollapseOffset;
-    if (collapsed != _headerCollapsed) {
-      setState(() => _headerCollapsed = collapsed);
-    }
-    return false;
   }
 
   Future<void> _init() async {
@@ -145,6 +152,7 @@ class _FriendsScreenState extends State<FriendsScreen>
     await RealtimeNotifications.instance.ensureConnected(token: _token);
     await _loadCachedFriends();
     await _loadFriends();
+    if (mounted) await _openRequestedChat();
   }
 
   Future<void> _loadCachedFriends() async {
@@ -198,7 +206,7 @@ class _FriendsScreenState extends State<FriendsScreen>
   }
 
   Future<void> _saveFriendsCache() async {
-    LaptopNav.instance.buddyRequests.value = _incoming.length;
+    Inbox.instance.requests.value = _incoming.length;
     final prefs = await SharedPreferences.getInstance();
     final cache = {
       'friends': _friends
@@ -259,6 +267,11 @@ class _FriendsScreenState extends State<FriendsScreen>
           (f) => f.id == friendshipId || f.friendUserId == targetUserId,
         );
       });
+      return;
+    }
+
+    if (type == 'friend_request' || type == 'friend_accepted') {
+      _loadFriends();
       return;
     }
 
@@ -549,59 +562,6 @@ class _FriendsScreenState extends State<FriendsScreen>
     return '$fallback (${resp.statusCode})';
   }
 
-  void _setSidebarOpen(bool open) {
-    if (_sidebarOpen == open) return;
-    setState(() => _sidebarOpen = open);
-    widget.onShellNavVisibilityChanged?.call(open);
-  }
-
-  void _closeSidebar() => _setSidebarOpen(false);
-
-  void _openScreen(Widget page) {
-    _closeSidebar();
-    Navigator.of(context).push(FadeSlideRoute(page: page));
-  }
-
-  void _openShellTab(MoodiaryTab tab) {
-    _closeSidebar();
-    final onShellTabSelected = widget.onShellTabSelected;
-    if (onShellTabSelected != null) {
-      onShellTabSelected(tab, fromSidebar: false);
-      return;
-    }
-    Navigator.of(context).pushAndRemoveUntil(
-      FadeSlideRoute(
-        page: MoodiaryShell(
-          userName: _currentUserName,
-          companionId: widget.companionId,
-          companionName: widget.companionName,
-          initialTab: tab,
-          initialHideTopNav: false,
-        ),
-      ),
-      (_) => false,
-    );
-  }
-
-  Future<void> _logout() async {
-    final prefs = await SharedPreferences.getInstance();
-    await UserCache.clear(prefs);
-    await SessionStore.instance.clearSession();
-    await prefs.remove('user_name');
-    await prefs.remove('companion_id');
-    await prefs.remove('companion_name');
-    RealtimeNotifications.instance.disconnect();
-    await ThemeController.instance.resetToDefault();
-    await LocalNotificationsService.instance.cancelAllScheduled();
-    if (!mounted) return;
-    unawaited(
-      Navigator.of(context).pushAndRemoveUntil(
-        FadeSlideRoute(page: const OnboardingScreen()),
-        (_) => false,
-      ),
-    );
-  }
-
   void _openAddFriendSheet() => _open(findFriends: true);
 
   void _openChat(_FriendSummary friend) {
@@ -675,11 +635,6 @@ class _FriendsScreenState extends State<FriendsScreen>
                 title: const Text('View profile'),
                 onTap: () => Navigator.of(ctx).pop('profile'),
               ),
-              ListTile(
-                leading: const Icon(Icons.chat_bubble_outline),
-                title: const Text('Chat'),
-                onTap: () => Navigator.of(ctx).pop('chat'),
-              ),
               if (friend.relationshipRole == 'partner')
                 ListTile(
                   leading: const Icon(Icons.heart_broken_outlined),
@@ -710,6 +665,11 @@ class _FriendsScreenState extends State<FriendsScreen>
                   title: const Text('Decline partner request'),
                   onTap: () => Navigator.of(ctx).pop('partner_decline'),
                 ),
+              ListTile(
+                leading: const Icon(Icons.person_remove_outlined),
+                title: const Text('Unfriend'),
+                onTap: () => Navigator.of(ctx).pop('unfriend'),
+              ),
             ],
           ),
         ),
@@ -751,14 +711,20 @@ class _FriendsScreenState extends State<FriendsScreen>
         children: [
           Column(
             children: [
-              if (widget.showTopNav)
-                _FriendsHeader(
-                  onAddFriend: _openAddFriendSheet,
-                  onOpenSidebar: () => _setSidebarOpen(true),
-                  collapsed: _headerCollapsed,
-                )
-              else
-                SizedBox(height: MediaQuery.of(context).padding.top + 8),
+              PhoneHeader(
+                title: 'Community',
+                actions: [
+                  IconButton(
+                    onPressed: _openAddFriendSheet,
+                    icon: Icon(
+                      Icons.person_add_alt_rounded,
+                      color: context.mdPrimaryText,
+                    ),
+                    tooltip: 'Find friends',
+                  ),
+                ],
+                bottom: const CommunitySwitch(selected: MoodiaryTab.buddies),
+              ),
               Expanded(
                 child: Container(
                   decoration: BoxDecoration(
@@ -771,107 +737,53 @@ class _FriendsScreenState extends State<FriendsScreen>
                       ? const Center(child: CircularProgressIndicator())
                       : RefreshIndicator(
                           onRefresh: _loadFriends,
-                          child: NotificationListener<ScrollNotification>(
-                            onNotification: _onScrollNotification,
-                            child: ListView(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              padding: const EdgeInsets.fromLTRB(
-                                20,
-                                24,
-                                20,
-                                120,
-                              ),
-                              children: [
-                                if (_incoming.isNotEmpty)
-                                  _RequestSection(
-                                    title: 'Friend requests',
-                                    requests: _incoming,
-                                    onPrimary: _acceptRequest,
-                                    onSecondary: _rejectRequest,
-                                  ),
-                                if (_outgoing.isNotEmpty)
-                                  _RequestSection(
-                                    title: 'Pending invites',
-                                    requests: _outgoing,
-                                    outgoing: true,
-                                    onSecondary: _rejectRequest,
-                                  ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  'Buddies',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 18,
-                                    color: context.mdPrimaryText,
-                                  ),
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(20, 24, 20, 120),
+                            children: [
+                              if (_incoming.isNotEmpty)
+                                _RequestSection(
+                                  title: 'Friend requests',
+                                  requests: _incoming,
+                                  onPrimary: _acceptRequest,
+                                  onSecondary: _rejectRequest,
                                 ),
-                                const SizedBox(height: 12),
-                                if (_friends.isEmpty)
-                                  const _EmptyFriends()
-                                else
-                                  ..._friends.map(
-                                    (friend) => Reveal(
-                                      id: 'friend-${friend.id}',
-                                      child: _FriendCard(
-                                        friend: friend,
-                                        onTap: () => _showFriendActions(friend),
-                                        onUnfriend: () =>
-                                            _confirmUnfriend(friend),
-                                      ),
+                              if (_outgoing.isNotEmpty)
+                                _RequestSection(
+                                  title: 'Pending invites',
+                                  requests: _outgoing,
+                                  outgoing: true,
+                                  onSecondary: _rejectRequest,
+                                ),
+                              const SizedBox(height: 12),
+                              Text(
+                                'Buddies',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 18,
+                                  color: context.mdPrimaryText,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              if (_friends.isEmpty)
+                                const _EmptyFriends()
+                              else
+                                ..._friends.map(
+                                  (friend) => Reveal(
+                                    id: 'friend-${friend.id}',
+                                    child: _FriendCard(
+                                      friend: friend,
+                                      onTap: () => _openChat(friend),
+                                      onMore: () => _showFriendActions(friend),
                                     ),
                                   ),
-                              ],
-                            ),
+                                ),
+                            ],
                           ),
                         ),
                 ),
               ),
             ],
-          ),
-          if (_sidebarOpen)
-            GestureDetector(
-              onTap: _closeSidebar,
-              child: Container(color: context.mdOverlayBarrier),
-            ),
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-            left: _sidebarOpen ? 0 : -280,
-            top: 0,
-            bottom: 0,
-            width: 260,
-            child: AppSidebar(
-              userName: _currentUserName,
-              activeSection: SidebarSection.friends,
-              onClose: _closeSidebar,
-              onNavigateHome: () => _openShellTab(MoodiaryTab.home),
-              onNavigateUserProfile: () => _openShellTab(MoodiaryTab.profile),
-              onNavigateCalendar: () => _openScreen(
-                CalendarScreen(
-                  userName: _currentUserName,
-                  companionId: widget.companionId,
-                  companionName: widget.companionName,
-                ),
-              ),
-              onNavigateJournal: () => _openScreen(
-                JournalScreen(
-                  userName: _currentUserName,
-                  companionId: widget.companionId,
-                  companionName: widget.companionName,
-                ),
-              ),
-              onNavigateFriends: _closeSidebar,
-              onNavigateForums: () => _openShellTab(MoodiaryTab.forums),
-              onNavigateResources: () => _openShellTab(MoodiaryTab.resources),
-              onNavigateSettings: () =>
-                  _openScreen(SettingsScreen(userName: _currentUserName)),
-              onChangeCompanion: () =>
-                  _openScreen(CompanionScreen(userName: _currentUserName)),
-              onLogout: () {
-                _closeSidebar();
-                _logout();
-              },
-            ),
           ),
         ],
       ),
@@ -986,143 +898,15 @@ class _FriendRequest {
   }
 }
 
-class _FriendsHeader extends StatelessWidget {
-  final VoidCallback onAddFriend;
-  final VoidCallback onOpenSidebar;
-  final bool collapsed;
-
-  const _FriendsHeader({
-    required this.onAddFriend,
-    required this.onOpenSidebar,
-    required this.collapsed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final primaryText = context.mdPrimaryText;
-    final secondaryText = context.mdSecondaryText;
-    final now = DateTime.now();
-    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    final formatted =
-        '${weekdays[now.weekday - 1]}, ${months[now.month - 1]} ${now.day}';
-
-    return SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-        child: SizedBox(
-          width: double.infinity,
-          child: GlassContainer(
-            blurSigma: context.mdGlassBlurSmall,
-            borderRadius: BorderRadius.circular(22),
-            backgroundColor: context.mdGlassSurfaceStrong,
-            borderColor: context.mdGlassBorder,
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    PhoneOnly(
-                      child: IconButton(
-                        onPressed: onOpenSidebar,
-                        icon: Icon(Icons.menu, color: primaryText, size: 26),
-                        tooltip: 'Open menu',
-                      ),
-                    ),
-                    Expanded(
-                      child: Center(
-                        child: Text(
-                          formatted,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: primaryText,
-                          ),
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: onAddFriend,
-                      icon: Icon(
-                        Icons.person_add_alt_rounded,
-                        color: primaryText,
-                        size: 22,
-                      ),
-                      tooltip: 'Find friends',
-                    ),
-                  ],
-                ),
-                AnimatedSize(
-                  duration: context.mdHeaderCollapseDuration,
-                  curve: Curves.easeOutCubic,
-                  child: collapsed
-                      ? const SizedBox.shrink()
-                      : AnimatedOpacity(
-                          duration: context.mdHeaderFadeDuration,
-                          opacity: collapsed ? 0 : 1,
-                          child: Column(
-                            children: [
-                              const SizedBox(height: 8),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  'Buddies',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .headlineMedium
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                        color: primaryText,
-                                      ),
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  'See how your friends are feeling and give them support.',
-                                  style: TextStyle(
-                                    color: secondaryText,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _FriendCard extends StatelessWidget {
   final _FriendSummary friend;
   final VoidCallback onTap;
-  final VoidCallback? onUnfriend;
+  final VoidCallback onMore;
 
   const _FriendCard({
     required this.friend,
     required this.onTap,
-    this.onUnfriend,
+    required this.onMore,
   });
 
   @override
@@ -1254,23 +1038,11 @@ class _FriendCard extends StatelessWidget {
                     _formatDate(friend.lastMessageAt!),
                     style: TextStyle(color: secondaryText, fontSize: 11),
                   ),
-                if (friend.lastMessageAt != null && onUnfriend != null)
-                  const SizedBox(height: 4),
-                if (onUnfriend != null)
-                  PopupMenuButton<String>(
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    icon: const Icon(Icons.more_horiz, color: _kSubtle),
-                    tooltip: 'Friend actions',
-                    onSelected: (value) {
-                      if (value == 'unfriend') {
-                        onUnfriend?.call();
-                      }
-                    },
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(value: 'unfriend', child: Text('Unfriend')),
-                    ],
-                  ),
+                IconButton(
+                  onPressed: onMore,
+                  icon: const Icon(Icons.more_horiz, color: _kSubtle),
+                  tooltip: 'More about ${friend.name}',
+                ),
               ],
             ),
           ],

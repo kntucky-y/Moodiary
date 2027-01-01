@@ -3,33 +3,22 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../laptop/drafts.dart';
 import '../../laptop/laptop_detail.dart';
-import '../../laptop/laptop_frame.dart';
 import '../../laptop/laptop_nav.dart';
 import '../../laptop/laptop_split.dart';
 import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
-import '../../services/local_notifications_service.dart';
-import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
-import '../../services/theme_controller.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/route_observer.dart';
 import '../../utils/transitions.dart';
-import '../../utils/user_cache.dart';
-import '../../widgets/app_sidebar.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/phone_header.dart';
 import '../app_shell.dart';
-import '../calendar/calendar_screen.dart';
-import '../companion/companion_screen.dart';
-import '../onboarding/onboarding_screen.dart';
-import '../settings/settings_screen.dart';
 
 part 'journal_laptop.dart';
 
@@ -120,7 +109,6 @@ class JournalScreen extends StatefulWidget implements LaptopWidePage {
   final String userName;
   final int companionId;
   final String companionName;
-  final bool showTopNav;
 
   /// Opens a blank page straight away.
   final bool startWriting;
@@ -130,7 +118,6 @@ class JournalScreen extends StatefulWidget implements LaptopWidePage {
     required this.userName,
     required this.companionId,
     required this.companionName,
-    this.showTopNav = true,
     this.startWriting = false,
   });
 
@@ -144,7 +131,7 @@ class _JournalScreenState extends State<JournalScreen>
   List<_JournalEntry> _archivedEntries = [];
   bool _loading = true;
   String? _token;
-  bool _sidebarOpen = false;
+  bool _wasVisible = true;
   bool _fabExpanded = false;
   bool _showArchived = false;
   final Set<String> _workingIds = <String>{};
@@ -164,11 +151,23 @@ class _JournalScreenState extends State<JournalScreen>
             token: _token,
             page: page,
             onSaved: _refreshEntries,
+            onArchive: _archiveOpen,
+            onLeave: _leavePage,
           );
   }
 
+  /// Archives the open entry. A page that was never saved has none.
+  Future<void> _archiveOpen() async {
+    final id = Drafts.journal?.entryId;
+    final entry = _activeEntries.where((entry) => entry.id == id).firstOrNull;
+    if (entry != null) await _archiveEntry(entry);
+  }
+
+  /// Text that was not saved waits here, and its page opens again on return.
   @override
-  void detailClosed() => _open(null);
+  void detailClosed() {
+    if (!Drafts.unsavedJournal) _open(null);
+  }
 
   @override
   bool backFromDetail() {
@@ -197,6 +196,9 @@ class _JournalScreenState extends State<JournalScreen>
     if (route is PageRoute) {
       routeObserver.subscribe(this, route);
     }
+    final visible = Visibility.of(context);
+    if (visible && !_wasVisible) _refreshEntries();
+    _wasVisible = visible;
   }
 
   @override
@@ -282,56 +284,6 @@ class _JournalScreenState extends State<JournalScreen>
       _fabExpanded = false;
     });
     await _fetchEntries(archived: nextShowArchived);
-  }
-
-  void _openSidebar() {
-    setState(() {
-      _sidebarOpen = true;
-      _fabExpanded = false;
-    });
-  }
-
-  void _closeSidebar() => setState(() => _sidebarOpen = false);
-
-  void _openScreen(Widget page) {
-    _closeSidebar();
-    Navigator.of(context).push(FadeSlideRoute(page: page));
-  }
-
-  void _openShellTab(MoodiaryTab tab) {
-    _closeSidebar();
-    Navigator.of(context).pushAndRemoveUntil(
-      FadeSlideRoute(
-        page: MoodiaryShell(
-          userName: widget.userName,
-          companionId: widget.companionId,
-          companionName: widget.companionName,
-          initialTab: tab,
-          initialHideTopNav: false,
-        ),
-      ),
-      (_) => false,
-    );
-  }
-
-  Future<void> _logout() async {
-    _closeSidebar();
-    final prefs = await SharedPreferences.getInstance();
-    await UserCache.clear(prefs);
-    await SessionStore.instance.clearSession();
-    await prefs.remove('user_name');
-    await prefs.remove('companion_id');
-    await prefs.remove('companion_name');
-    RealtimeNotifications.instance.disconnect();
-    await ThemeController.instance.resetToDefault();
-    await LocalNotificationsService.instance.cancelAllScheduled();
-    if (!mounted) return;
-    unawaited(
-      Navigator.of(context).pushAndRemoveUntil(
-        FadeSlideRoute(page: const OnboardingScreen()),
-        (_) => false,
-      ),
-    );
   }
 
   Future<bool> _confirmAction({
@@ -573,111 +525,33 @@ class _JournalScreenState extends State<JournalScreen>
     return '$h:$m';
   }
 
-  String _todayStr() {
-    final now = DateTime.now();
-    return '${now.year}/${now.month.toString().padLeft(2, '0')}/${now.day.toString().padLeft(2, '0')}';
-  }
-
   @override
   Widget build(BuildContext context) {
     if (LaptopScope.of(context)) return _JournalLaptop(page: this);
     final shownEntries = _showArchived ? _archivedEntries : _activeEntries;
-    final primaryText = context.mdPrimaryText;
     return Scaffold(
       backgroundColor: context.mdScaffold,
       body: Stack(
         children: [
           Column(
             children: [
-              if (widget.showTopNav)
-                SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            PhoneOnly(
-                              child: GestureDetector(
-                                onTap: _openSidebar,
-                                child: Icon(
-                                  Icons.menu,
-                                  size: 26,
-                                  color: primaryText,
-                                ),
-                              ),
-                            ),
-                            const Spacer(),
-                            Text(
-                              _todayStr(),
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: primaryText,
-                              ),
-                            ),
-                            const Spacer(),
-                            IconButton(
-                              tooltip: _showArchived
-                                  ? 'Show active journals'
-                                  : 'Show archived journals',
-                              onPressed: _toggleArchived,
-                              icon: Icon(
-                                _showArchived
-                                    ? Icons.unarchive_outlined
-                                    : Icons.archive_outlined,
-                                size: 22,
-                                color: _showArchived ? _kPurple : primaryText,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        // "Journa/" title — Playfair "J" + Lexend "ourna" + Caveat "l"
-                        RichText(
-                          text: TextSpan(
-                            children: [
-                              TextSpan(
-                                text: 'J',
-                                style: GoogleFonts.playfairDisplay(
-                                  fontSize: 36,
-                                  fontWeight: FontWeight.bold,
-                                  color: primaryText,
-                                ),
-                              ),
-                              TextSpan(
-                                text: 'ourna',
-                                style: GoogleFonts.lexend(
-                                  fontSize: 36,
-                                  fontWeight: FontWeight.bold,
-                                  color: primaryText,
-                                ),
-                              ),
-                              TextSpan(
-                                text: 'l',
-                                style: GoogleFonts.caveat(
-                                  fontSize: 44,
-                                  fontWeight: FontWeight.bold,
-                                  color: _kPurple,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _showArchived
-                              ? 'Archived journals'
-                              : 'Write anything!',
-                          style: const TextStyle(color: _kSubtle, fontSize: 13),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
+              PhoneHeader(
+                title: _showArchived ? 'Archived entries' : 'Journal',
+                actions: [
+                  IconButton(
+                    tooltip: _showArchived
+                        ? 'Show active entries'
+                        : 'Show archived entries',
+                    onPressed: _toggleArchived,
+                    icon: Icon(
+                      _showArchived
+                          ? Icons.unarchive_outlined
+                          : Icons.archive_outlined,
+                      color: context.mdPrimaryText,
                     ),
                   ),
-                )
-              else
-                SizedBox(height: MediaQuery.of(context).padding.top + 8),
+                ],
+              ),
               // ── Entry list ──────────────────────────────────────────────────
               Expanded(
                 child: GlassContainer(
@@ -731,56 +605,17 @@ class _JournalScreenState extends State<JournalScreen>
               ),
             ],
           ),
-          if (_sidebarOpen)
-            GestureDetector(
-              onTap: _closeSidebar,
-              child: Container(color: context.mdOverlayBarrier),
-            ),
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-            left: _sidebarOpen ? 0 : -280,
-            top: 0,
-            bottom: 0,
-            width: 260,
-            child: AppSidebar(
-              userName: widget.userName,
-              activeSection: SidebarSection.journal,
-              onClose: _closeSidebar,
-              onNavigateHome: () => _openShellTab(MoodiaryTab.home),
-              onNavigateUserProfile: () => _openShellTab(MoodiaryTab.profile),
-              onNavigateCalendar: () => _openScreen(
-                CalendarScreen(
-                  userName: widget.userName,
-                  companionId: widget.companionId,
-                  companionName: widget.companionName,
-                ),
-              ),
-              onNavigateJournal: _closeSidebar,
-              onNavigateFriends: () => _openShellTab(MoodiaryTab.buddies),
-              onNavigateForums: () => _openShellTab(MoodiaryTab.forums),
-              onNavigateResources: () => _openShellTab(MoodiaryTab.resources),
-              onNavigateSettings: () =>
-                  _openScreen(SettingsScreen(userName: widget.userName)),
-              onChangeCompanion: () =>
-                  _openScreen(CompanionScreen(userName: widget.userName)),
-              onLogout: () {
-                _closeSidebar();
-                _logout();
-              },
-            ),
-          ),
           // ── FAB / companion bubble ───────────────────────────────────────────
-          if (!_showArchived && _fabExpanded && !_sidebarOpen)
+          if (!_showArchived && _fabExpanded)
             GestureDetector(
               onTap: () => setState(() => _fabExpanded = false),
               child: Container(color: Colors.transparent),
             ),
-          if (!_showArchived && !_sidebarOpen)
+          if (!_showArchived)
             AnimatedPositioned(
               duration: const Duration(milliseconds: 250),
               curve: Curves.easeOutCubic,
-              bottom: 24,
+              bottom: MediaQuery.paddingOf(context).bottom + 16,
               right: 20,
               child: _fabExpanded
                   ? Row(
@@ -897,7 +732,12 @@ class _JournalScreenState extends State<JournalScreen>
   Widget _buildEntriesList(List<_JournalEntry> entries) {
     final primaryText = context.mdPrimaryText;
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        16,
+        16,
+        MediaQuery.paddingOf(context).bottom + 100,
+      ),
       itemCount: entries.length + 1,
       itemBuilder: (ctx, i) {
         if (i == 0) {
@@ -922,7 +762,6 @@ class _JournalScreenState extends State<JournalScreen>
             formatWeekday: _formatWeekday,
             formatTime: _formatTime,
             onTap: _showArchived ? null : () => _openEditor(existing: entry),
-            onArchive: _showArchived ? null : () => _archiveEntry(entry),
             showArchivedActions: _showArchived,
             actionBusy: _workingIds.contains(entry.id),
             onRecover: () => _recoverEntry(entry),
@@ -941,7 +780,6 @@ class _EntryCard extends StatelessWidget {
   final String Function(DateTime) formatWeekday;
   final String Function(DateTime) formatTime;
   final VoidCallback? onTap;
-  final VoidCallback? onArchive;
   final bool showArchivedActions;
   final bool actionBusy;
   final VoidCallback? onRecover;
@@ -953,7 +791,6 @@ class _EntryCard extends StatelessWidget {
     required this.formatWeekday,
     required this.formatTime,
     required this.onTap,
-    this.onArchive,
     this.showArchivedActions = false,
     this.actionBusy = false,
     this.onRecover,
@@ -1045,16 +882,6 @@ class _EntryCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (!showArchivedActions && onArchive != null)
-                        IconButton(
-                          onPressed: onArchive,
-                          splashRadius: 18,
-                          icon: const Icon(
-                            Icons.delete_outline_rounded,
-                            color: Colors.red,
-                            size: 20,
-                          ),
-                        ),
                     ],
                   ),
                   const SizedBox(height: 4),
@@ -1121,11 +948,17 @@ class _JournalEditorScreen extends StatefulWidget {
   final String? token;
   final JournalPage page;
   final VoidCallback onSaved;
+  final Future<void> Function() onArchive;
+
+  /// Asks about unsaved text. False when people want to keep writing.
+  final Future<bool> Function() onLeave;
 
   const _JournalEditorScreen({
     required this.token,
     required this.page,
     required this.onSaved,
+    required this.onArchive,
+    required this.onLeave,
   });
 
   @override
@@ -1134,6 +967,18 @@ class _JournalEditorScreen extends StatefulWidget {
 
 class _JournalEditorScreenState extends State<_JournalEditorScreen> {
   bool _saving = false;
+
+  Future<void> _leave() async {
+    if (!await widget.onLeave() || !mounted) return;
+    Drafts.journal = null;
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _archive() async {
+    await widget.onArchive();
+    // Archiving closes the page; canceling keeps it.
+    if (mounted && Drafts.journal == null) Navigator.of(context).pop();
+  }
 
   Future<void> _save() async {
     setState(() => _saving = true);
@@ -1154,113 +999,123 @@ class _JournalEditorScreenState extends State<_JournalEditorScreen> {
   Widget build(BuildContext context) {
     final primaryText = context.mdPrimaryText;
     final secondaryText = context.mdSecondaryText;
-    return Scaffold(
-      backgroundColor: context.mdScaffold,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // ── Top bar ──────────────────────────────────────────────────────
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    onTap: () => Navigator.of(context).pop(),
-                    child: Icon(
-                      Icons.arrow_back_ios_new_rounded,
-                      size: 24,
-                      color: primaryText,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
+      child: Scaffold(
+        backgroundColor: context.mdScaffold,
+        body: SafeArea(
+          child: Column(
+            children: [
+              // ── Top bar ──────────────────────────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Row(
+                  children: [
+                    IconButton(
+                      onPressed: _leave,
+                      tooltip: 'Back',
+                      icon: Icon(Icons.arrow_back_rounded, color: primaryText),
                     ),
-                  ),
-                  const Spacer(),
-                  _saving
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : GestureDetector(
-                          onTap: _save,
-                          child: GlassContainer(
-                            blurSigma: context.mdGlassBlurMedium,
-                            borderRadius: BorderRadius.circular(20),
-                            backgroundColor: context.mdGlassSurface,
-                            borderColor: context.mdGlassBorder,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 8,
-                            ),
-                            child: const Text(
-                              'Done',
-                              style: TextStyle(
-                                color: _kPurple,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
+                    const Spacer(),
+                    if (widget.page.entryId != null)
+                      IconButton(
+                        onPressed: _saving ? null : _archive,
+                        tooltip: 'Archive entry',
+                        icon: Icon(Icons.archive_outlined, color: primaryText),
+                      ),
+                    const SizedBox(width: 8),
+                    _saving
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : GestureDetector(
+                            onTap: _save,
+                            child: GlassContainer(
+                              blurSigma: context.mdGlassBlurMedium,
+                              borderRadius: BorderRadius.circular(20),
+                              backgroundColor: context.mdGlassSurface,
+                              borderColor: context.mdGlassBorder,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 8,
+                              ),
+                              child: const Text(
+                                'Done',
+                                style: TextStyle(
+                                  color: _kPurple,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            // ── Title + Body ─────────────────────────────────────────────────
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                child: Column(
-                  children: [
-                    TextField(
-                      controller: widget.page.title,
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                        color: primaryText,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Title...',
-                        hintStyle: TextStyle(
-                          color: secondaryText,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 24,
-                        ),
-                        border: InputBorder.none,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                      textCapitalization: TextCapitalization.sentences,
-                    ),
-                    Expanded(
-                      child: TextField(
-                        controller: widget.page.content,
-                        maxLines: null,
-                        expands: true,
+              // ── Title + Body ─────────────────────────────────────────────────
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  child: Column(
+                    children: [
+                      TextField(
+                        controller: widget.page.title,
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
                           color: primaryText,
-                          height: 1.6,
                         ),
                         decoration: InputDecoration(
-                          hintText: 'Start typing...',
+                          hintText: 'Title...',
                           hintStyle: TextStyle(
                             color: secondaryText,
-                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 24,
                           ),
                           border: InputBorder.none,
                           contentPadding: EdgeInsets.zero,
                         ),
                         textCapitalization: TextCapitalization.sentences,
                       ),
-                    ),
-                  ],
+                      Expanded(
+                        child: TextField(
+                          controller: widget.page.content,
+                          maxLines: null,
+                          expands: true,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: primaryText,
+                            height: 1.6,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: 'Start typing...',
+                            hintStyle: TextStyle(
+                              color: secondaryText,
+                              fontSize: 14,
+                            ),
+                            border: InputBorder.none,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                          textCapitalization: TextCapitalization.sentences,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            // ── Tag picker ───────────────────────────────────────────────────
-            _TagPicker(
-              selected: widget.page.tag,
-              onSelect: (tag) => setState(() => widget.page.tag = tag),
-            ),
-            SizedBox(height: MediaQuery.of(context).padding.bottom + 4),
-          ],
+              // ── Tag picker ───────────────────────────────────────────────────
+              _TagPicker(
+                selected: widget.page.tag,
+                onSelect: (tag) => setState(() => widget.page.tag = tag),
+              ),
+              SizedBox(height: MediaQuery.of(context).padding.bottom + 4),
+            ],
+          ),
         ),
       ),
     );

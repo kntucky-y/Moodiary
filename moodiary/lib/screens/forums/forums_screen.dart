@@ -7,29 +7,19 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../laptop/drafts.dart';
-import '../../laptop/laptop_frame.dart';
 import '../../laptop/laptop_nav.dart';
 import '../../laptop/laptop_split.dart';
 import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
-import '../../services/local_notifications_service.dart';
-import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
-import '../../services/theme_controller.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/avatar_utils.dart';
 import '../../utils/transitions.dart';
-import '../../utils/user_cache.dart';
-import '../../widgets/app_sidebar.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/phone_header.dart';
 import '../../widgets/user_profile_popup.dart';
 import '../app_shell.dart';
-import '../calendar/calendar_screen.dart';
-import '../companion/companion_screen.dart';
-import '../journal/journal_screen.dart';
-import '../onboarding/onboarding_screen.dart';
-import '../settings/settings_screen.dart';
 
 part 'forums_laptop.dart';
 
@@ -59,9 +49,9 @@ class ForumsScreen extends StatefulWidget implements LaptopWidePage {
   final int companionId;
   final String companionName;
   final String? initialPostId;
-  final ShellTabSelector? onShellTabSelected;
-  final bool showTopNav;
-  final ShellNavVisibilitySetter? onShellNavVisibilityChanged;
+
+  /// False when it opens above the sections, to show one post.
+  final bool inShell;
 
   const ForumsScreen({
     super.key,
@@ -69,9 +59,7 @@ class ForumsScreen extends StatefulWidget implements LaptopWidePage {
     required this.companionId,
     required this.companionName,
     this.initialPostId,
-    this.onShellTabSelected,
-    this.showTopNav = true,
-    this.onShellNavVisibilityChanged,
+    this.inShell = false,
   });
 
   @override
@@ -80,10 +68,8 @@ class ForumsScreen extends StatefulWidget implements LaptopWidePage {
 
 class _ForumsScreenState extends State<ForumsScreen> {
   bool _loading = true;
-  bool _sidebarOpen = false;
   bool _fabExpanded = false;
   bool _showMineOnly = false;
-  bool _headerCollapsed = false;
   bool _showArchived = false;
 
   String? _token;
@@ -97,7 +83,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.onShellTabSelected != null) {
+    if (widget.inShell) {
       LaptopNav.instance.backHandlers[MoodiaryTab.forums] = _backFromPost;
       LaptopNav.instance.postToOpen.addListener(_openRequestedPost);
     }
@@ -338,65 +324,6 @@ class _ForumsScreenState extends State<ForumsScreen> {
         setState(() => _loadingDetailPostIds.remove(postId));
       }
     }
-  }
-
-  void _setSidebarOpen(bool open) {
-    if (_sidebarOpen == open) return;
-    setState(() {
-      _sidebarOpen = open;
-      if (open) _fabExpanded = false;
-    });
-    widget.onShellNavVisibilityChanged?.call(open);
-  }
-
-  void _openSidebar() => _setSidebarOpen(true);
-
-  void _closeSidebar() => _setSidebarOpen(false);
-
-  void _openScreen(Widget page) {
-    _closeSidebar();
-    Navigator.of(context).push(FadeSlideRoute(page: page));
-  }
-
-  void _openShellTab(MoodiaryTab tab) {
-    _closeSidebar();
-    final onShellTabSelected = widget.onShellTabSelected;
-    if (onShellTabSelected != null) {
-      onShellTabSelected(tab, fromSidebar: false);
-      return;
-    }
-    Navigator.of(context).pushAndRemoveUntil(
-      FadeSlideRoute(
-        page: MoodiaryShell(
-          userName: widget.userName,
-          companionId: widget.companionId,
-          companionName: widget.companionName,
-          initialTab: tab,
-          initialHideTopNav: false,
-        ),
-      ),
-      (_) => false,
-    );
-  }
-
-  Future<void> _logout() async {
-    _closeSidebar();
-    final prefs = await SharedPreferences.getInstance();
-    await UserCache.clear(prefs);
-    await SessionStore.instance.clearSession();
-    await prefs.remove('user_name');
-    await prefs.remove('companion_id');
-    await prefs.remove('companion_name');
-    RealtimeNotifications.instance.disconnect();
-    await ThemeController.instance.resetToDefault();
-    await LocalNotificationsService.instance.cancelAllScheduled();
-    if (!mounted) return;
-    unawaited(
-      Navigator.of(context).pushAndRemoveUntil(
-        FadeSlideRoute(page: const OnboardingScreen()),
-        (_) => false,
-      ),
-    );
   }
 
   Future<void> _createPost({
@@ -1031,28 +958,10 @@ class _ForumsScreenState extends State<ForumsScreen> {
     return false;
   }
 
-  String _todayStr() {
-    final now = DateTime.now();
-    final year = now.year;
-    final month = now.month.toString().padLeft(2, '0');
-    final day = now.day.toString().padLeft(2, '0');
-    return '$year/$month/$day';
-  }
-
-  bool _onScrollNotification(ScrollNotification notification) {
-    final collapsed =
-        notification.metrics.pixels > context.mdHeaderCollapseOffset;
-    if (collapsed != _headerCollapsed) {
-      setState(() => _headerCollapsed = collapsed);
-    }
-    return false;
-  }
-
   @override
   Widget build(BuildContext context) {
     if (LaptopScope.of(context)) return _ForumsLaptop(page: this);
     final primaryText = context.mdPrimaryText;
-    final secondaryText = context.mdSecondaryText;
     final visiblePosts = _visiblePosts;
     _ForumPost? activePost;
     if (_activePostId != null) {
@@ -1073,262 +982,104 @@ class _ForumsScreenState extends State<ForumsScreen> {
         children: [
           Column(
             children: [
-              if (widget.showTopNav)
-                SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: GlassContainer(
-                        blurSigma: context.mdGlassBlurSmall,
-                        borderRadius: BorderRadius.circular(22),
-                        backgroundColor: context.mdGlassSurfaceStrong,
-                        borderColor: context.mdGlassBorder,
-                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                        child: Column(
-                          children: [
-                            Row(
-                              children: [
-                                PhoneOnly(
-                                  child: IconButton(
-                                    onPressed: _openSidebar,
-                                    icon: Icon(
-                                      Icons.menu,
-                                      color: primaryText,
-                                      size: 26,
-                                    ),
-                                    tooltip: 'Open menu',
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Center(
-                                    child: Text(
-                                      _todayStr(),
-                                      style: TextStyle(
-                                        color: primaryText,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconButton(
-                                      onPressed: _toggleArchived,
-                                      icon: Icon(
-                                        _showArchived
-                                            ? Icons.unarchive_outlined
-                                            : Icons.archive_outlined,
-                                        color: _showArchived
-                                            ? _kPurple
-                                            : primaryText,
-                                        size: 22,
-                                      ),
-                                      tooltip: _showArchived
-                                          ? 'Show active posts'
-                                          : 'Show archived posts',
-                                    ),
-                                    IconButton(
-                                      onPressed: () =>
-                                          _fetchPosts(silent: false),
-                                      icon: Icon(
-                                        Icons.refresh_rounded,
-                                        color: primaryText,
-                                        size: 22,
-                                      ),
-                                      tooltip: 'Refresh forums',
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            AnimatedSize(
-                              duration: context.mdHeaderCollapseDuration,
-                              curve: Curves.easeOutCubic,
-                              child: _headerCollapsed
-                                  ? const SizedBox.shrink()
-                                  : AnimatedOpacity(
-                                      duration: context.mdHeaderFadeDuration,
-                                      opacity: _headerCollapsed ? 0 : 1,
-                                      child: Column(
-                                        children: [
-                                          const SizedBox(height: 8),
-                                          Align(
-                                            alignment: Alignment.centerLeft,
-                                            child: Text(
-                                              'Forums',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .headlineMedium
-                                                  ?.copyWith(
-                                                    fontWeight: FontWeight.w700,
-                                                    color: primaryText,
-                                                  ),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Align(
-                                            alignment: Alignment.centerLeft,
-                                            child: Text(
-                                              _showArchived
-                                                  ? 'Archived forum posts'
-                                                  : 'A safe space to share and connect',
-                                              style: TextStyle(
-                                                color: secondaryText,
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          if (!_showArchived && _showMineOnly)
-                                            Align(
-                                              alignment: Alignment.centerLeft,
-                                              child: TextButton.icon(
-                                                onPressed: () => setState(
-                                                  () => _showMineOnly = false,
-                                                ),
-                                                icon: const Icon(
-                                                  Icons.filter_alt_off,
-                                                  size: 18,
-                                                ),
-                                                label: const Text(
-                                                  'Showing only my posts',
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                            ),
-                          ],
-                        ),
-                      ),
+              PhoneHeader(
+                title: widget.inShell ? 'Community' : 'Forums',
+                actions: [
+                  IconButton(
+                    onPressed: _toggleArchived,
+                    icon: Icon(
+                      _showArchived
+                          ? Icons.unarchive_outlined
+                          : Icons.archive_outlined,
+                      color: primaryText,
                     ),
+                    tooltip: _showArchived
+                        ? 'Show active posts'
+                        : 'Show archived posts',
                   ),
-                )
-              else
-                SizedBox(height: MediaQuery.of(context).padding.top + 8),
-              Expanded(
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: _onScrollNotification,
-                  child: _loading
-                      ? const Center(child: CircularProgressIndicator())
-                      : _token == null
-                      ? const _ForumEmptyState(
-                          title: 'Please login first',
-                          subtitle: 'Forums requires an authenticated account.',
-                          icon: Icons.lock_outline_rounded,
-                        )
-                      : AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 260),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          child: detailPost != null
-                              ? _ForumDetailView(
-                                  key: ValueKey('forum-${detailPost.id}'),
-                                  post: detailPost,
-                                  showArchivedActions: _showArchived,
-                                  onOpenPost: _openPostDetail,
-                                  onClose: _closePostDetail,
-                                  onLikeTap: () => _toggleLike(detailPost.id),
-                                  onReportTap: () =>
-                                      _showReportDialog(detailPost.id),
-                                  onArchiveTap: detailPost.isMine
-                                      ? () => _archivePost(detailPost.id)
-                                      : null,
-                                  onRecoverTap: detailPost.isMine
-                                      ? () => _recoverPost(detailPost.id)
-                                      : null,
-                                  onDeletePermanentlyTap: detailPost.isMine
-                                      ? () => _deletePostPermanently(
-                                          detailPost.id,
-                                        )
-                                      : null,
-                                  onAddComment: (text) =>
-                                      _addComment(detailPost, text),
-                                  loadingComments: detailLoading,
-                                )
-                              : _ForumListView(
-                                  key: const ValueKey('forum-list'),
-                                  posts: visiblePosts,
-                                  companionId: widget.companionId,
-                                  fabExpanded: _fabExpanded,
-                                  showArchivedActions: _showArchived,
-                                  onOpenPost: _openPostDetail,
-                                  onPostTap: (i) =>
-                                      _openPostDetail(visiblePosts[i].id),
-                                  onLikeTap: (i) =>
-                                      _toggleLike(visiblePosts[i].id),
-                                  onReportTap: (i) =>
-                                      _showReportDialog(visiblePosts[i].id),
-                                  onArchiveTap: (i) =>
-                                      _archivePost(visiblePosts[i].id),
-                                  onRecoverTap: (i) =>
-                                      _recoverPost(visiblePosts[i].id),
-                                  onDeletePermanentlyTap: (i) =>
-                                      _deletePostPermanently(
-                                        visiblePosts[i].id,
-                                      ),
-                                  onExpandFab: () =>
-                                      setState(() => _fabExpanded = true),
-                                  onCollapseFab: () =>
-                                      setState(() => _fabExpanded = false),
-                                  onCreatePost: _showArchived
-                                      ? null
-                                      : _showComposerDialog,
-                                ),
-                        ),
+                  IconButton(
+                    onPressed: () => _fetchPosts(silent: false),
+                    icon: Icon(Icons.refresh_rounded, color: primaryText),
+                    tooltip: 'Refresh forums',
+                  ),
+                ],
+                bottom: widget.inShell
+                    ? const CommunitySwitch(selected: MoodiaryTab.forums)
+                    : null,
+              ),
+              if (!_showArchived && _showMineOnly)
+                TextButton.icon(
+                  onPressed: () => setState(() => _showMineOnly = false),
+                  icon: const Icon(Icons.filter_alt_off, size: 18),
+                  label: const Text('Showing only my posts'),
                 ),
+              Expanded(
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _token == null
+                    ? const _ForumEmptyState(
+                        title: 'Please login first',
+                        subtitle: 'Forums requires an authenticated account.',
+                        icon: Icons.lock_outline_rounded,
+                      )
+                    : AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 260),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        child: detailPost != null
+                            ? _ForumDetailView(
+                                key: ValueKey('forum-${detailPost.id}'),
+                                post: detailPost,
+                                showArchivedActions: _showArchived,
+                                onOpenPost: _openPostDetail,
+                                onClose: _closePostDetail,
+                                onLikeTap: () => _toggleLike(detailPost.id),
+                                onReportTap: () =>
+                                    _showReportDialog(detailPost.id),
+                                onArchiveTap: detailPost.isMine
+                                    ? () => _archivePost(detailPost.id)
+                                    : null,
+                                onRecoverTap: detailPost.isMine
+                                    ? () => _recoverPost(detailPost.id)
+                                    : null,
+                                onDeletePermanentlyTap: detailPost.isMine
+                                    ? () =>
+                                          _deletePostPermanently(detailPost.id)
+                                    : null,
+                                onAddComment: (text) =>
+                                    _addComment(detailPost, text),
+                                loadingComments: detailLoading,
+                              )
+                            : _ForumListView(
+                                key: const ValueKey('forum-list'),
+                                posts: visiblePosts,
+                                companionId: widget.companionId,
+                                fabExpanded: _fabExpanded,
+                                showArchivedActions: _showArchived,
+                                onOpenPost: _openPostDetail,
+                                onPostTap: (i) =>
+                                    _openPostDetail(visiblePosts[i].id),
+                                onLikeTap: (i) =>
+                                    _toggleLike(visiblePosts[i].id),
+                                onReportTap: (i) =>
+                                    _showReportDialog(visiblePosts[i].id),
+                                onArchiveTap: (i) =>
+                                    _archivePost(visiblePosts[i].id),
+                                onRecoverTap: (i) =>
+                                    _recoverPost(visiblePosts[i].id),
+                                onDeletePermanentlyTap: (i) =>
+                                    _deletePostPermanently(visiblePosts[i].id),
+                                onExpandFab: () =>
+                                    setState(() => _fabExpanded = true),
+                                onCollapseFab: () =>
+                                    setState(() => _fabExpanded = false),
+                                onCreatePost: _showArchived
+                                    ? null
+                                    : _showComposerDialog,
+                              ),
+                      ),
               ),
             ],
-          ),
-          if (_sidebarOpen)
-            GestureDetector(
-              onTap: _closeSidebar,
-              child: Container(color: context.mdOverlayBarrier),
-            ),
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-            left: _sidebarOpen ? 0 : -280,
-            top: 0,
-            bottom: 0,
-            width: 260,
-            child: AppSidebar(
-              userName: widget.userName,
-              activeSection: SidebarSection.forums,
-              onClose: _closeSidebar,
-              onNavigateHome: () => _openShellTab(MoodiaryTab.home),
-              onNavigateUserProfile: () => _openShellTab(MoodiaryTab.profile),
-              onNavigateCalendar: () => _openScreen(
-                CalendarScreen(
-                  userName: widget.userName,
-                  companionId: widget.companionId,
-                  companionName: widget.companionName,
-                ),
-              ),
-              onNavigateJournal: () => _openScreen(
-                JournalScreen(
-                  userName: widget.userName,
-                  companionId: widget.companionId,
-                  companionName: widget.companionName,
-                ),
-              ),
-              onNavigateFriends: () => _openShellTab(MoodiaryTab.buddies),
-              onNavigateForums: _closeSidebar,
-              onNavigateResources: () => _openShellTab(MoodiaryTab.resources),
-              onNavigateSettings: () =>
-                  _openScreen(SettingsScreen(userName: widget.userName)),
-              onChangeCompanion: () =>
-                  _openScreen(CompanionScreen(userName: widget.userName)),
-              onLogout: () {
-                _closeSidebar();
-                _logout();
-              },
-            ),
           ),
         ],
       ),
@@ -1414,7 +1165,7 @@ class _ForumListView extends StatelessWidget {
                     16,
                     16,
                     16,
-                    MediaQuery.of(context).padding.bottom + 140,
+                    MediaQuery.of(context).padding.bottom + 100,
                   ),
                   itemCount: posts.length,
                   itemBuilder: (ctx, i) {
@@ -1449,7 +1200,7 @@ class _ForumListView extends StatelessWidget {
         ),
         if (onCreatePost != null)
           Positioned(
-            bottom: MediaQuery.of(context).padding.bottom + 80,
+            bottom: MediaQuery.of(context).padding.bottom + 16,
             right: 16,
             child: SizedBox(
               width: 54,

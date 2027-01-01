@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../laptop/laptop_nav.dart';
 import '../../laptop/laptop_page.dart';
 import '../../laptop/laptop_split.dart';
 import '../../services/auth_service.dart';
+import '../../services/inbox.dart';
 import '../../services/session_store.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/phone_header.dart';
+import '../app_shell.dart';
 
 part 'notifications_laptop.dart';
 
@@ -83,6 +88,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         _hasMore = response['hasMore'] as bool? ?? false;
         _unreadCount = response['unreadCount'] as int? ?? 0;
       });
+      if (reset) unawaited(Inbox.instance.refresh());
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -111,6 +117,32 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('Could not mark as read: $e')));
+    }
+  }
+
+  /// Marks it as read and opens what it is about.
+  void _openItem(Map<String, dynamic> item) {
+    final id = item['id']?.toString() ?? '';
+    if (id.isNotEmpty && item['isRead'] != true) {
+      unawaited(
+        AuthService.instance
+            .markNotificationRead(authToken: _authToken, notificationId: id)
+            .then((_) => Inbox.instance.refresh())
+            // It stays unread; what it is about opens all the same.
+            .catchError((_) {}),
+      );
+      setState(() => item['isRead'] = true);
+    }
+    final payload = item['payload'] as Map<String, dynamic>? ?? const {};
+    final chat = payload['friendshipId']?.toString();
+    switch (item['type']) {
+      case 'friend_message' || 'friend_accepted' when chat != null:
+        LaptopNav.instance.openChat(chat);
+      case 'friend_message' ||
+          'friend_accepted' ||
+          'friend_request' ||
+          'friend_removed':
+        LaptopNav.instance.open(MoodiaryTab.buddies);
     }
   }
 
@@ -164,6 +196,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   String _title(Map<String, dynamic> item) {
     final type = item['type']?.toString() ?? 'notification';
+    final title = (item['payload'] as Map?)?['title']?.toString() ?? '';
+    if (title.isNotEmpty) return title;
     switch (type) {
       case 'friend_message':
         return 'New message';
@@ -185,6 +219,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         return Icons.person_remove_alt_1_outlined;
       case 'friend_request':
         return Icons.person_add_alt_1_outlined;
+      case 'friend_accepted':
+        return Icons.how_to_reg_outlined;
       default:
         return Icons.notifications_outlined;
     }
@@ -207,37 +243,48 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Widget build(BuildContext context) {
     if (LaptopScope.of(context)) return _NotificationsLaptop(page: this);
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Notifications ($_unreadCount unread)'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: _loading ? null : () => _load(reset: true),
-            icon: const Icon(Icons.refresh),
-          ),
-          IconButton(
-            tooltip: 'Mark all as read',
-            onPressed: _items.isEmpty ? null : _markAllAsRead,
-            icon: const Icon(Icons.done_all),
-          ),
-        ],
-      ),
+      backgroundColor: context.mdScaffold,
       body: Column(
         children: [
-          SwitchListTile.adaptive(
-            title: const Text('Show unread only'),
-            value: _showUnreadOnly,
-            onChanged: _setUnreadOnly,
+          PhoneHeader(
+            title: 'Notifications',
+            actions: [
+              IconButton(
+                onPressed: () => _setUnreadOnly(!_showUnreadOnly),
+                isSelected: _showUnreadOnly,
+                tooltip: _showUnreadOnly ? 'Show all' : 'Show unread only',
+                icon: const Icon(Icons.filter_list_rounded),
+                selectedIcon: const Icon(Icons.filter_list_off_rounded),
+              ),
+              IconButton(
+                tooltip: 'Refresh',
+                onPressed: _loading ? null : () => _load(reset: true),
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+              IconButton(
+                tooltip: 'Mark all as read',
+                onPressed: _unreadCount == 0 ? null : _markAllAsRead,
+                icon: const Icon(Icons.done_all_rounded),
+              ),
+            ],
           ),
-          const Divider(height: 0),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _items.isEmpty
-                ? const Center(child: Text('No notifications yet.'))
+                ? Center(
+                    child: Text(
+                      _showUnreadOnly
+                          ? 'You have read everything.'
+                          : 'No notifications yet.',
+                    ),
+                  )
                 : NotificationListener<ScrollNotification>(
                     onNotification: _loadMoreNearEnd,
                     child: ListView.separated(
+                      padding: EdgeInsets.only(
+                        bottom: MediaQuery.paddingOf(context).bottom + 24,
+                      ),
                       itemCount: _items.length + (_loadingMore ? 1 : 0),
                       separatorBuilder: (_, index) => const Divider(height: 0),
                       itemBuilder: (context, index) {
@@ -271,6 +318,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           child: Reveal(
                             id: 'notification-$id',
                             child: ListTile(
+                              onTap: () => _openItem(item),
                               leading: Icon(_icon(item)),
                               title: Text(
                                 _title(item),
@@ -285,9 +333,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              trailing: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.end,
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
                                   if (createdAt != null)
                                     Text(
@@ -297,11 +344,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                       ).textTheme.bodySmall,
                                     ),
                                   if (!isRead)
-                                    TextButton(
+                                    IconButton(
                                       onPressed: id.isEmpty
                                           ? null
                                           : () => _markAsRead(id),
-                                      child: const Text('Mark read'),
+                                      tooltip: 'Mark as read',
+                                      icon: const Icon(Icons.check_rounded),
                                     ),
                                 ],
                               ),

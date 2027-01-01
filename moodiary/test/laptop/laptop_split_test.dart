@@ -147,8 +147,8 @@ void main() {
     await settle(tester);
     expect(nav.isReading('Priya'), isFalse);
     nav.open(MoodiaryTab.buddies);
-    await resize(tester, const Size(800, 900));
-    expect(nav.isReading('Priya'), isFalse);
+    await settle(tester);
+    expect(nav.isReading('Priya'), isTrue);
   });
 
   testLaptop('resizing keeps one live chat and its text', (tester) async {
@@ -172,7 +172,6 @@ void main() {
     await pumpApp(tester, size: _phone);
     await _open(tester, MoodiaryTab.buddies);
     await _tap(tester, 'Priya Nair');
-    await _tap(tester, 'Chat');
     final chats = find.byType(FriendChatScreen, skipOffstage: false);
     expect(chats, findsOneWidget);
     await _back(tester);

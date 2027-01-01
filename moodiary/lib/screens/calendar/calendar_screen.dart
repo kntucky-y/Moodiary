@@ -8,28 +8,19 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../laptop/drafts.dart';
-import '../../laptop/laptop_frame.dart';
 import '../../laptop/laptop_nav.dart';
 import '../../laptop/laptop_page.dart';
 import '../../laptop/laptop_split.dart';
 import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
-import '../../services/local_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
-import '../../services/theme_controller.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/route_observer.dart';
 import '../../utils/transitions.dart';
-import '../../utils/user_cache.dart';
-import '../../widgets/app_sidebar.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/motion.dart';
-import '../app_shell.dart';
-import '../companion/companion_screen.dart';
-import '../journal/journal_screen.dart';
-import '../onboarding/onboarding_screen.dart';
-import '../settings/settings_screen.dart';
+import '../../widgets/phone_header.dart';
 
 part 'calendar_laptop.dart';
 
@@ -187,13 +178,11 @@ class CalendarScreen extends StatefulWidget implements LaptopWidePage {
   final String userName;
   final int companionId;
   final String companionName;
-  final bool showTopNav;
   const CalendarScreen({
     super.key,
     required this.userName,
     required this.companionId,
     required this.companionName,
-    this.showTopNav = true,
   });
 
   @override
@@ -208,7 +197,7 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
   );
   final Map<String, _MoodLog> _logs = {};
   bool _loading = true;
-  bool _sidebarOpen = false;
+  bool _wasVisible = true;
   String? _token;
   bool _saving = false;
 
@@ -229,7 +218,9 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
       routeObserver.subscribe(this, route);
     }
     LaptopScope.of(context);
-    Visibility.of(context);
+    final visible = Visibility.of(context);
+    if (visible && !_wasVisible) _refreshLogs();
+    _wasVisible = visible;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncSheet();
     });
@@ -305,53 +296,6 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
-  }
-
-  void _openSidebar() {
-    setState(() => _sidebarOpen = true);
-  }
-
-  void _closeSidebar() => setState(() => _sidebarOpen = false);
-
-  void _openScreen(Widget page) {
-    _closeSidebar();
-    Navigator.of(context).push(FadeSlideRoute(page: page));
-  }
-
-  void _openShellTab(MoodiaryTab tab) {
-    _closeSidebar();
-    Navigator.of(context).pushAndRemoveUntil(
-      FadeSlideRoute(
-        page: MoodiaryShell(
-          userName: widget.userName,
-          companionId: widget.companionId,
-          companionName: widget.companionName,
-          initialTab: tab,
-          initialHideTopNav: false,
-        ),
-      ),
-      (_) => false,
-    );
-  }
-
-  Future<void> _logout() async {
-    _closeSidebar();
-    final prefs = await SharedPreferences.getInstance();
-    await UserCache.clear(prefs);
-    await SessionStore.instance.clearSession();
-    await prefs.remove('user_name');
-    await prefs.remove('companion_id');
-    await prefs.remove('companion_name');
-    RealtimeNotifications.instance.disconnect();
-    await ThemeController.instance.resetToDefault();
-    await LocalNotificationsService.instance.cancelAllScheduled();
-    if (!mounted) return;
-    unawaited(
-      Navigator.of(context).pushAndRemoveUntil(
-        FadeSlideRoute(page: const OnboardingScreen()),
-        (_) => false,
-      ),
-    );
   }
 
   /// Answers false when the server did not take it.
@@ -547,11 +491,6 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
     return result;
   }
 
-  String get _formattedDate {
-    final now = DateTime.now();
-    return '${now.year}/${now.month.toString().padLeft(2, '0')}/${now.day.toString().padLeft(2, '0')}';
-  }
-
   @override
   Widget build(BuildContext context) {
     if (LaptopScope.of(context)) return _CalendarLaptop(page: this);
@@ -561,10 +500,7 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
         children: [
           Column(
             children: [
-              if (widget.showTopNav)
-                _buildHeader()
-              else
-                SizedBox(height: MediaQuery.of(context).padding.top + 8),
+              const PhoneHeader(title: 'Calendar'),
               Expanded(
                 child: GlassContainer(
                   blurSigma: context.mdGlassBlurMedium,
@@ -579,7 +515,12 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
                           child: CircularProgressIndicator(color: _kPurple),
                         )
                       : SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                          padding: EdgeInsets.fromLTRB(
+                            20,
+                            24,
+                            20,
+                            MediaQuery.paddingOf(context).bottom + 24,
+                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -594,112 +535,7 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
               ),
             ],
           ),
-          if (_sidebarOpen)
-            GestureDetector(
-              onTap: _closeSidebar,
-              child: Container(color: context.mdOverlayBarrier),
-            ),
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-            left: _sidebarOpen ? 0 : -280,
-            top: 0,
-            bottom: 0,
-            width: 260,
-            child: AppSidebar(
-              userName: widget.userName,
-              activeSection: SidebarSection.calendar,
-              onClose: _closeSidebar,
-              onNavigateHome: () => _openShellTab(MoodiaryTab.home),
-              onNavigateUserProfile: () => _openShellTab(MoodiaryTab.profile),
-              onNavigateCalendar: _closeSidebar,
-              onNavigateJournal: () => _openScreen(
-                JournalScreen(
-                  userName: widget.userName,
-                  companionId: widget.companionId,
-                  companionName: widget.companionName,
-                ),
-              ),
-              onNavigateFriends: () => _openShellTab(MoodiaryTab.buddies),
-              onNavigateForums: () => _openShellTab(MoodiaryTab.forums),
-              onNavigateResources: () => _openShellTab(MoodiaryTab.resources),
-              onNavigateSettings: () =>
-                  _openScreen(SettingsScreen(userName: widget.userName)),
-              onChangeCompanion: () =>
-                  _openScreen(CompanionScreen(userName: widget.userName)),
-              onLogout: () {
-                _closeSidebar();
-                _logout();
-              },
-            ),
-          ),
         ],
-      ),
-    );
-  }
-
-  // ΓöÇΓöÇ Header ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
-  Widget _buildHeader() {
-    final primaryText = context.mdPrimaryText;
-    final secondaryText = context.mdSecondaryText;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                PhoneOnly(
-                  child: GestureDetector(
-                    onTap: _openSidebar,
-                    child: Icon(Icons.menu, color: primaryText, size: 24),
-                  ),
-                ),
-                Text(
-                  _formattedDate,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: primaryText,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(width: 24),
-              ],
-            ),
-            const SizedBox(height: 12),
-            RichText(
-              text: TextSpan(
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: primaryText,
-                ),
-                children: const [
-                  TextSpan(text: 'M'),
-                  TextSpan(
-                    text: 'oo',
-                    style: TextStyle(color: Color(0xFF60A5FA)),
-                  ),
-                  TextSpan(text: 'd '),
-                  TextSpan(
-                    text: 'Calendar',
-                    style: TextStyle(
-                      color: _kPurple,
-                      fontStyle: FontStyle.italic,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Log your moods and activities daily.',
-              style: TextStyle(color: secondaryText, fontSize: 14),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -768,6 +604,7 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
         const SizedBox(height: 8),
         // Days grid
         GridView.builder(
+          padding: EdgeInsets.zero,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(

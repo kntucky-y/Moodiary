@@ -80,23 +80,7 @@ class _ProfileLaptop extends StatelessWidget {
               _PostsCard(posts: page._myPosts(bundle, user)),
               Card(
                 clipBehavior: Clip.antiAlias,
-                child: SwitchListTile.adaptive(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 8,
-                  ),
-                  title: const Text('Public profile'),
-                  subtitle: Text(
-                    page._isProfilePublic
-                        ? 'Others can open your profile from forums and friends.'
-                        : 'Only you can open your full profile.',
-                    style: laptopMuted(context),
-                  ),
-                  value: page._isProfilePublic,
-                  onChanged: page._savingProfileVisibility
-                      ? null
-                      : page._updateProfileVisibility,
-                ),
+                child: _ProfileActions(page: page),
               ),
             ],
           ),
