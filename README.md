@@ -222,4 +222,4 @@ Any other use needs written permission from [kntucky-y](https://github.com/kntuc
 
 <br />
 
-<p align="center"><sub>Built in Cebu by <a href="https://github.com/kntucky-y">Kent Jester Gatchalian</a></sub></p>
+<p align="center"><sub>Built in Cebu by <a href="https://github.com/kntucky-y">kntucky-y</a></sub></p>
