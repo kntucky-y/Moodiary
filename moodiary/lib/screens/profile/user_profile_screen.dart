@@ -13,11 +13,13 @@ import '../../services/session_store.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/avatar_file_picker.dart';
 import '../../utils/avatar_utils.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../utils/log_out.dart';
 import '../../utils/streak_utils.dart';
 import '../../utils/transitions.dart';
 import '../../utils/user_cache.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/loading_shapes.dart';
 import '../../widgets/streak_flame.dart';
 import '../../widgets/user_profile_popup.dart';
 import '../app_shell.dart';
@@ -275,9 +277,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       }
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profile updated successfully')),
-      );
+      showDone('Profile saved.');
       setState(() {
         _isEditing = false;
         _selectedAvatarDataUrl = null;
@@ -285,9 +285,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       unawaited(_refreshProfileBundleInBackground());
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Error: $e')));
+      showProblem(
+        plainReason(e, 'Could not save your profile. Please try again.'),
+      );
     }
   }
 
@@ -330,8 +330,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       setState(() {
         _isProfilePublic = previous;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not update profile visibility: $e')),
+      showProblem(
+        'Could not change who sees your profile.',
+        retry: () => _updateProfileVisibility(value),
       );
     } finally {
       if (mounted) {
@@ -350,9 +351,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       final dataUrl = dataUrlFromImageBytes(bytes, mimeType: 'image/jpeg');
       if (dataUrl == null) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not process selected image.')),
-        );
+        showProblem('That picture could not be used. Try another one.');
         return;
       }
 
@@ -362,9 +361,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not select image: $e')));
+      showProblem('That picture could not be used. Try another one.');
     }
   }
 

@@ -18,7 +18,7 @@ class _ProfileLaptop extends StatelessWidget {
           title: 'Profile',
           children: [
             if (loading)
-              const Center(child: CircularProgressIndicator())
+              const LoadingShapes()
             else
               Row(
                 spacing: 8,

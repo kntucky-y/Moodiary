@@ -10,7 +10,9 @@ import '../services/realtime_notifications.dart';
 import '../services/session_store.dart';
 import '../theme/moodiary_colors.dart';
 import '../utils/avatar_utils.dart';
+import '../utils/in_app_notifications.dart';
 import 'glass.dart';
+import 'loading_shapes.dart';
 import 'streak_flame.dart';
 
 Future<String?> showUserProfilePopup(
@@ -84,14 +86,12 @@ class _UserProfilePopup extends StatelessWidget {
         details: report.details,
       );
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Report sent')));
+      showDone('Report sent. Thank you.');
     } catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not submit report: $e')));
+      showProblem(
+        plainReason(e, 'Could not send the report. Please try again.'),
+      );
     }
   }
 
@@ -153,10 +153,7 @@ class _UserProfilePopupBodyState extends State<_UserProfilePopupBody> {
         future: _profileFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const SizedBox(
-              height: 240,
-              child: Center(child: CircularProgressIndicator()),
-            );
+            return const LoadingShapes(rows: 2, padding: EdgeInsets.all(24));
           }
           return SingleChildScrollView(
             padding: const EdgeInsets.all(24),
@@ -454,14 +451,10 @@ class _MuteToggleButtonState extends State<_MuteToggleButton> {
       }
       if (!mounted) return;
       setState(() => _isMuted = !_isMuted);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_isMuted ? 'User muted' : 'User unmuted')),
-      );
+      showDone(_isMuted ? 'Muted.' : 'Unmuted.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not update mute: $e')));
+      showProblem(plainReason(e, 'Could not change this. Please try again.'));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -564,14 +557,10 @@ class _BlockToggleButtonState extends State<_BlockToggleButton> {
         });
       }
       setState(() => _isBlocked = !_isBlocked);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_isBlocked ? 'User blocked' : 'User unblocked')),
-      );
+      showDone(_isBlocked ? 'Blocked.' : 'Unblocked.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not update block: $e')));
+      showProblem(plainReason(e, 'Could not change this. Please try again.'));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
