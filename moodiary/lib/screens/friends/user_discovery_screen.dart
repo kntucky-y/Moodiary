@@ -11,8 +11,10 @@ import '../../services/auth_service.dart';
 import '../../services/session_store.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/avatar_utils.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../utils/transitions.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/loading_shapes.dart';
 import '../../widgets/phone_header.dart';
 import '../../widgets/user_profile_popup.dart';
 import '../forums/forums_screen.dart';
@@ -130,9 +132,7 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Search failed: $e')));
+      showProblem('Could not search. Check your connection and try again.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -150,14 +150,12 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
         _suggested.removeWhere((user) => user['id']?.toString() == userId);
         _results.removeWhere((user) => user['id']?.toString() == userId);
       });
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Friend request sent!')));
+      showDone('Friend request sent.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not start request: $e')));
+      showProblem(
+        plainReason(e, 'Could not send the request. Please try again.'),
+      );
     }
   }
 
@@ -286,19 +284,19 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
           _hasSearched ? 'Search results' : 'People you may know',
         ),
       ),
-      if (people.isEmpty)
+      if (people.isEmpty && loading)
+        const LoadingShapes(rows: 3)
+      else if (people.isEmpty)
         Padding(
           padding: const EdgeInsets.all(32),
           child: Center(
-            child: loading
-                ? const CircularProgressIndicator()
-                : Text(
-                    _hasSearched
-                        ? 'Nobody found. Try a full name or email.'
-                        : 'No suggestions yet. Search for a friend above.',
-                    textAlign: TextAlign.center,
-                    style: laptopMuted(context),
-                  ),
+            child: Text(
+              _hasSearched
+                  ? 'Nobody found. Try a full name or email.'
+                  : 'No suggestions yet. Search for a friend above.',
+              textAlign: TextAlign.center,
+              style: laptopMuted(context),
+            ),
           ),
         )
       else
