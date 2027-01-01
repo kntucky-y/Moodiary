@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../laptop/drafts.dart';
 import '../screens/onboarding/onboarding_screen.dart';
 import '../services/local_notifications_service.dart';
+import '../services/push_notifications_service.dart';
 import '../services/realtime_notifications.dart';
 import '../services/session_store.dart';
 import '../services/theme_controller.dart';
@@ -41,6 +42,17 @@ Future<void> confirmAndLogOut(BuildContext context) async {
   );
   if (confirmed != true) return;
 
+  final token = await SessionStore.instance.readToken();
+  if (token != null) {
+    try {
+      // Messages for this account must not reach the next person here.
+      await PushNotificationsService.instance
+          .unregisterWithAuthToken(token)
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {
+      // Logging out also works offline.
+    }
+  }
   final prefs = await SharedPreferences.getInstance();
   await UserCache.clear(prefs);
   await SessionStore.instance.clearSession();
