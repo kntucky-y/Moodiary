@@ -82,9 +82,6 @@
       transition: background-color 250ms var(--ease), color 250ms var(--ease);
     }
 
-    :root[data-mode="demo"] .app-only,
-    :root:not([data-mode="demo"]) .demo-only { display: none !important; }
-
     /* Small screens: the app is the whole page, as it would be on a phone. */
     .site-header, .intro, .faces, .note, .status-bar, .home-bar, .side-button { display: none; }
     body { overflow: hidden; overscroll-behavior: none; }
@@ -115,6 +112,55 @@
     }
     .loading p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); max-width: 240px; }
 
+    /* Google's button is a light page; matching it drops the white box that
+       browsers draw behind it on a dark page. */
+    iframe[src*="accounts.google.com"] { color-scheme: light; }
+
+    /* Shared controls */
+    .button {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 0 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font: 500 15px/1 var(--font);
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform 200ms var(--ease), box-shadow 200ms var(--ease), border-color 200ms var(--ease);
+    }
+    .button:hover { transform: translateY(-2px); box-shadow: 0 8px 16px -12px rgba(26, 26, 46, 0.4); border-color: var(--accent); }
+    .button:active { transform: translateY(0); box-shadow: none; }
+    .button svg { width: 18px; height: 18px; flex: none; }
+    .icon-button { width: 44px; padding: 0; justify-content: center; }
+    :root[data-theme="dark"] .button:hover { box-shadow: none; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+    .theme-toggle .moon, :root[data-theme="dark"] .theme-toggle .sun { display: none; }
+    :root[data-theme="dark"] .theme-toggle .moon { display: block; }
+
+    .link {
+      color: var(--accent-ink);
+      text-decoration: none;
+      background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
+      transition: background-size 200ms var(--ease);
+    }
+    .link:hover { background-size: 100% 1px; }
+
+    @keyframes appear { from { opacity: 0; transform: translateY(16px); } }
+    @keyframes rise { from { opacity: 0; translate: 0 24px; } }
+    @keyframes float { to { translate: 0 -10px; } }
+    @keyframes breathe { from { transform: scale(0.94); opacity: 0.7; } to { transform: scale(1); opacity: 1; } }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+
+  <!-- Only the demo sits in a phone frame. The real app is the whole page. -->
+  <style id="frame">
     /* Larger screens: an intro beside the app in a phone frame. */
     @media (min-width: 720px) and (min-height: 640px) {
       body { overflow: auto; }
@@ -298,49 +344,10 @@
 
       .meta { margin: 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
     }
-
-    /* Shared controls */
-    .button {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      min-height: 44px;
-      padding: 0 16px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
-      font: 500 15px/1 var(--font);
-      text-decoration: none;
-      cursor: pointer;
-      transition: transform 200ms var(--ease), box-shadow 200ms var(--ease), border-color 200ms var(--ease);
-    }
-    .button:hover { transform: translateY(-2px); box-shadow: 0 8px 16px -12px rgba(26, 26, 46, 0.4); border-color: var(--accent); }
-    .button:active { transform: translateY(0); box-shadow: none; }
-    .button svg { width: 18px; height: 18px; flex: none; }
-    .icon-button { width: 44px; padding: 0; justify-content: center; }
-    :root[data-theme="dark"] .button:hover { box-shadow: none; }
-    :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-    .theme-toggle .moon, :root[data-theme="dark"] .theme-toggle .sun { display: none; }
-    :root[data-theme="dark"] .theme-toggle .moon { display: block; }
-
-    .link {
-      color: var(--accent-ink);
-      text-decoration: none;
-      background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
-      transition: background-size 200ms var(--ease);
-    }
-    .link:hover { background-size: 100% 1px; }
-
-    @keyframes appear { from { opacity: 0; transform: translateY(16px); } }
-    @keyframes rise { from { opacity: 0; translate: 0 24px; } }
-    @keyframes float { to { translate: 0 -10px; } }
-    @keyframes breathe { from { transform: scale(0.94); opacity: 0.7; } to { transform: scale(1); opacity: 1; } }
-
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { animation: none !important; transition: none !important; }
-    }
   </style>
+  <script>
+    if (document.documentElement.dataset.mode !== 'demo') document.getElementById('frame').remove();
+  </script>
 </head>
 <body>
   <div class="page">
@@ -350,7 +357,7 @@
         <span>Moodiary</span>
       </a>
       <div class="header-actions">
-        <a class="button demo-only" href="https://github.com/kntucky-y/Moodiary">
+        <a class="button" href="https://github.com/kntucky-y/Moodiary">
           <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
           Source code
         </a>
@@ -364,28 +371,19 @@
     <main class="layout">
       <section class="intro" aria-labelledby="headline">
         <h1 id="headline">Log how you feel, write it down, and see your patterns.</h1>
-        <p class="lede reveal demo-only" style="--d: 700ms">
+        <p class="lede reveal" style="--d: 700ms">
           This is the real Moodiary app running in your browser, with a month of sample data.
           Log a mood, chat with an AI companion or message a friend. Nothing to install, and
           your changes stay on this device.
-        </p>
-        <p class="lede reveal app-only" style="--d: 700ms">
-          Log a mood, chat with an AI companion or message a friend. Sign up for free and
-          your entries are saved to your account, so you can pick up on any device.
         </p>
         <ul class="features reveal" style="--d: 850ms">
           <li><img src="faces/bliss.webp" alt="">One-tap check-ins, a mood calendar and streaks</li>
           <li><img src="faces/love.webp" alt="">AI insights and companion chat, powered by Groq</li>
           <li><img src="faces/kiss.webp" alt="">Friends, realtime chat and community forums</li>
         </ul>
-        <p class="meta reveal demo-only" style="--d: 1000ms">
+        <p class="meta reveal" style="--d: 1000ms">
           A team project built with Flutter, Node.js, MongoDB and Socket.io.
           Read how the demo works in the <a class="link" href="https://github.com/kntucky-y/Moodiary#live-demo">README</a>.
-        </p>
-        <p class="meta reveal app-only" style="--d: 1000ms">
-          Moodiary is a student project, not a medical service.
-          Read the <a class="link" href="privacy.html">privacy policy</a> and
-          <a class="link" href="terms.html">terms of service</a>.
         </p>
       </section>
 
@@ -398,7 +396,7 @@
               <img src="faces/love.webp" alt="" style="--size: 84px; bottom: 12%; right: -6%; --tilt: 6deg; --dur: 9s; --delay: -1s">
               <img src="faces/angry.webp" alt="" style="--size: 60px; bottom: 3%; left: -2%; --tilt: -6deg; --dur: 7.5s; --delay: -4s">
             </div>
-            <div class="note demo-only" aria-hidden="true">
+            <div class="note" aria-hidden="true">
               <span>It's live, tap around!</span>
               <svg viewBox="0 0 72 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6c18 2 40 10 56 30"/><path d="M50 34l10 3 0-11"/></svg>
             </div>
