@@ -1340,17 +1340,15 @@ class _ChatHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final secondaryText = context.mdSecondaryText;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      padding: const EdgeInsets.fromLTRB(8, 12, 16, 8),
       child: Row(
         children: [
-          GestureDetector(
-            onTap: () => Navigator.of(context).pop(),
-            child: const Icon(
-              Icons.arrow_back_ios_new_rounded,
-              color: _kPurple,
-            ),
+          IconButton(
+            onPressed: () => Navigator.of(context).pop(),
+            tooltip: 'Back',
+            icon: const Icon(Icons.arrow_back_rounded, color: _kPurple),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 4),
           GestureDetector(
             onTap: () async {
               if (friendUserId.isEmpty) return;

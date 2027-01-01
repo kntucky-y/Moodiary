@@ -1117,6 +1117,7 @@ class _RequestSection extends StatelessWidget {
                     children: [
                       IconButton(
                         onPressed: () => onPrimary?.call(req.id),
+                        tooltip: 'Accept',
                         icon: const Icon(
                           Icons.check_circle,
                           color: Colors.green,
@@ -1124,6 +1125,7 @@ class _RequestSection extends StatelessWidget {
                       ),
                       IconButton(
                         onPressed: () => onSecondary?.call(req.id),
+                        tooltip: 'Decline',
                         icon: const Icon(
                           Icons.cancel_rounded,
                           color: Colors.red,
