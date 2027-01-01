@@ -74,6 +74,66 @@ MockClient fakeServer() => MockClient((request) async {
                   'score': 50,
                 },
             ],
+    '/api/moods' => {'moodScore': 50, 'score': 60},
+    '/api/resources' => {
+      'analysisScope': 'day',
+      'moodLinks': [
+        {'title': 'A calm walk', 'url': 'https://example.com/walk'},
+      ],
+      'resources': [
+        for (final (id, category) in [
+          ('Sleep well', 'Wellness'),
+          ('Breathe slowly', 'Mindfulness'),
+        ])
+          {
+            'id': id,
+            'title': id,
+            'category': category,
+            'description': 'A short read.',
+            'url': 'https://example.com/$id',
+            'featured': true,
+          },
+      ],
+    },
+    '/api/resources/clinics/nearby' => {
+      'clinics': [
+        for (final (index, name) in ['Harbor Clinic', 'Hill Clinic'].indexed)
+          {
+            'name': name,
+            'address': '$name Street',
+            'phone': '555-010$index',
+            'website': 'https://example.com',
+            'latitude': 14.6 + index / 100,
+            'longitude': 121.0,
+          },
+      ],
+    },
+    '/api/notifications' => {
+      'items': [
+        {
+          'id': 'n1',
+          'type': 'friend_request',
+          'isRead': false,
+          'payload': {'message': 'Mika wants to be your buddy'},
+          'createdAt': DateTime.now().toIso8601String(),
+        },
+      ],
+      'unreadCount': 1,
+      'hasMore': false,
+    },
+    final path when path.startsWith('/api/users/profile/') => {
+      'user': {
+        'name': 'Sam',
+        'email': 'sam@example.com',
+        'bio': 'I like quiet mornings.',
+        'createdAt': '2026-01-02T00:00:00.000Z',
+      },
+    },
+    final path when path.endsWith('/blocked') => {
+      'blockedUsers': [
+        {'_id': 'b1', 'name': 'Blocked Person'},
+      ],
+    },
     '/api/friends' => {
       'friends': [
         if (!_newPerson)
@@ -181,7 +241,10 @@ Future<void> pumpApp(
   laptopLayoutEnabled = true;
   addTearDown(() => laptopLayoutEnabled = false);
   SharedPreferences.setMockInitialValues({'user_name': 'Sam'});
-  FlutterSecureStorage.setMockInitialValues({'auth_token': 'made-up'});
+  FlutterSecureStorage.setMockInitialValues({
+    'auth_token': 'made-up',
+    'user_id': 'me',
+  });
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -243,6 +306,18 @@ void _mockDevice(WidgetTester tester) {
     );
   }
 }
+
+/// Puts the made-up person on the map.
+void mockLocation(WidgetTester tester) =>
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('flutter.baseflow.com/geolocator'),
+      (call) async => switch (call.method) {
+        'isLocationServiceEnabled' => true,
+        'checkPermission' => 2,
+        'getCurrentPosition' => {'latitude': 14.6, 'longitude': 121.0},
+        _ => null,
+      },
+    );
 
 /// Runs [body] with the made-up server.
 void testLaptop(

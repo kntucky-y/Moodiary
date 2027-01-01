@@ -74,14 +74,6 @@ void main() {
     await pumpApp(tester, size: const Size(1440, 900));
     await tester.tap(item('Settings'));
     await settle(tester);
-    await tester.drag(
-      find.descendant(
-        of: find.byType(SettingsScreen),
-        matching: find.byType(ListView),
-      ),
-      const Offset(0, -400),
-    );
-    await settle(tester);
     await tester.tap(find.text('Log out'));
     await settle(tester);
 
