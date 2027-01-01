@@ -56,6 +56,8 @@ ThemeData laptopTheme(BuildContext context) {
       secondaryContainer: context.mdAccentSoft,
       onSecondaryContainer: context.mdOnAccentSoft,
       outlineVariant: context.mdLine,
+      errorContainer: context.mdSurface,
+      onErrorContainer: context.mdMutedText,
     ),
     inputDecorationTheme: InputDecorationTheme(
       hintStyle: TextStyle(color: context.mdMutedText),
@@ -72,6 +74,33 @@ ThemeData laptopTheme(BuildContext context) {
         borderRadius: BorderRadius.circular(24),
         side: BorderSide(color: context.mdLine),
       ),
+    ),
+    cardTheme: CardThemeData(
+      color: context.mdSurface,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(context.mdRadiusLg),
+        side: BorderSide(color: context.mdLine),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      showCheckmark: false,
+      backgroundColor: context.mdSurface,
+      selectedColor: context.mdAccentSoft,
+      labelStyle: theme.textTheme.bodyMedium?.copyWith(
+        color: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? context.mdOnAccentSoft
+              : context.mdPrimaryText,
+        ),
+      ),
+      side: WidgetStateBorderSide.resolveWith(
+        (states) => states.contains(WidgetState.focused)
+            ? BorderSide(width: 2, color: context.mdPrimaryText)
+            : BorderSide(color: context.mdLine),
+      ),
+      shape: RoundedRectangleBorder(borderRadius: small),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: button(fill: context.mdAccentSoft),
