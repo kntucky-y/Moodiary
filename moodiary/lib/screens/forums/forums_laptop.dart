@@ -419,23 +419,28 @@ class _ForumsPhone extends StatelessWidget {
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: PhoneHeader(
-        title: page.widget.inShell ? 'Community' : 'Forums',
+        title: archived
+            ? 'Archived posts'
+            : page.widget.inShell
+            ? 'Community'
+            : 'Forums',
+        back: archived,
+        onBack: archived ? page._toggleArchived : null,
         actions: [
-          IconButton(
-            onPressed: page._toggleArchived,
-            tooltip: archived ? 'Show active posts' : 'Show archived posts',
-            icon: Icon(
-              archived ? Icons.unarchive_outlined : Icons.archive_outlined,
+          if (!archived) ...[
+            IconButton(
+              onPressed: page._toggleArchived,
+              tooltip: 'Show archived posts',
+              icon: const Icon(Icons.archive_outlined),
             ),
-          ),
-          if (!archived)
             IconButton(
               onPressed: page._showComposerDialog,
               tooltip: 'New post',
               icon: const Icon(Icons.add_rounded),
             ),
+          ],
         ],
-        bottom: page.widget.inShell
+        bottom: page.widget.inShell && !archived
             ? const CommunitySwitch(selected: MoodiaryTab.forums)
             : null,
       ),

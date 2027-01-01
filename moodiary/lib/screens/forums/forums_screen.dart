@@ -104,8 +104,13 @@ class _ForumsScreenState extends State<ForumsScreen> {
   }
 
   bool _backFromPost() {
-    if (_activePostId == null) return false;
-    _closePostDetail();
+    if (_activePostId != null) {
+      _closePostDetail();
+    } else if (_showArchived && !LaptopScope.of(context)) {
+      _toggleArchived();
+    } else {
+      return false;
+    }
     return true;
   }
 
@@ -164,6 +169,8 @@ class _ForumsScreenState extends State<ForumsScreen> {
   }
 
   Future<void> _savePostsCache() async {
+    // The cache is for the feed, which would otherwise open on the archive.
+    if (_showArchived) return;
     final prefs = await SharedPreferences.getInstance();
     final cache = {
       'posts': _posts
@@ -394,6 +401,8 @@ class _ForumsScreenState extends State<ForumsScreen> {
       _showArchived = !_showArchived;
       _showMineOnly = false;
       _activePostId = null;
+      // The other list would look like this one until it has loaded.
+      _posts = [];
     });
     await _fetchPosts(silent: false);
   }
