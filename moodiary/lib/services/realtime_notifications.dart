@@ -140,6 +140,10 @@ class RealtimeNotifications {
         return Icons.chat_bubble_outline;
       case 'friend_removed':
         return Icons.person_remove_alt_1;
+      case 'friend_request':
+        return Icons.person_add_alt_1_outlined;
+      case 'friend_accepted':
+        return Icons.how_to_reg_outlined;
       default:
         return Icons.notifications;
     }
