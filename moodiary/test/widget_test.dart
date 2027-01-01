@@ -5,8 +5,8 @@
 // gestures. You can also use WidgetTester to find child widgets in the widget
 // tree, read text, and verify that the values of widget properties are correct.
 
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:moodiary/main.dart';
 import 'package:moodiary/screens/onboarding/onboarding_screen.dart';
 import 'package:moodiary/services/theme_controller.dart';

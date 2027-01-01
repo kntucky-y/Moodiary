@@ -9,6 +9,7 @@ import 'package:moodiary/screens/profile/user_profile_screen.dart';
 import 'package:moodiary/screens/resources/resources_screen.dart';
 import 'package:moodiary/screens/settings/settings_screen.dart';
 import 'package:moodiary/services/theme_controller.dart';
+import 'package:moodiary/widgets/phone_bar.dart';
 
 import 'support.dart';
 
@@ -22,12 +23,12 @@ void main() {
   ) async {
     await pumpApp(tester, size: const Size(1023, 768));
     expect(menu, findsNothing);
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(PhoneBar), findsOneWidget);
     expect(tester.getSize(find.byType(HomeScreen)).width, lessThan(1000));
 
     await resize(tester, const Size(1024, 768));
     expect(tester.getSize(menu).width, 200);
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(PhoneBar), findsNothing);
     expect(tester.getSize(find.byType(HomeScreen)).width, 824);
 
     await resize(tester, const Size(1440, 900));
@@ -72,8 +73,9 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester, size: const Size(1440, 900));
-    await tester.tap(item('Settings'));
+    await tester.tap(item('Sam'));
     await settle(tester);
+    await tester.ensureVisible(find.text('Log out'));
     await tester.tap(find.text('Log out'));
     await settle(tester);
 

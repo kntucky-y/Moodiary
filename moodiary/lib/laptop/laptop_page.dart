@@ -3,21 +3,28 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/moodiary_colors.dart';
+import '../widgets/phone_header.dart';
+import 'laptop_nav.dart';
 import 'laptop_split.dart';
 
-/// A section that is read from top to bottom, up to 960px wide.
+/// A section that is read from top to bottom: up to 960px wide on laptops,
+/// behind a glass header on phones.
 class LaptopPage extends StatelessWidget {
   const LaptopPage({
     super.key,
     required this.title,
     this.subtitle,
     this.actions = const [],
+    this.back = false,
     required this.children,
   });
 
   final String title;
   final String? subtitle;
   final List<Widget> actions;
+
+  /// Shows Back on phones in a section that belongs to another.
+  final bool back;
   final List<Widget> children;
 
   /// Centers the page and keeps the scroll bar at the window's edge.
@@ -26,20 +33,45 @@ class LaptopPage extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: context.mdScaffold,
-    body: SingleChildScrollView(
-      padding: padding(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LaptopPageHeader(title: title, subtitle: subtitle, actions: actions),
-          ...children,
-          const SizedBox(height: 48),
-        ],
+  Widget build(BuildContext context) {
+    if (!LaptopScope.of(context)) {
+      return Scaffold(
+        extendBodyBehindAppBar: true,
+        appBar: PhoneHeader(
+          title: title,
+          subtitle: subtitle,
+          actions: actions,
+          back: back,
+        ),
+        body: Builder(
+          builder: (context) => SingleChildScrollView(
+            padding: phonePagePadding(context),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          ),
+        ),
+      );
+    }
+    return Scaffold(
+      body: SingleChildScrollView(
+        padding: padding(context),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LaptopPageHeader(
+              title: title,
+              subtitle: subtitle,
+              actions: actions,
+            ),
+            ...children,
+            const SizedBox(height: 48),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// The title row of a page, with Back when it was opened from another one.
@@ -93,7 +125,8 @@ class LaptopPageHeader extends StatelessWidget {
   );
 }
 
-/// Cards side by side. A laptop window always leaves each over 360px.
+/// Cards side by side, or in one column on phones. A laptop window always
+/// leaves each over 360px.
 class LaptopColumns extends StatelessWidget {
   const LaptopColumns({super.key, required this.left, required this.right});
 
@@ -101,20 +134,29 @@ class LaptopColumns extends StatelessWidget {
   final List<Widget> right;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    spacing: 24,
-    children: [
-      for (final cards in [left, right])
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 24,
-            children: cards,
+  Widget build(BuildContext context) {
+    if (!LaptopScope.of(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [...left, ...right],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 24,
+      children: [
+        for (final cards in [left, right])
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 24,
+              children: cards,
+            ),
           ),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 /// The heading of a card or a group of cards.

@@ -18,24 +18,9 @@ class _ProfileLaptop extends StatelessWidget {
           title: 'Profile',
           children: [
             if (loading)
-              const Center(child: CircularProgressIndicator())
+              const LoadingShapes()
             else
-              Row(
-                spacing: 8,
-                children: [
-                  Flexible(
-                    child: Text(
-                      'Your profile could not load.',
-                      style: laptopMuted(context),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: page._loadProfile,
-                    tooltip: 'Try again',
-                    icon: const Icon(Icons.refresh_rounded, size: 20),
-                  ),
-                ],
-              ),
+              LoadFailed(what: 'your profile', onRetry: page._loadProfile),
           ],
         );
       }
@@ -51,7 +36,7 @@ class _ProfileLaptop extends StatelessWidget {
               icon: const Icon(Icons.close_rounded, size: 20),
             ),
             LaptopButton(
-              label: 'Save changes',
+              label: LaptopScope.of(context) ? 'Save changes' : 'Save',
               icon: Icons.check_rounded,
               primary: true,
               onPressed: page._saveProfile,
@@ -65,7 +50,7 @@ class _ProfileLaptop extends StatelessWidget {
         ],
         children: [
           _AboutCard(page: page, user: user),
-          const SizedBox(height: 24),
+          SizedBox(height: LaptopScope.of(context) ? 24 : 16),
           LaptopColumns(
             left: [
               _TodayCard(page: page),
@@ -78,25 +63,9 @@ class _ProfileLaptop extends StatelessWidget {
             ],
             right: [
               _PostsCard(posts: page._myPosts(bundle, user)),
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: SwitchListTile.adaptive(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 8,
-                  ),
-                  title: const Text('Public profile'),
-                  subtitle: Text(
-                    page._isProfilePublic
-                        ? 'Others can open your profile from forums and friends.'
-                        : 'Only you can open your full profile.',
-                    style: laptopMuted(context),
-                  ),
-                  value: page._isProfilePublic,
-                  onChanged: page._savingProfileVisibility
-                      ? null
-                      : page._updateProfileVisibility,
-                ),
+              GlassContainer(
+                padding: EdgeInsets.zero,
+                child: _ProfileActions(page: page),
               ),
             ],
           ),
@@ -135,18 +104,30 @@ class _AboutCard extends StatelessWidget {
     final name = '${user['name'] ?? ''}';
     final bio = '${user['bio'] ?? ''}'.trim();
     final since = DateTime.tryParse('${user['createdAt']}');
+    final laptop = LaptopScope.of(context);
+    final nameField = _field('Name', page._nameController);
+    final email = _field(
+      'Email',
+      page._emailController,
+      keyboard: TextInputType.emailAddress,
+    );
+    final stacked = !laptop && page._isEditing;
     return LaptopCard(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 24,
+      child: Flex(
+        direction: stacked ? Axis.vertical : Axis.horizontal,
+        mainAxisSize: stacked ? MainAxisSize.min : MainAxisSize.max,
+        crossAxisAlignment: stacked
+            ? CrossAxisAlignment.stretch
+            : CrossAxisAlignment.start,
+        spacing: laptop ? 24 : 16,
         children: [
           Column(
             spacing: 8,
             children: [
               ExcludeSemantics(
                 child: CircleAvatar(
-                  radius: 48,
-                  backgroundColor: context.mdSoftSurface,
+                  radius: laptop ? 48 : 36,
+                  backgroundColor: context.mdSelected,
                   backgroundImage: image,
                   child: image == null
                       ? Text(
@@ -170,25 +151,26 @@ class _AboutCard extends StatelessWidget {
                 ),
             ],
           ),
-          Expanded(
+          Flexible(
+            flex: stacked ? 0 : 1,
+            fit: stacked ? FlexFit.loose : FlexFit.tight,
             child: page._isEditing
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 16,
                     children: [
-                      Row(
-                        spacing: 16,
-                        children: [
-                          Expanded(child: _field('Name', page._nameController)),
-                          Expanded(
-                            child: _field(
-                              'Email',
-                              page._emailController,
-                              keyboard: TextInputType.emailAddress,
-                            ),
-                          ),
-                        ],
-                      ),
+                      if (laptop)
+                        Row(
+                          spacing: 16,
+                          children: [
+                            Expanded(child: nameField),
+                            Expanded(child: email),
+                          ],
+                        )
+                      else ...[
+                        nameField,
+                        email,
+                      ],
                       _field(
                         'Bio',
                         page._bioController,
@@ -258,16 +240,20 @@ class _TodayCard extends StatelessWidget {
           Row(
             children: [
               const Expanded(child: LaptopHeading('Today')),
-              IconButton(
-                onPressed: () => LaptopNav.instance.open(MoodiaryTab.calendar),
-                tooltip: 'Open Calendar',
-                icon: const Icon(Icons.calendar_month_outlined, size: 20),
-              ),
-              IconButton(
-                onPressed: () => LaptopNav.instance.open(MoodiaryTab.journal),
-                tooltip: 'Open Journal',
-                icon: const Icon(Icons.book_outlined, size: 20),
-              ),
+              // Phones have both in the bar.
+              if (LaptopScope.of(context)) ...[
+                IconButton(
+                  onPressed: () =>
+                      LaptopNav.instance.open(MoodiaryTab.calendar),
+                  tooltip: 'Open Calendar',
+                  icon: const Icon(Icons.calendar_month_outlined, size: 20),
+                ),
+                IconButton(
+                  onPressed: () => LaptopNav.instance.open(MoodiaryTab.journal),
+                  tooltip: 'Open Journal',
+                  icon: const Icon(Icons.book_outlined, size: 20),
+                ),
+              ],
             ],
           ),
           Row(
@@ -319,10 +305,13 @@ class _PartnerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = partner['name'] as String? ?? 'Partner';
-    return Card(
-      clipBehavior: Clip.antiAlias,
+    return GlassContainer(
+      padding: EdgeInsets.zero,
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: LaptopScope.of(context) ? 24 : 16,
+          vertical: 8,
+        ),
         leading: BuddyAvatar(
           name: name,
           image: page._cachedAvatarImage(partner['avatarUrl'] as String?),
@@ -385,10 +374,12 @@ class _MbtiCard extends StatelessWidget {
                     style: laptopMuted(context),
                   ),
                 ),
-                Text(
-                  '${entry['createdAt'] ?? ''}'.split('T').first,
-                  style: laptopMuted(context),
-                ),
+                Text(switch (DateTime.tryParse('${entry['createdAt']}')) {
+                  final date? => MaterialLocalizations.of(
+                    context,
+                  ).formatShortDate(date.toLocal()),
+                  null => '',
+                }, style: laptopMuted(context)),
               ],
             ),
           ),
@@ -409,26 +400,37 @@ class _PostsCard extends StatelessWidget {
       children: [
         const LaptopHeading('Your forum posts'),
         if (posts.isEmpty)
-          Text('No public forum posts yet.', style: laptopMuted(context)),
+          Text('No forum posts yet.', style: laptopMuted(context)),
         for (final post in posts)
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  post['title'] as String? ?? 'Untitled post',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: laptopStrong(context),
+          Semantics(
+            button: true,
+            child: InkWell(
+              onTap: () =>
+                  LaptopNav.instance.openPost('${post['id'] ?? post['_id']}'),
+              borderRadius: BorderRadius.circular(context.mdRadiusSm),
+              focusColor: Colors.transparent,
+              child: FocusRing(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        post['title'] as String? ?? 'Untitled post',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: laptopStrong(context),
+                      ),
+                      Text(
+                        post['content'] as String? ?? '',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: laptopMuted(context),
+                      ),
+                    ],
+                  ),
                 ),
-                Text(
-                  post['content'] as String? ?? '',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: laptopMuted(context),
-                ),
-              ],
+              ),
             ),
           ),
       ],

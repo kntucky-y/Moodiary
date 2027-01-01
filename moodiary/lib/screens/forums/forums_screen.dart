@@ -7,36 +7,29 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../laptop/drafts.dart';
-import '../../laptop/laptop_frame.dart';
 import '../../laptop/laptop_nav.dart';
 import '../../laptop/laptop_split.dart';
 import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
-import '../../services/local_notifications_service.dart';
-import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
-import '../../services/theme_controller.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/avatar_utils.dart';
-import '../../utils/transitions.dart';
-import '../../utils/user_cache.dart';
-import '../../widgets/app_sidebar.dart';
+import '../../utils/in_app_notifications.dart';
+import '../../widgets/folding.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/loading_shapes.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/page_note.dart';
+import '../../widgets/phone_header.dart';
 import '../../widgets/user_profile_popup.dart';
 import '../app_shell.dart';
-import '../calendar/calendar_screen.dart';
-import '../companion/companion_screen.dart';
-import '../journal/journal_screen.dart';
-import '../onboarding/onboarding_screen.dart';
-import '../settings/settings_screen.dart';
 
 part 'forums_laptop.dart';
 
-const _kPurple = Color(0xFFA076F9);
-const _kSubtle = Color(0xFF8A8A8D);
 const _kBaseUrl = kBackendBaseUrl;
 const _kForumsCacheKey = 'forums_cache_v1';
+const _kTitleDraft = 'new-post-title';
+const _kContentDraft = 'new-post-content';
 
 const _kCardPalette = <Color>[
   Color(0xFFE8DDF6),
@@ -59,9 +52,9 @@ class ForumsScreen extends StatefulWidget implements LaptopWidePage {
   final int companionId;
   final String companionName;
   final String? initialPostId;
-  final ShellTabSelector? onShellTabSelected;
-  final bool showTopNav;
-  final ShellNavVisibilitySetter? onShellNavVisibilityChanged;
+
+  /// False when it opens above the sections, to show one post.
+  final bool inShell;
 
   const ForumsScreen({
     super.key,
@@ -69,9 +62,7 @@ class ForumsScreen extends StatefulWidget implements LaptopWidePage {
     required this.companionId,
     required this.companionName,
     this.initialPostId,
-    this.onShellTabSelected,
-    this.showTopNav = true,
-    this.onShellNavVisibilityChanged,
+    this.inShell = false,
   });
 
   @override
@@ -80,10 +71,8 @@ class ForumsScreen extends StatefulWidget implements LaptopWidePage {
 
 class _ForumsScreenState extends State<ForumsScreen> {
   bool _loading = true;
-  bool _sidebarOpen = false;
-  bool _fabExpanded = false;
+  bool _failed = false;
   bool _showMineOnly = false;
-  bool _headerCollapsed = false;
   bool _showArchived = false;
 
   String? _token;
@@ -97,7 +86,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.onShellTabSelected != null) {
+    if (widget.inShell) {
       LaptopNav.instance.backHandlers[MoodiaryTab.forums] = _backFromPost;
       LaptopNav.instance.postToOpen.addListener(_openRequestedPost);
     }
@@ -115,8 +104,13 @@ class _ForumsScreenState extends State<ForumsScreen> {
   }
 
   bool _backFromPost() {
-    if (_activePostId == null) return false;
-    _closePostDetail();
+    if (_activePostId != null) {
+      _closePostDetail();
+    } else if (_showArchived && !LaptopScope.of(context)) {
+      _toggleArchived();
+    } else {
+      return false;
+    }
     return true;
   }
 
@@ -135,9 +129,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
     if (listed()) {
       _openPostDetail(postId);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('That post is no longer available.')),
-      );
+      showProblem('That post is no longer available.');
     }
   }
 
@@ -165,10 +157,6 @@ class _ForumsScreenState extends State<ForumsScreen> {
           .toList();
       setState(() {
         _posts = posts;
-        // Laptops start with nothing open beside the list.
-        _activePostId = LaptopScope.of(context)
-            ? null
-            : decoded['activePostId'] as String?;
         // Always reopen forums in the default public feed to avoid
         // accidentally showing an empty filtered/archive view.
         _showMineOnly = false;
@@ -181,6 +169,8 @@ class _ForumsScreenState extends State<ForumsScreen> {
   }
 
   Future<void> _savePostsCache() async {
+    // The cache is for the feed, which would otherwise open on the archive.
+    if (_showArchived) return;
     final prefs = await SharedPreferences.getInstance();
     final cache = {
       'posts': _posts
@@ -214,7 +204,6 @@ class _ForumsScreenState extends State<ForumsScreen> {
             },
           )
           .toList(),
-      'activePostId': _activePostId,
     };
     await prefs.setString(_kForumsCacheKey, jsonEncode(cache));
   }
@@ -273,38 +262,27 @@ class _ForumsScreenState extends State<ForumsScreen> {
             _activePostId = null;
           }
           _loading = false;
+          _failed = false;
         });
         await _savePostsCache();
         final openId = _activePostId;
         if (openId != null && mounted) unawaited(_fetchPostDetail(openId));
       } else {
-        setState(() => _loading = false);
-        if (!silent || _posts.isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Failed to load forums. Please try again.'),
-            ),
-          );
-        }
-      }
-    } on TimeoutException {
-      if (!mounted) return;
-      setState(() => _loading = false);
-      if (!silent || _posts.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Forums timed out. Please try again.')),
-        );
+        _loadFailed(silent: silent);
       }
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _loading = false);
-      if (!silent || _posts.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to load forums. Please try again.'),
-          ),
-        );
-      }
+      if (mounted) _loadFailed(silent: silent);
+    }
+  }
+
+  void _loadFailed({required bool silent}) {
+    setState(() {
+      _loading = false;
+      _failed = true;
+    });
+    // An empty page says it by itself.
+    if (!silent && _posts.isNotEmpty) {
+      showProblem('Could not load the forums.', retry: _fetchPosts);
     }
   }
 
@@ -340,65 +318,6 @@ class _ForumsScreenState extends State<ForumsScreen> {
     }
   }
 
-  void _setSidebarOpen(bool open) {
-    if (_sidebarOpen == open) return;
-    setState(() {
-      _sidebarOpen = open;
-      if (open) _fabExpanded = false;
-    });
-    widget.onShellNavVisibilityChanged?.call(open);
-  }
-
-  void _openSidebar() => _setSidebarOpen(true);
-
-  void _closeSidebar() => _setSidebarOpen(false);
-
-  void _openScreen(Widget page) {
-    _closeSidebar();
-    Navigator.of(context).push(FadeSlideRoute(page: page));
-  }
-
-  void _openShellTab(MoodiaryTab tab) {
-    _closeSidebar();
-    final onShellTabSelected = widget.onShellTabSelected;
-    if (onShellTabSelected != null) {
-      onShellTabSelected(tab, fromSidebar: false);
-      return;
-    }
-    Navigator.of(context).pushAndRemoveUntil(
-      FadeSlideRoute(
-        page: MoodiaryShell(
-          userName: widget.userName,
-          companionId: widget.companionId,
-          companionName: widget.companionName,
-          initialTab: tab,
-          initialHideTopNav: false,
-        ),
-      ),
-      (_) => false,
-    );
-  }
-
-  Future<void> _logout() async {
-    _closeSidebar();
-    final prefs = await SharedPreferences.getInstance();
-    await UserCache.clear(prefs);
-    await SessionStore.instance.clearSession();
-    await prefs.remove('user_name');
-    await prefs.remove('companion_id');
-    await prefs.remove('companion_name');
-    RealtimeNotifications.instance.disconnect();
-    await ThemeController.instance.resetToDefault();
-    await LocalNotificationsService.instance.cancelAllScheduled();
-    if (!mounted) return;
-    unawaited(
-      Navigator.of(context).pushAndRemoveUntil(
-        FadeSlideRoute(page: const OnboardingScreen()),
-        (_) => false,
-      ),
-    );
-  }
-
   Future<void> _createPost({
     required String title,
     required String content,
@@ -425,23 +344,26 @@ class _ForumsScreenState extends State<ForumsScreen> {
           if (!_showArchived) {
             _posts.insert(0, created);
           }
-          _fabExpanded = false;
         });
+        Drafts.texts.remove(_kTitleDraft);
+        Drafts.texts.remove(_kContentDraft);
         await _savePostsCache();
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Your post has been published.')),
-        );
+        showDone('Post published.');
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to publish post: ${resp.body}')),
+        showProblem(
+          'Could not publish your post.',
+          retry: () =>
+              _createPost(title: title, content: content, anonymous: anonymous),
         );
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to publish post: $e')));
+      showProblem(
+        'Could not publish your post.',
+        retry: () =>
+            _createPost(title: title, content: content, anonymous: anonymous),
+      );
     }
   }
 
@@ -449,9 +371,9 @@ class _ForumsScreenState extends State<ForumsScreen> {
     required String title,
     required String message,
     required String confirmText,
-    Color confirmColor = _kPurple,
+    bool danger = false,
   }) async {
-    final result = await showDialog<bool>(
+    final result = await showGlassDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
@@ -463,7 +385,10 @@ class _ForumsScreenState extends State<ForumsScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(confirmText, style: TextStyle(color: confirmColor)),
+            child: Text(
+              confirmText,
+              style: TextStyle(color: danger ? context.mdDanger : null),
+            ),
           ),
         ],
       ),
@@ -476,20 +401,14 @@ class _ForumsScreenState extends State<ForumsScreen> {
       _showArchived = !_showArchived;
       _showMineOnly = false;
       _activePostId = null;
-      _fabExpanded = false;
+      // The other list would look like this one until it has loaded.
+      _posts = [];
     });
     await _fetchPosts(silent: false);
   }
 
   Future<void> _archivePost(String postId) async {
     if (_token == null) return;
-    final shouldArchive = await _confirmAction(
-      title: 'Archive post?',
-      message: 'This will move it to Archive and you can recover it later.',
-      confirmText: 'Archive',
-    );
-    if (!shouldArchive) return;
-
     final removedIndex = _posts.indexWhere((p) => p.id == postId);
     final removedPost = removedIndex >= 0 ? _posts[removedIndex] : null;
     setState(() => _workingPostIds.add(postId));
@@ -507,9 +426,10 @@ class _ForumsScreenState extends State<ForumsScreen> {
       );
       if (!mounted) return;
       if (resp.statusCode == 200) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Post archived.')));
+        showDone(
+          'Post archived.',
+          undo: () => _recoverPost(postId, to: (removedIndex, removedPost)),
+        );
       } else {
         if (removedPost != null && removedIndex >= 0) {
           setState(() {
@@ -518,8 +438,9 @@ class _ForumsScreenState extends State<ForumsScreen> {
           await _savePostsCache();
           if (!mounted) return;
         }
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to archive post: ${resp.body}')),
+        showProblem(
+          'Could not archive the post.',
+          retry: () => _archivePost(postId),
         );
       }
     } catch (e) {
@@ -531,9 +452,10 @@ class _ForumsScreenState extends State<ForumsScreen> {
           await _savePostsCache();
           if (!mounted) return;
         }
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Archive failed: $e')));
+        showProblem(
+          'Could not archive the post.',
+          retry: () => _archivePost(postId),
+        );
       }
     } finally {
       if (mounted) {
@@ -542,7 +464,8 @@ class _ForumsScreenState extends State<ForumsScreen> {
     }
   }
 
-  Future<void> _recoverPost(String postId) async {
+  /// Brings a post back. [to] is where it was, when Undo asks for it.
+  Future<void> _recoverPost(String postId, {(int, _ForumPost?)? to}) async {
     if (_token == null) return;
     setState(() => _workingPostIds.add(postId));
     try {
@@ -553,24 +476,31 @@ class _ForumsScreenState extends State<ForumsScreen> {
       if (!mounted) return;
       if (resp.statusCode == 200) {
         setState(() {
+          final post = to?.$2;
+          if (post != null && !_showArchived) {
+            _posts
+              ..removeWhere((p) => p.id == postId)
+              ..insert(to!.$1.clamp(0, _posts.length), post);
+            return;
+          }
           _posts.removeWhere((p) => p.id == postId);
           if (_activePostId == postId) _activePostId = null;
         });
         await _savePostsCache();
         if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Post restored.')));
+        showDone('Post restored.');
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to restore post: ${resp.body}')),
+        showProblem(
+          'Could not restore the post.',
+          retry: () => _recoverPost(postId, to: to),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Restore failed: $e')));
+        showProblem(
+          'Could not restore the post.',
+          retry: () => _recoverPost(postId, to: to),
+        );
       }
     } finally {
       if (mounted) {
@@ -586,7 +516,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
       message:
           'This permanently deletes the archived post and cannot be undone.',
       confirmText: 'Delete',
-      confirmColor: Colors.red,
+      danger: true,
     );
     if (!shouldDelete) return;
 
@@ -607,9 +537,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
       );
       if (!mounted) return;
       if (resp.statusCode == 200) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Post permanently deleted.')),
-        );
+        showDone('Post deleted.');
       } else {
         if (removedPost != null && removedIndex >= 0) {
           setState(() {
@@ -618,9 +546,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
           await _savePostsCache();
           if (!mounted) return;
         }
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to delete post: ${resp.body}')),
-        );
+        showProblem('Could not delete the post. Please try again.');
       }
     } catch (e) {
       if (mounted) {
@@ -631,9 +557,9 @@ class _ForumsScreenState extends State<ForumsScreen> {
           await _savePostsCache();
           if (!mounted) return;
         }
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Delete failed: $e')));
+        showProblem(
+          'Could not delete the post. Check your connection and try again.',
+        );
       }
     } finally {
       if (mounted) {
@@ -677,9 +603,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
           post.likes = previousLikes;
           post.likedByMe = previousLikedByMe;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to update like: ${resp.body}')),
-        );
+        showProblem('Could not save your like. Please try again.');
       }
     } catch (e) {
       if (mounted) {
@@ -687,9 +611,9 @@ class _ForumsScreenState extends State<ForumsScreen> {
           post.likes = previousLikes;
           post.likedByMe = previousLikedByMe;
         });
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Failed to update like: $e')));
+        showProblem(
+          'Could not save your like. Check your connection and try again.',
+        );
       }
     } finally {
       if (mounted) {
@@ -701,22 +625,23 @@ class _ForumsScreenState extends State<ForumsScreen> {
   void _openPostDetail(String postId) {
     setState(() {
       _activePostId = postId;
-      _fabExpanded = false;
     });
     unawaited(_fetchPostDetail(postId));
   }
+
+  void _showEveryone() => setState(() => _showMineOnly = false);
 
   void _closePostDetail() {
     setState(() => _activePostId = null);
   }
 
   Future<void> _showComposerDialog() async {
-    final titleController = TextEditingController();
-    final contentController = TextEditingController();
+    // Closing the dialog by accident keeps what was written.
+    final titleController = DraftController(_kTitleDraft);
+    final contentController = DraftController(_kContentDraft);
     bool anonymous = true;
-    final laptop = LaptopScope.of(context);
 
-    final draft = await showDialog<Map<String, dynamic>>(
+    final draft = await showGlassDialog<Map<String, dynamic>>(
       context: context,
       builder: (ctx) {
         final primaryText = Theme.of(ctx).colorScheme.onSurface;
@@ -724,16 +649,9 @@ class _ForumsScreenState extends State<ForumsScreen> {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             return Dialog(
-              shape: laptop
-                  ? null
-                  : RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(28),
-                    ),
               child: Container(
-                constraints: BoxConstraints(
-                  maxWidth: laptop ? 560 : double.infinity,
-                ),
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+                constraints: const BoxConstraints(maxWidth: 560),
+                padding: const EdgeInsets.all(24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -753,9 +671,9 @@ class _ForumsScreenState extends State<ForumsScreen> {
                         IconButton(
                           onPressed: () => Navigator.of(ctx).pop(),
                           tooltip: 'Close',
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.close_rounded,
-                            color: _kSubtle,
+                            color: context.mdMutedText,
                           ),
                         ),
                       ],
@@ -771,12 +689,11 @@ class _ForumsScreenState extends State<ForumsScreen> {
                       ),
                       decoration: InputDecoration(
                         counterText: '',
-                        border: InputBorder.none,
-                        hintText: 'Title...',
+                        hintText: 'Title',
                         hintStyle: TextStyle(color: secondaryText),
                       ),
                     ),
-                    if (laptop) const SizedBox(height: 12),
+                    const SizedBox(height: 12),
                     TextField(
                       controller: contentController,
                       maxLines: 5,
@@ -784,67 +701,40 @@ class _ForumsScreenState extends State<ForumsScreen> {
                       style: TextStyle(color: primaryText),
                       decoration: InputDecoration(
                         counterText: '',
-                        border: InputBorder.none,
-                        hintText: 'Start typing...',
+                        hintText: 'What would you like to share?',
                         hintStyle: TextStyle(color: secondaryText),
                       ),
                     ),
-                    Row(
-                      children: [
-                        Text(
-                          'Post anonymously',
-                          style: TextStyle(
-                            color: primaryText,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const Spacer(),
-                        Switch.adaptive(
-                          value: anonymous,
-                          activeTrackColor: _kPurple,
-                          onChanged: (v) => setDialogState(() => anonymous = v),
-                        ),
-                      ],
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Post anonymously'),
+                      value: anonymous,
+                      onChanged: (v) => setDialogState(() => anonymous = v),
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.tonal(
-                            onPressed: () => Navigator.of(ctx).pop(),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: laptop
-                                  ? context.mdSoftSurface
-                                  : null,
-                              foregroundColor: laptop
-                                  ? context.mdPrimaryText
-                                  : null,
-                              padding: const EdgeInsets.symmetric(vertical: 13),
-                            ),
-                            child: const Text('Cancel'),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: () {
-                              final title = titleController.text.trim();
-                              final content = contentController.text.trim();
-                              if (title.isEmpty || content.isEmpty) return;
-                              Navigator.of(ctx).pop({
-                                'title': title,
-                                'content': content,
-                                'anonymous': anonymous,
-                              });
-                            },
-                            style: FilledButton.styleFrom(
-                              backgroundColor: laptop ? null : _kPurple,
-                              padding: const EdgeInsets.symmetric(vertical: 13),
-                            ),
-                            child: const Text('Post'),
-                          ),
-                        ),
-                      ],
+                    SizedBox(
+                      width: double.infinity,
+                      child: ListenableBuilder(
+                        listenable: Listenable.merge([
+                          titleController,
+                          contentController,
+                        ]),
+                        builder: (ctx, child) {
+                          final title = titleController.text.trim();
+                          final content = contentController.text.trim();
+                          return FilledButton(
+                            onPressed: title.isEmpty || content.isEmpty
+                                ? null
+                                : () => Navigator.of(ctx).pop({
+                                    'title': title,
+                                    'content': content,
+                                    'anonymous': anonymous,
+                                  }),
+                            child: child,
+                          );
+                        },
+                        child: const Text('Post'),
+                      ),
                     ),
                   ],
                 ),
@@ -868,32 +758,26 @@ class _ForumsScreenState extends State<ForumsScreen> {
     if (postIndex < 0 || _token == null) return;
     final reasonCtrl = TextEditingController();
     final detailsCtrl = TextEditingController();
-    final laptop = LaptopScope.of(context);
 
-    final payload = await showDialog<Map<String, String>>(
+    final payload = await showGlassDialog<Map<String, String>>(
       context: context,
       builder: (ctx) {
         final primaryText = Theme.of(ctx).colorScheme.onSurface;
         final secondaryText = primaryText.withValues(alpha: 0.7);
         return Dialog(
-          shape: laptop
-              ? null
-              : RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
           child: Container(
-            constraints: BoxConstraints(
-              maxWidth: laptop ? 560 : double.infinity,
-            ),
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+            constraints: const BoxConstraints(maxWidth: 560),
+            padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.warning_amber_rounded, color: Colors.red),
+                    Icon(Icons.flag_outlined, color: context.mdDanger),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Report Post',
+                        'Report post',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 18,
@@ -914,11 +798,8 @@ class _ForumsScreenState extends State<ForumsScreen> {
                   maxLines: 2,
                   style: TextStyle(color: primaryText),
                   decoration: InputDecoration(
-                    hintText: 'Reason for reporting...',
+                    hintText: 'Reason',
                     hintStyle: TextStyle(color: secondaryText),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -927,29 +808,25 @@ class _ForumsScreenState extends State<ForumsScreen> {
                   maxLines: 3,
                   style: TextStyle(color: primaryText),
                   decoration: InputDecoration(
-                    hintText: 'Additional details...',
+                    hintText: 'Details (optional)',
                     hintStyle: TextStyle(color: secondaryText),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
                   ),
                 ),
                 const SizedBox(height: 14),
                 SizedBox(
                   width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () {
-                      final reason = reasonCtrl.text.trim();
-                      if (reason.isEmpty) return;
-                      Navigator.of(ctx).pop({
-                        'reason': reason,
-                        'details': detailsCtrl.text.trim(),
-                      });
-                    },
-                    style: FilledButton.styleFrom(
-                      backgroundColor: laptop ? null : _kPurple,
+                  child: ValueListenableBuilder(
+                    valueListenable: reasonCtrl,
+                    builder: (ctx, reason, child) => FilledButton(
+                      onPressed: reason.text.trim().isEmpty
+                          ? null
+                          : () => Navigator.of(ctx).pop({
+                              'reason': reason.text.trim(),
+                              'details': detailsCtrl.text.trim(),
+                            }),
+                      child: child,
                     ),
-                    child: const Text('Submit Report'),
+                    child: const Text('Send report'),
                   ),
                 ),
               ],
@@ -970,21 +847,15 @@ class _ForumsScreenState extends State<ForumsScreen> {
       );
       if (!mounted) return;
       if (resp.statusCode == 200) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Thanks. "${post.title}" was flagged for review.'),
-          ),
-        );
+        showDone('Report sent. Thank you.');
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to submit report: ${resp.body}')),
-        );
+        showProblem('Could not send the report. Please try again.');
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to submit report: $e')));
+      showProblem(
+        'Could not send the report. Check your connection and try again.',
+      );
     }
   }
 
@@ -1018,32 +889,13 @@ class _ForumsScreenState extends State<ForumsScreen> {
         await _savePostsCache();
         return true;
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to add comment: ${resp.body}')),
-        );
+        showProblem('Could not add your comment. Please try again.');
       }
     } catch (e) {
       if (!mounted) return false;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to add comment: $e')));
-    }
-    return false;
-  }
-
-  String _todayStr() {
-    final now = DateTime.now();
-    final year = now.year;
-    final month = now.month.toString().padLeft(2, '0');
-    final day = now.day.toString().padLeft(2, '0');
-    return '$year/$month/$day';
-  }
-
-  bool _onScrollNotification(ScrollNotification notification) {
-    final collapsed =
-        notification.metrics.pixels > context.mdHeaderCollapseOffset;
-    if (collapsed != _headerCollapsed) {
-      setState(() => _headerCollapsed = collapsed);
+      showProblem(
+        'Could not add your comment. Check your connection and try again.',
+      );
     }
     return false;
   }
@@ -1051,940 +903,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
   @override
   Widget build(BuildContext context) {
     if (LaptopScope.of(context)) return _ForumsLaptop(page: this);
-    final primaryText = context.mdPrimaryText;
-    final secondaryText = context.mdSecondaryText;
-    final visiblePosts = _visiblePosts;
-    _ForumPost? activePost;
-    if (_activePostId != null) {
-      for (final post in _posts) {
-        if (post.id == _activePostId) {
-          activePost = post;
-          break;
-        }
-      }
-    }
-    final detailPost = activePost;
-    final detailLoading =
-        detailPost != null && _loadingDetailPostIds.contains(detailPost.id);
-
-    return Scaffold(
-      backgroundColor: context.mdScaffold,
-      body: Stack(
-        children: [
-          Column(
-            children: [
-              if (widget.showTopNav)
-                SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: GlassContainer(
-                        blurSigma: context.mdGlassBlurSmall,
-                        borderRadius: BorderRadius.circular(22),
-                        backgroundColor: context.mdGlassSurfaceStrong,
-                        borderColor: context.mdGlassBorder,
-                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                        child: Column(
-                          children: [
-                            Row(
-                              children: [
-                                PhoneOnly(
-                                  child: IconButton(
-                                    onPressed: _openSidebar,
-                                    icon: Icon(
-                                      Icons.menu,
-                                      color: primaryText,
-                                      size: 26,
-                                    ),
-                                    tooltip: 'Open menu',
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Center(
-                                    child: Text(
-                                      _todayStr(),
-                                      style: TextStyle(
-                                        color: primaryText,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconButton(
-                                      onPressed: _toggleArchived,
-                                      icon: Icon(
-                                        _showArchived
-                                            ? Icons.unarchive_outlined
-                                            : Icons.archive_outlined,
-                                        color: _showArchived
-                                            ? _kPurple
-                                            : primaryText,
-                                        size: 22,
-                                      ),
-                                      tooltip: _showArchived
-                                          ? 'Show active posts'
-                                          : 'Show archived posts',
-                                    ),
-                                    IconButton(
-                                      onPressed: () =>
-                                          _fetchPosts(silent: false),
-                                      icon: Icon(
-                                        Icons.refresh_rounded,
-                                        color: primaryText,
-                                        size: 22,
-                                      ),
-                                      tooltip: 'Refresh forums',
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            AnimatedSize(
-                              duration: context.mdHeaderCollapseDuration,
-                              curve: Curves.easeOutCubic,
-                              child: _headerCollapsed
-                                  ? const SizedBox.shrink()
-                                  : AnimatedOpacity(
-                                      duration: context.mdHeaderFadeDuration,
-                                      opacity: _headerCollapsed ? 0 : 1,
-                                      child: Column(
-                                        children: [
-                                          const SizedBox(height: 8),
-                                          Align(
-                                            alignment: Alignment.centerLeft,
-                                            child: Text(
-                                              'Forums',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .headlineMedium
-                                                  ?.copyWith(
-                                                    fontWeight: FontWeight.w700,
-                                                    color: primaryText,
-                                                  ),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Align(
-                                            alignment: Alignment.centerLeft,
-                                            child: Text(
-                                              _showArchived
-                                                  ? 'Archived forum posts'
-                                                  : 'A safe space to share and connect',
-                                              style: TextStyle(
-                                                color: secondaryText,
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          if (!_showArchived && _showMineOnly)
-                                            Align(
-                                              alignment: Alignment.centerLeft,
-                                              child: TextButton.icon(
-                                                onPressed: () => setState(
-                                                  () => _showMineOnly = false,
-                                                ),
-                                                icon: const Icon(
-                                                  Icons.filter_alt_off,
-                                                  size: 18,
-                                                ),
-                                                label: const Text(
-                                                  'Showing only my posts',
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                )
-              else
-                SizedBox(height: MediaQuery.of(context).padding.top + 8),
-              Expanded(
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: _onScrollNotification,
-                  child: _loading
-                      ? const Center(child: CircularProgressIndicator())
-                      : _token == null
-                      ? const _ForumEmptyState(
-                          title: 'Please login first',
-                          subtitle: 'Forums requires an authenticated account.',
-                          icon: Icons.lock_outline_rounded,
-                        )
-                      : AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 260),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          child: detailPost != null
-                              ? _ForumDetailView(
-                                  key: ValueKey('forum-${detailPost.id}'),
-                                  post: detailPost,
-                                  showArchivedActions: _showArchived,
-                                  onOpenPost: _openPostDetail,
-                                  onClose: _closePostDetail,
-                                  onLikeTap: () => _toggleLike(detailPost.id),
-                                  onReportTap: () =>
-                                      _showReportDialog(detailPost.id),
-                                  onArchiveTap: detailPost.isMine
-                                      ? () => _archivePost(detailPost.id)
-                                      : null,
-                                  onRecoverTap: detailPost.isMine
-                                      ? () => _recoverPost(detailPost.id)
-                                      : null,
-                                  onDeletePermanentlyTap: detailPost.isMine
-                                      ? () => _deletePostPermanently(
-                                          detailPost.id,
-                                        )
-                                      : null,
-                                  onAddComment: (text) =>
-                                      _addComment(detailPost, text),
-                                  loadingComments: detailLoading,
-                                )
-                              : _ForumListView(
-                                  key: const ValueKey('forum-list'),
-                                  posts: visiblePosts,
-                                  companionId: widget.companionId,
-                                  fabExpanded: _fabExpanded,
-                                  showArchivedActions: _showArchived,
-                                  onOpenPost: _openPostDetail,
-                                  onPostTap: (i) =>
-                                      _openPostDetail(visiblePosts[i].id),
-                                  onLikeTap: (i) =>
-                                      _toggleLike(visiblePosts[i].id),
-                                  onReportTap: (i) =>
-                                      _showReportDialog(visiblePosts[i].id),
-                                  onArchiveTap: (i) =>
-                                      _archivePost(visiblePosts[i].id),
-                                  onRecoverTap: (i) =>
-                                      _recoverPost(visiblePosts[i].id),
-                                  onDeletePermanentlyTap: (i) =>
-                                      _deletePostPermanently(
-                                        visiblePosts[i].id,
-                                      ),
-                                  onExpandFab: () =>
-                                      setState(() => _fabExpanded = true),
-                                  onCollapseFab: () =>
-                                      setState(() => _fabExpanded = false),
-                                  onCreatePost: _showArchived
-                                      ? null
-                                      : _showComposerDialog,
-                                ),
-                        ),
-                ),
-              ),
-            ],
-          ),
-          if (_sidebarOpen)
-            GestureDetector(
-              onTap: _closeSidebar,
-              child: Container(color: context.mdOverlayBarrier),
-            ),
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-            left: _sidebarOpen ? 0 : -280,
-            top: 0,
-            bottom: 0,
-            width: 260,
-            child: AppSidebar(
-              userName: widget.userName,
-              activeSection: SidebarSection.forums,
-              onClose: _closeSidebar,
-              onNavigateHome: () => _openShellTab(MoodiaryTab.home),
-              onNavigateUserProfile: () => _openShellTab(MoodiaryTab.profile),
-              onNavigateCalendar: () => _openScreen(
-                CalendarScreen(
-                  userName: widget.userName,
-                  companionId: widget.companionId,
-                  companionName: widget.companionName,
-                ),
-              ),
-              onNavigateJournal: () => _openScreen(
-                JournalScreen(
-                  userName: widget.userName,
-                  companionId: widget.companionId,
-                  companionName: widget.companionName,
-                ),
-              ),
-              onNavigateFriends: () => _openShellTab(MoodiaryTab.buddies),
-              onNavigateForums: _closeSidebar,
-              onNavigateResources: () => _openShellTab(MoodiaryTab.resources),
-              onNavigateSettings: () =>
-                  _openScreen(SettingsScreen(userName: widget.userName)),
-              onChangeCompanion: () =>
-                  _openScreen(CompanionScreen(userName: widget.userName)),
-              onLogout: () {
-                _closeSidebar();
-                _logout();
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ForumListView extends StatelessWidget {
-  final List<_ForumPost> posts;
-  final int companionId;
-  final bool fabExpanded;
-  final bool showArchivedActions;
-  final ValueChanged<String> onOpenPost;
-  final ValueChanged<int> onPostTap;
-  final ValueChanged<int> onLikeTap;
-  final ValueChanged<int> onReportTap;
-  final ValueChanged<int> onArchiveTap;
-  final ValueChanged<int> onRecoverTap;
-  final ValueChanged<int> onDeletePermanentlyTap;
-  final VoidCallback onExpandFab;
-  final VoidCallback onCollapseFab;
-  final VoidCallback? onCreatePost;
-
-  const _ForumListView({
-    super.key,
-    required this.posts,
-    required this.companionId,
-    required this.fabExpanded,
-    required this.showArchivedActions,
-    required this.onOpenPost,
-    required this.onPostTap,
-    required this.onLikeTap,
-    required this.onReportTap,
-    required this.onArchiveTap,
-    required this.onRecoverTap,
-    required this.onDeletePermanentlyTap,
-    required this.onExpandFab,
-    required this.onCollapseFab,
-    required this.onCreatePost,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final primaryText = context.mdPrimaryText;
-    final secondaryText = context.mdSecondaryText;
-    return Stack(
-      children: [
-        GlassContainer(
-          blurSigma: context.mdGlassBlurMedium,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(40)),
-          backgroundColor: context.mdGlassSurface,
-          borderColor: context.mdGlassBorder,
-          padding: EdgeInsets.zero,
-          child: posts.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.forum_outlined,
-                        size: 62,
-                        color: secondaryText,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'No posts yet',
-                        style: TextStyle(
-                          color: primaryText,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Tap + to share the first supportive post.',
-                        style: TextStyle(color: secondaryText, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                )
-              : ListView.builder(
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    16,
-                    16,
-                    MediaQuery.of(context).padding.bottom + 140,
-                  ),
-                  itemCount: posts.length,
-                  itemBuilder: (ctx, i) {
-                    return Reveal(
-                      id: 'post-${posts[i].id}',
-                      child: _PostCard(
-                        post: posts[i],
-                        showArchivedActions: showArchivedActions,
-                        onTap: () => onPostTap(i),
-                        onLikeTap: () => onLikeTap(i),
-                        onReportTap: () => onReportTap(i),
-                        onArchiveTap: () => onArchiveTap(i),
-                        onRecoverTap: () => onRecoverTap(i),
-                        onDeletePermanentlyTap: () => onDeletePermanentlyTap(i),
-                        onAuthorTap: () {
-                          final authorId = posts[i].authorId;
-                          if (authorId == null || authorId.isEmpty) return;
-                          () async {
-                            final selectedPostId = await showUserProfilePopup(
-                              context,
-                              userId: authorId,
-                            );
-                            if (selectedPostId != null) {
-                              onOpenPost(selectedPostId);
-                            }
-                          }();
-                        },
-                      ),
-                    );
-                  },
-                ),
-        ),
-        if (onCreatePost != null)
-          Positioned(
-            bottom: MediaQuery.of(context).padding.bottom + 80,
-            right: 16,
-            child: SizedBox(
-              width: 54,
-              height: 54,
-              child: GlassContainer(
-                blurSigma: context.mdGlassBlurMedium,
-                borderRadius: BorderRadius.circular(27),
-                backgroundColor: _kPurple.withValues(alpha: 0.58),
-                borderColor: context.mdGlassBorder,
-                padding: EdgeInsets.zero,
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(27),
-                    onTap: onCreatePost,
-                    child: const Center(
-                      child: Icon(Icons.add, color: Colors.white, size: 30),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _ForumDetailView extends StatefulWidget {
-  final _ForumPost post;
-  final bool showArchivedActions;
-  final bool loadingComments;
-  final ValueChanged<String> onOpenPost;
-  final VoidCallback onClose;
-  final VoidCallback onLikeTap;
-  final VoidCallback onReportTap;
-  final VoidCallback? onArchiveTap;
-  final VoidCallback? onRecoverTap;
-  final VoidCallback? onDeletePermanentlyTap;
-  final Future<bool> Function(String) onAddComment;
-
-  const _ForumDetailView({
-    super.key,
-    required this.post,
-    required this.showArchivedActions,
-    required this.loadingComments,
-    required this.onOpenPost,
-    required this.onClose,
-    required this.onLikeTap,
-    required this.onReportTap,
-    this.onArchiveTap,
-    this.onRecoverTap,
-    this.onDeletePermanentlyTap,
-    required this.onAddComment,
-  });
-
-  @override
-  State<_ForumDetailView> createState() => _ForumDetailViewState();
-}
-
-class _ForumDetailViewState extends State<_ForumDetailView> {
-  late final _commentCtrl = DraftController('post-${widget.post.id}');
-  bool _submittingComment = false;
-
-  @override
-  void dispose() {
-    _commentCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final primaryText = context.mdPrimaryText;
-    final secondaryText = context.mdSecondaryText;
-    final post = widget.post;
-    return Container(
-      color: context.mdScaffold,
-      child: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: _PostCard(
-                        post: post,
-                        compactText: false,
-                        showArchivedActions: widget.showArchivedActions,
-                        onTap: () {},
-                        onLikeTap: widget.onLikeTap,
-                        onReportTap: widget.onReportTap,
-                        onArchiveTap: widget.onArchiveTap,
-                        onRecoverTap: widget.onRecoverTap,
-                        onDeletePermanentlyTap: widget.onDeletePermanentlyTap,
-                        onAuthorTap: () {
-                          final authorId = post.authorId;
-                          if (authorId == null || authorId.isEmpty) return;
-                          () async {
-                            final selectedPostId = await showUserProfilePopup(
-                              context,
-                              userId: authorId,
-                            );
-                            if (selectedPostId != null) {
-                              widget.onOpenPost(selectedPostId);
-                            }
-                          }();
-                        },
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: widget.onClose,
-                      icon: const Icon(Icons.close_rounded, color: _kSubtle),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                if (widget.loadingComments)
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 10),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                ...post.comments.map(
-                  (c) => GlassContainer(
-                    blurSigma: context.mdGlassBlurSmall,
-                    borderRadius: BorderRadius.circular(14),
-                    backgroundColor: context.mdGlassSurface,
-                    borderColor: context.mdGlassBorder,
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 16,
-                          backgroundImage: avatarImageProvider(
-                            c.authorAvatarUrl,
-                          ),
-                          child: avatarImageProvider(c.authorAvatarUrl) == null
-                              ? Image.asset(
-                                  c.moodAsset,
-                                  width: 24,
-                                  height: 24,
-                                  errorBuilder: (context, error, stackTrace) =>
-                                      const Icon(
-                                        Icons.sentiment_satisfied_alt_rounded,
-                                        color: _kSubtle,
-                                      ),
-                                )
-                              : null,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            c.text,
-                            style: TextStyle(
-                              color: primaryText,
-                              fontSize: 17,
-                              height: 1.35,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SafeArea(
-            top: false,
-            child: GlassContainer(
-              blurSigma: context.mdGlassBlurSmall,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(24),
-              ),
-              backgroundColor: context.mdGlassSurfaceStrong,
-              borderColor: context.mdGlassBorder,
-              margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _commentCtrl,
-                      enabled: !_submittingComment,
-                      decoration: InputDecoration(
-                        hintText: 'Add a supportive comment',
-                        hintStyle: TextStyle(color: secondaryText),
-                        filled: true,
-                        fillColor: context.mdInputFill,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 14,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(999),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 46,
-                    height: 46,
-                    child: GlassContainer(
-                      blurSigma: context.mdGlassBlurSmall,
-                      borderRadius: BorderRadius.circular(23),
-                      backgroundColor: _kPurple.withValues(alpha: 0.58),
-                      borderColor: context.mdGlassBorder,
-                      padding: EdgeInsets.zero,
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(23),
-                          onTap: _submittingComment
-                              ? null
-                              : () async {
-                                  final text = _commentCtrl.text;
-                                  if (text.trim().isEmpty) return;
-                                  setState(() => _submittingComment = true);
-                                  final added = await widget.onAddComment(text);
-                                  if (!mounted) {
-                                    if (added) {
-                                      Drafts.texts.remove(
-                                        _commentCtrl.draftKey,
-                                      );
-                                    }
-                                    return;
-                                  }
-                                  if (added) _commentCtrl.clear();
-                                  setState(() => _submittingComment = false);
-                                },
-                          child: Center(
-                            child: _submittingComment
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      valueColor: AlwaysStoppedAnimation(
-                                        Colors.white,
-                                      ),
-                                    ),
-                                  )
-                                : const Icon(
-                                    Icons.arrow_upward_rounded,
-                                    color: Colors.white,
-                                    size: 22,
-                                  ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PostCard extends StatelessWidget {
-  final _ForumPost post;
-  final bool compactText;
-  final bool showArchivedActions;
-  final VoidCallback onTap;
-  final VoidCallback onLikeTap;
-  final VoidCallback onReportTap;
-  final VoidCallback? onArchiveTap;
-  final VoidCallback? onRecoverTap;
-  final VoidCallback? onDeletePermanentlyTap;
-  final VoidCallback? onAuthorTap;
-
-  const _PostCard({
-    required this.post,
-    required this.onTap,
-    required this.onLikeTap,
-    required this.onReportTap,
-    this.showArchivedActions = false,
-    this.onArchiveTap,
-    this.onRecoverTap,
-    this.onDeletePermanentlyTap,
-    this.onAuthorTap,
-    this.compactText = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cardSurface = post.cardColor.withValues(
-      alpha: context.isDarkMode ? 0.72 : 0.92,
-    );
-    final cardBrightness = ThemeData.estimateBrightnessForColor(cardSurface);
-    final onCardText = cardBrightness == Brightness.dark
-        ? Colors.white.withValues(alpha: 0.96)
-        : const Color(0xFF1F2937);
-    final onCardSubtle = cardBrightness == Brightness.dark
-        ? Colors.white.withValues(alpha: 0.74)
-        : const Color(0xFF6B7280);
-    final likeColor = post.likedByMe
-        ? Colors.red
-        : (cardBrightness == Brightness.dark
-              ? Colors.white.withValues(alpha: 0.75)
-              : _kSubtle);
-    return TapScale(
-      onTap: onTap,
-      child: GlassContainer(
-        blurSigma: context.mdGlassBlurSmall,
-        borderRadius: BorderRadius.circular(18),
-        backgroundColor: cardSurface,
-        borderColor: context.mdGlassBorder,
-        showTintOverlay: false,
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            GestureDetector(
-              onTap: post.isAnonymous ? null : onAuthorTap,
-              child: post.isAnonymous
-                  ? Image.asset(
-                      post.doodleAsset,
-                      width: compactText ? 62 : 74,
-                      height: compactText ? 62 : 74,
-                      errorBuilder: (context, error, stackTrace) => const Icon(
-                        Icons.face_outlined,
-                        size: 56,
-                        color: _kSubtle,
-                      ),
-                    )
-                  : CircleAvatar(
-                      radius: compactText ? 31 : 37,
-                      backgroundImage: avatarImageProvider(
-                        post.authorAvatarUrl,
-                      ),
-                      child: avatarImageProvider(post.authorAvatarUrl) == null
-                          ? const Icon(Icons.person_outline, color: _kSubtle)
-                          : null,
-                    ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    post.title,
-                    maxLines: compactText ? 2 : 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: onCardText,
-                      fontSize: compactText ? 15.5 : 18,
-                      height: compactText ? 1.15 : 1.2,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  SizedBox(height: compactText ? 4 : 6),
-                  if (!compactText && !post.isAnonymous)
-                    GestureDetector(
-                      onTap: onAuthorTap,
-                      child: Text(
-                        'Posted by ${post.author}',
-                        style: TextStyle(
-                          color: onCardSubtle,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  if (!compactText && !post.isAnonymous)
-                    const SizedBox(height: 4),
-                  Text(
-                    post.content,
-                    maxLines: compactText ? 3 : null,
-                    overflow: compactText ? TextOverflow.ellipsis : null,
-                    style: TextStyle(
-                      color: onCardText,
-                      fontSize: compactText ? 11.5 : 13,
-                      height: 1.35,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.mode_comment_outlined,
-                        color: onCardSubtle,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${post.commentCount}',
-                        style: TextStyle(
-                          color: onCardSubtle,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      TapScale(
-                        onTap: onLikeTap,
-                        scale: 0.9,
-                        child: Row(
-                          children: [
-                            Icon(
-                              post.likedByMe
-                                  ? Icons.favorite_rounded
-                                  : Icons.favorite_border_rounded,
-                              color: likeColor,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '${post.likes}',
-                              style: TextStyle(
-                                color: likeColor,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Spacer(),
-                      if (showArchivedActions && post.isMine) ...[
-                        GestureDetector(
-                          onTap: onRecoverTap,
-                          behavior: HitTestBehavior.opaque,
-                          child: Icon(
-                            Icons.restore_rounded,
-                            color: onCardText,
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        GestureDetector(
-                          onTap: onDeletePermanentlyTap,
-                          behavior: HitTestBehavior.opaque,
-                          child: const Icon(
-                            Icons.delete_forever_rounded,
-                            color: Colors.red,
-                            size: 20,
-                          ),
-                        ),
-                      ] else if (post.isMine) ...[
-                        GestureDetector(
-                          onTap: onArchiveTap,
-                          behavior: HitTestBehavior.opaque,
-                          child: Icon(
-                            Icons.archive_outlined,
-                            color: onCardText,
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        GestureDetector(
-                          onTap: onReportTap,
-                          behavior: HitTestBehavior.opaque,
-                          child: Icon(
-                            Icons.warning_amber_rounded,
-                            color: onCardText,
-                            size: 20,
-                          ),
-                        ),
-                      ] else
-                        GestureDetector(
-                          onTap: onReportTap,
-                          behavior: HitTestBehavior.opaque,
-                          child: Icon(
-                            Icons.warning_amber_rounded,
-                            color: onCardText,
-                            size: 20,
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ForumEmptyState extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final IconData icon;
-
-  const _ForumEmptyState({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final primaryText = context.mdPrimaryText;
-    final secondaryText = context.mdSecondaryText;
-    return GlassContainer(
-      blurSigma: context.mdGlassBlurMedium,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(40)),
-      backgroundColor: context.mdGlassSurface,
-      borderColor: context.mdGlassBorder,
-      padding: EdgeInsets.zero,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 62, color: secondaryText),
-            const SizedBox(height: 12),
-            Text(
-              title,
-              style: TextStyle(
-                color: primaryText,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              style: TextStyle(color: secondaryText, fontSize: 13),
-            ),
-          ],
-        ),
-      ),
-    );
+    return _ForumsPhone(page: this);
   }
 }
 

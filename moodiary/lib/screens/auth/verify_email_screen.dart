@@ -6,6 +6,7 @@ import '../../laptop/laptop_nav.dart';
 import '../../laptop/welcome_frame.dart';
 import '../../services/auth_service.dart';
 import '../../theme/moodiary_colors.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../widgets/code_field.dart';
 
 /// Asks for the code emailed at sign-up. Pops with the login response once the
@@ -78,6 +79,13 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       if (mounted) Navigator.of(context).pop(data);
     } on AuthException catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () =>
+              _error = 'Could not connect. Check your internet and try again.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -100,11 +108,16 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
         _codeController.clear();
         _startResendCooldown();
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('New code sent. Use the newest email.')),
-      );
+      showDone('New code sent. Use the newest email.');
     } on AuthException catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () =>
+              _error = 'Could not connect. Check your internet and try again.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _isResending = false);
     }
@@ -113,14 +126,11 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final laptop = LaptopScope.of(context);
     final form = [
       Text(
         'We sent a 6-digit code to ${widget.email}. '
         'Check your spam folder if you can\'t find it.',
-        style: theme.textTheme.bodyMedium?.copyWith(
-          color: context.mdSecondaryText,
-        ),
+        style: theme.textTheme.bodyMedium?.copyWith(color: context.mdMutedText),
       ),
       const SizedBox(height: 24),
       CodeField(
@@ -137,12 +147,6 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
           onPressed: _isBusy || _codeController.text.length != CodeField.length
               ? null
               : _submit,
-          style: laptop
-              ? null
-              : FilledButton.styleFrom(
-                  backgroundColor: theme.colorScheme.primary,
-                  foregroundColor: theme.colorScheme.onPrimary,
-                ),
           child: _isSubmitting
               ? const SizedBox(
                   width: 22,
@@ -165,26 +169,10 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       ),
     ];
 
-    if (laptop) {
-      return WelcomeFrame(
-        title: 'Confirm your email',
-        onBack: () => Navigator.of(context).pop(),
-        children: form,
-      );
-    }
-
-    return Scaffold(
-      backgroundColor: context.mdScaffold,
-      appBar: AppBar(title: const Text('Confirm your email')),
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: ListView(padding: const EdgeInsets.all(24), children: form),
-          ),
-        ),
-      ),
+    return WelcomeFrame(
+      title: 'Confirm your email',
+      onBack: () => Navigator.of(context).pop(),
+      children: form,
     );
   }
 }

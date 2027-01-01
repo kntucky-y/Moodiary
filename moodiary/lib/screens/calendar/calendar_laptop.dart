@@ -14,14 +14,15 @@ class _CalendarLaptop extends StatelessWidget {
       DateUtils.dateOnly(DateTime.now()),
     );
     return Scaffold(
-      backgroundColor: context.mdScaffold,
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
             child: FocusTraversalGroup(
               child: page._loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const LoadingShapes(
+                      padding: EdgeInsets.fromLTRB(32, 24, 32, 48),
+                    )
                   : SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(32, 24, 32, 48),
                       child: Column(
@@ -44,7 +45,7 @@ class _CalendarLaptop extends StatelessWidget {
             width: LaptopScope.roomyOf(context) ? 400 : 336,
             child: FocusTraversalGroup(
               child: Material(
-                color: context.mdSurface,
+                color: context.mdGlass,
                 shape: Border(left: BorderSide(color: context.mdLine)),
                 child: _DayPanel(
                   key: ValueKey(open.day),
@@ -131,10 +132,12 @@ class _MonthBar extends StatelessWidget {
 }
 
 class _MonthOfFaces extends StatelessWidget {
-  const _MonthOfFaces({required this.page, required this.open});
+  const _MonthOfFaces({required this.page, this.open});
 
   final _CalendarScreenState page;
-  final DateTime open;
+
+  /// The day beside the month on laptops.
+  final DateTime? open;
 
   static const _weekDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -143,6 +146,7 @@ class _MonthOfFaces extends StatelessWidget {
     final month = page._displayMonth;
     final today = DateUtils.dateOnly(DateTime.now());
     final blanks = month.weekday % 7; // Sun=0
+    final laptop = LaptopScope.of(context);
     return Column(
       spacing: 8,
       children: [
@@ -164,10 +168,10 @@ class _MonthOfFaces extends StatelessWidget {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           padding: EdgeInsets.zero,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 7,
-            mainAxisExtent: 96,
-            crossAxisSpacing: 4,
+            mainAxisExtent: laptop ? 96 : 68,
+            crossAxisSpacing: laptop ? 4 : 0,
             mainAxisSpacing: 4,
           ),
           itemCount: blanks + DateUtils.getDaysInMonth(month.year, month.month),
@@ -179,7 +183,11 @@ class _MonthOfFaces extends StatelessWidget {
               log: page._logs[_toDateKey(day)],
               selected: DateUtils.isSameDay(day, open),
               today: day == today,
-              onTap: day.isAfter(today) ? null : () => page._chooseDay(day),
+              onTap: day.isAfter(today)
+                  ? null
+                  : laptop
+                  ? () => page._chooseDay(day)
+                  : () => page._openDaySheet(page._draftFor(day)),
             );
           },
         ),
@@ -208,6 +216,7 @@ class _DayCell extends StatelessWidget {
     final log = this.log;
     final level = log?.moodLevel;
     final corners = BorderRadius.circular(context.mdRadiusMd);
+    final size = LaptopScope.of(context) ? 48.0 : 32.0;
     final date = _monthDay(day);
     final what = onTap == null
         ? ''
@@ -230,7 +239,7 @@ class _DayCell extends StatelessWidget {
           radius: context.mdRadiusMd,
           child: Ink(
             decoration: BoxDecoration(
-              color: selected ? context.mdSurface : null,
+              color: selected ? context.mdGlass : null,
               borderRadius: corners,
               border: Border.all(
                 width: 1.5,
@@ -244,9 +253,9 @@ class _DayCell extends StatelessWidget {
                 spacing: 4,
                 children: [
                   if (level != null)
-                    Drawing(asset: _moodAssets[level - 1], size: 48)
+                    Drawing(asset: _moodAssets[level - 1], size: size)
                   else
-                    _EmptyFace(size: 48, score: log?.score),
+                    _EmptyFace(size: size, score: log?.score),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     decoration: today
@@ -302,7 +311,12 @@ class _EmptyFace extends StatelessWidget {
     ),
     child: score == null
         ? null
-        : Text('$score', style: laptopStrong(context).copyWith(height: 1)),
+        : Text(
+            '$score',
+            style: laptopStrong(
+              context,
+            ).copyWith(height: 1, fontSize: size < 40 ? 12 : 14),
+          ),
   );
 }
 
@@ -367,16 +381,32 @@ class _DayPanel extends StatefulWidget {
 
 class _DayPanelState extends State<_DayPanel> {
   bool _showAll = false;
+  bool _failed = false;
   String _search = '';
+
+  // The sheet on phones is not below the page, so both have to rebuild.
+  void _change(VoidCallback change) =>
+      setState(() => widget.page._changeDraft(change));
+
+  Future<void> _save() async {
+    final saving = widget.page._saveDraft();
+    setState(() => _failed = false);
+    final saved = await saving;
+    if (!mounted) return;
+    if (saved && !LaptopScope.of(context)) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _failed = !saved);
+    }
+  }
 
   Widget _chip(String name) {
     final chosen = widget.open.activities;
     return FilterChip(
       label: Text(name),
       selected: chosen.contains(name),
-      onSelected: (on) => widget.page._changeDraft(
-        () => on ? chosen.add(name) : chosen.remove(name),
-      ),
+      onSelected: (on) =>
+          _change(() => on ? chosen.add(name) : chosen.remove(name)),
     );
   }
 
@@ -426,12 +456,16 @@ class _DayPanelState extends State<_DayPanel> {
         : log.score - log.moodScore;
     final score = _scoreOf(open) + fromTasks;
     final today = DateUtils.isSameDay(open.day, DateTime.now());
+    final laptop = LaptopScope.of(context);
+    final side = laptop ? 24.0 : 16.0;
     return Column(
+      mainAxisSize: laptop ? MainAxisSize.max : MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
+        Flexible(
+          fit: laptop ? FlexFit.tight : FlexFit.loose,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: EdgeInsets.fromLTRB(side, laptop ? 24 : 8, side, 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -491,10 +525,9 @@ class _DayPanelState extends State<_DayPanel> {
                         asset: _moodAssets[index],
                         label: label,
                         selected: level == index + 1,
+                        stepBack: level != 0 && level != index + 1,
                         size: 44,
-                        onTap: () => widget.page._changeDraft(
-                          () => open.level = index + 1,
-                        ),
+                        onTap: () => _change(() => open.level = index + 1),
                       ),
                   ],
                 ),
@@ -543,7 +576,12 @@ class _DayPanelState extends State<_DayPanel> {
             border: Border(top: BorderSide(color: context.mdLine)),
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+            padding: EdgeInsets.fromLTRB(
+              side,
+              16,
+              side,
+              math.max(MediaQuery.paddingOf(context).bottom, 8) + 16,
+            ),
             child: Row(
               spacing: 16,
               children: [
@@ -559,7 +597,9 @@ class _DayPanelState extends State<_DayPanel> {
                           children: [
                             if (open.unsaved || fromTasks > 0)
                               TextSpan(
-                                text: open.unsaved
+                                text: _failed
+                                    ? '  Could not save. Try again.'
+                                    : open.unsaved
                                     ? '  Not saved yet'
                                     : '  $fromTasks from tasks',
                                 style: laptopMuted(context),
@@ -572,7 +612,7 @@ class _DayPanelState extends State<_DayPanel> {
                           value: (score / 60).clamp(0.0, 1.0),
                           minHeight: 8,
                           borderRadius: BorderRadius.circular(4),
-                          backgroundColor: context.mdSoftSurface,
+                          backgroundColor: context.mdSoftFill,
                           color: _scoreBarColor(score),
                         ),
                       ),
@@ -584,9 +624,7 @@ class _DayPanelState extends State<_DayPanel> {
                   icon: Icons.check_rounded,
                   primary: true,
                   busy: widget.page._saving,
-                  onPressed: level == 0 || !open.unsaved
-                      ? null
-                      : widget.page._saveDraft,
+                  onPressed: level == 0 || !open.unsaved ? null : _save,
                 ),
               ],
             ),

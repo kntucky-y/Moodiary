@@ -123,7 +123,11 @@ void main() {
     await pumpApp(tester, size: const Size(1440, 900));
     LaptopNav.instance.open(MoodiaryTab.journal);
     await settle(tester);
-    InAppNotifications.instance.show(title: 'Priya wrote', message: 'Hi');
+    InAppNotifications.instance.showFromPerson(
+      name: 'Priya wrote',
+      message: 'Hi',
+      onOpen: () {},
+    );
     await settle(tester);
     final notice = tester.getRect(find.text('Priya wrote'));
     expect(notice.left, greaterThan(1000));
@@ -147,8 +151,8 @@ void main() {
     await settle(tester);
     expect(nav.isReading('Priya'), isFalse);
     nav.open(MoodiaryTab.buddies);
-    await resize(tester, const Size(800, 900));
-    expect(nav.isReading('Priya'), isFalse);
+    await settle(tester);
+    expect(nav.isReading('Priya'), isTrue);
   });
 
   testLaptop('resizing keeps one live chat and its text', (tester) async {
@@ -160,7 +164,7 @@ void main() {
     final chats = find.byType(FriendChatScreen, skipOffstage: false);
     await resize(tester, _phone);
     expect(chats, findsOneWidget);
-    expect(_text(tester, 'Send some support...'), 'Half a thought');
+    expect(_text(tester, 'Send some support'), 'Half a thought');
 
     await resize(tester, _laptop);
     expect(chats, findsOneWidget);
@@ -172,7 +176,6 @@ void main() {
     await pumpApp(tester, size: _phone);
     await _open(tester, MoodiaryTab.buddies);
     await _tap(tester, 'Priya Nair');
-    await _tap(tester, 'Chat');
     final chats = find.byType(FriendChatScreen, skipOffstage: false);
     expect(chats, findsOneWidget);
     await _back(tester);
@@ -285,7 +288,7 @@ void main() {
     await _press(tester, 'New entry');
     await tester.enterText(_field('Title'), 'Today');
     await resize(tester, _phone);
-    expect(_text(tester, 'Title...'), 'Today');
+    expect(_text(tester, 'Title'), 'Today');
     await resize(tester, _laptop);
     expect(_text(tester, 'Title'), 'Today');
     expect(tester.takeException(), isNull);

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moodiary/laptop/drafts.dart';
 import 'package:moodiary/laptop/laptop_nav.dart';
 import 'package:moodiary/screens/app_shell.dart';
+import 'package:moodiary/widgets/notification_bell.dart';
 
 import 'support.dart';
 
@@ -15,7 +16,8 @@ Future<void> _open(WidgetTester tester, MoodiaryTab tab) async {
 }
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
-  await tester.ensureVisible(finder.first);
+  // In the middle, clear of the glass header and the bar.
+  await Scrollable.ensureVisible(tester.element(finder.first), alignment: 0.5);
   await tester.pump();
   await tester.tap(finder.first);
   await settle(tester);
@@ -61,9 +63,9 @@ void main() {
           (MoodiaryTab.resources, ['A calm walk', 'Harbor Clinic']),
           (
             MoodiaryTab.profile,
-            ['sam@example.com', 'No public forum posts yet.'],
+            ['sam@example.com', 'No forum posts yet.', 'Log out'],
           ),
-          (MoodiaryTab.settings, ['Appearance', 'Log out']),
+          (MoodiaryTab.settings, ['Less motion', 'Delete account']),
         ]) {
           await _open(tester, tab);
           for (final text in texts) {
@@ -71,10 +73,16 @@ void main() {
           }
           expect(tester.takeException(), isNull);
         }
-        await _tap(tester, find.text('Account management'));
-        expect(find.text('Blocked Person'), findsOneWidget);
-        await _press(tester, 'Back');
-        await _tap(tester, find.text('Notification history'));
+        for (final (row, text) in [
+          ('Password and security', 'Current password'),
+          ('Blocked and muted people', 'Blocked Person'),
+          ('Delete account', 'Delete my account'),
+        ]) {
+          await _tap(tester, find.text(row));
+          expect(find.text(text), findsOneWidget);
+          await _press(tester, 'Back');
+        }
+        await _tap(tester, find.byType(NotificationBell));
         expect(find.text('Mika wants to be your buddy'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
@@ -145,10 +153,10 @@ void main() {
     await _open(tester, MoodiaryTab.calendar);
     await _press(tester, 'Bad');
     await resize(tester, _phone);
-    expect(find.textContaining('Log for'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
     await _tap(tester, find.text('Rest'));
     await resize(tester, _laptop);
-    expect(find.textContaining('Log for'), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
     expect(Drafts.mood!.chosen.$1, 2);
     expect(Drafts.mood!.activities, {'Rest'});
     expect(tester.takeException(), isNull);
@@ -158,14 +166,15 @@ void main() {
     await pumpApp(tester, size: _phone);
     await _open(tester, MoodiaryTab.calendar);
     await _tap(tester, find.text('${DateTime.now().day}'));
-    await _tap(tester, find.text('Okay'));
+    await _press(tester, 'Okay');
     expect(Drafts.unsavedMood, isTrue);
-    await _tap(tester, find.text('Cancel'));
-    expect(find.textContaining('Log for'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byType(BottomSheet), findsNothing);
     expect(Drafts.mood, isNull);
     await _tap(tester, find.text('${DateTime.now().day}'));
-    await _tap(tester, find.text('Okay'));
-    await _tap(tester, find.text('Save'));
+    await _press(tester, 'Okay');
+    await _press(tester, 'Save mood');
     expect(sent.last, contains('"moodLevel":3'));
   });
 
@@ -173,7 +182,7 @@ void main() {
     await pumpApp(tester, size: _laptop);
     await _open(tester, MoodiaryTab.calendar);
     await _press(tester, 'Bad');
-    await _open(tester, MoodiaryTab.settings);
+    await _open(tester, MoodiaryTab.profile);
     await _tap(tester, find.text('Log out'));
     expect(find.textContaining('Not saved yet: your mood.'), findsOneWidget);
   });
@@ -213,8 +222,7 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester, size: _laptop);
-    await _open(tester, MoodiaryTab.settings);
-    await _tap(tester, find.text('Notification history'));
+    await _tap(tester, find.byType(NotificationBell));
     await _press(tester, 'Mark as read');
     expect(sent.last, contains('POST /api/notifications/n1/read'));
     await _press(tester, 'Delete');
@@ -224,7 +232,7 @@ void main() {
   testLaptop('blocked people can be unblocked with an icon', (tester) async {
     await pumpApp(tester, size: _laptop);
     await _open(tester, MoodiaryTab.settings);
-    await _tap(tester, find.text('Account management'));
+    await _tap(tester, find.text('Blocked and muted people'));
     await _press(tester, 'Unblock Blocked Person');
     expect(sent.last, contains('/unblock'));
   });

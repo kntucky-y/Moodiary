@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
@@ -17,16 +16,19 @@ import '../../services/auth_service.dart';
 import '../../services/realtime_notifications.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/avatar_utils.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../utils/transitions.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/loading_shapes.dart';
+import '../../widgets/motion.dart';
+import '../../widgets/page_note.dart';
+import '../../widgets/phone_header.dart';
 import '../../widgets/user_profile_popup.dart';
 import '../forums/forums_screen.dart';
 
 part 'friend_chat_laptop.dart';
 
 const _kBaseUrl = kBackendBaseUrl;
-const _kPurple = Color(0xFFA076F9);
-const _kBubbleMine = Color(0xFF4338CA);
 const _kMaxMessageLength = 1000;
 
 enum _ChatMenuAction { search, clearChat }
@@ -68,12 +70,19 @@ class FriendChatScreen extends StatefulWidget {
 class _FriendChatScreenState extends State<FriendChatScreen>
     with WidgetsBindingObserver {
   final List<_FriendMessage> _messages = [];
+
+  /// Messages that have not slid in yet.
+  final Set<String> _arriving = {};
+
+  /// A sent message gets a new id from the server, but stays the same row.
+  final Map<String, String> _rowOf = {};
   late final DraftController _input = DraftController(
     'buddy-${widget.friendshipId}',
   );
   final ScrollController _scrollController = ScrollController();
   final Map<String, ImageProvider<Object>> _avatarImageCache = {};
   bool _loading = true;
+  bool _failed = false;
   String? _token;
   String? _userId;
   String _userName = '';
@@ -152,14 +161,25 @@ class _FriendChatScreenState extends State<FriendChatScreen>
               ),
             );
           _loading = false;
+          _failed = false;
         });
         _scrollToBottom();
       } else {
-        setState(() => _loading = false);
+        _loadFailed();
       }
     } catch (_) {
-      setState(() => _loading = false);
+      if (mounted) _loadFailed();
     }
+  }
+
+  void _loadFailed() => setState(() {
+    _loading = false;
+    _failed = true;
+  });
+
+  void _retryHistory() {
+    setState(() => _loading = true);
+    _loadHistory();
   }
 
   void _connectSocket() {
@@ -186,9 +206,11 @@ class _FriendChatScreenState extends State<FriendChatScreen>
                       const Duration(seconds: 15)),
             );
             if (pendingIndex != -1) {
+              _rowOf[incoming.id] = _messages[pendingIndex].id;
               _messages[pendingIndex] = incoming;
             } else {
               _messages.add(incoming);
+              _arriving.add(incoming.id);
             }
           });
           RealtimeNotifications.instance.emitLocal({
@@ -234,11 +256,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       'friends:removed': (data) {
         if (data is Map && data['friendshipId'] == widget.friendshipId) {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('${widget.friendName} is no longer connected.'),
-            ),
-          );
+          showProblem('You and ${widget.friendName} are not buddies anymore.');
           final close = widget.onClose ?? Navigator.of(context).pop;
           close();
         }
@@ -257,9 +275,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
         final copy = (message == null || message.isEmpty)
             ? 'Chat connection issue. Please try again.'
             : message;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(copy)));
+        showProblem(copy);
       },
     };
 
@@ -334,12 +350,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
     final text = _input.text.trim();
     if (text.isEmpty || _token == null) return;
     if (text.length > _kMaxMessageLength) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Message is too long (max $_kMaxMessageLength characters).',
-          ),
-        ),
+      showProblem(
+        'That message is too long. The limit is $_kMaxMessageLength characters.',
       );
       return;
     }
@@ -355,6 +367,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       pending: true,
     );
 
+    _arriving.add(optimistic.id);
     setState(() => _messages.add(optimistic));
     _scrollToBottom();
 
@@ -385,6 +398,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
             (m) => m.id == optimistic.id,
           );
           if (pendingIndex != -1) {
+            _rowOf[created.id] = optimistic.id;
             _messages[pendingIndex] = created;
           } else if (_messages.every((m) => m.id != created.id)) {
             _messages.add(created);
@@ -406,9 +420,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       setState(() {
         _messages.removeWhere((m) => m.id == optimistic.id);
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to send message. Please retry.')),
-      );
+      showProblem('Could not send your message. It is still in the box below.');
       _input.text = text;
       _input.selection = TextSelection.fromPosition(
         TextPosition(offset: _input.text.length),
@@ -439,8 +451,9 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not delete message.')),
+      showProblem(
+        'Could not delete the message.',
+        retry: () => _deleteMessage(message),
       );
     }
   }
@@ -470,8 +483,9 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not unsend message.')),
+      showProblem(
+        'Could not unsend the message.',
+        retry: () => _unsendMessage(message),
       );
     }
   }
@@ -495,9 +509,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Could not clear chat.')));
+      showProblem('Could not clear the chat.', retry: _clearChat);
     }
   }
 
@@ -505,6 +517,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
     if (_token == null) return;
     final controller = TextEditingController();
     bool loading = false;
+    String? note;
     List<_FriendMessage> results = [];
     final laptop = LaptopScope.of(context);
     Widget search(BuildContext ctx) {
@@ -513,7 +526,10 @@ class _FriendChatScreenState extends State<FriendChatScreen>
           Future<void> runSearch() async {
             final q = controller.text.trim();
             if (q.isEmpty) return;
-            setModalState(() => loading = true);
+            setModalState(() {
+              loading = true;
+              note = null;
+            });
             try {
               final resp = await http.get(
                 Uri.parse(
@@ -532,11 +548,14 @@ class _FriendChatScreenState extends State<FriendChatScreen>
                       ),
                     )
                     .toList();
+                note = 'No messages with "$q".';
+              } else {
+                note = 'Could not search. Please try again.';
               }
             } catch (_) {
-              // ignore
+              note = 'Could not search. Check your connection.';
             } finally {
-              setModalState(() => loading = false);
+              if (ctx.mounted) setModalState(() => loading = false);
             }
           }
 
@@ -544,14 +563,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
             padding: EdgeInsets.only(
               bottom: MediaQuery.of(ctx).viewInsets.bottom,
             ),
-            child: GlassContainer(
-              blurSigma: context.mdGlassBlurMedium,
-              borderRadius: laptop
-                  ? BorderRadius.circular(24)
-                  : const BorderRadius.vertical(top: Radius.circular(24)),
-              backgroundColor: context.mdGlassSurfaceStrong,
-              borderColor: context.mdGlassBorder,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -563,21 +576,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
                           textInputAction: TextInputAction.search,
                           onSubmitted: (_) => runSearch(),
                           style: TextStyle(color: context.mdPrimaryText),
-                          decoration: InputDecoration(
+                          decoration: const InputDecoration(
                             hintText: 'Search messages',
-                            hintStyle: TextStyle(
-                              color: context.mdSecondaryText,
-                            ),
-                            filled: true,
-                            fillColor: context.mdInputFill,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(16),
-                              borderSide: BorderSide.none,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
                           ),
                         ),
                       ),
@@ -586,20 +586,16 @@ class _FriendChatScreenState extends State<FriendChatScreen>
                         onPressed: runSearch,
                         icon: const Icon(Icons.search),
                         tooltip: 'Search',
-                        color: _kPurple,
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
                   if (loading)
-                    const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: CircularProgressIndicator(),
-                    )
+                    const LoadingShapes(rows: 2)
                   else if (results.isEmpty)
                     Text(
-                      'No matches yet.',
-                      style: TextStyle(color: context.mdSecondaryText),
+                      note ?? 'Search for a word from this chat.',
+                      style: TextStyle(color: context.mdMutedText),
                     )
                   else
                     SizedBox(
@@ -652,24 +648,17 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       );
     }
 
-    if (laptop) {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => Dialog(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: search(ctx),
-          ),
-        ),
-      );
-      return;
-    }
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: search,
-    );
+    await (laptop
+        ? showGlassDialog<void>(
+            context: context,
+            builder: (ctx) => Dialog(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: search(ctx),
+              ),
+            ),
+          )
+        : showGlassSheet<void>(context: context, builder: search));
   }
 
   void _scrollToIndex(int index) {
@@ -689,7 +678,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
   }
 
   void _showMessageActions(_FriendMessage message) {
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
       builder: (ctx) {
         return SafeArea(
@@ -902,7 +891,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       case _ChatMenuAction.search:
         await _openSearch();
       case _ChatMenuAction.clearChat:
-        final confirmed = await showDialog<bool>(
+        final confirmed = await showGlassDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
             title: const Text('Clear chat?'),
@@ -945,71 +934,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
 
   @override
   Widget build(BuildContext context) {
-    if (widget.onClose != null) return _ChatLaptop(chat: this);
-    final friendAvatarImage = _cachedAvatarImage(widget.friendAvatarUrl);
-    final chatItems = _buildChatItems();
-    return Scaffold(
-      backgroundColor: context.mdScaffold,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _ChatHeader(
-              friendUserId: widget.friendUserId,
-              name: widget.friendName,
-              friendAvatarImage: friendAvatarImage,
-              onMenuAction: _onMenuAction,
-              onOpenForumPost: _openForumPost,
-            ),
-            Expanded(
-              child: GlassContainer(
-                blurSigma: context.mdGlassBlurMedium,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(32),
-                ),
-                backgroundColor: context.mdGlassSurface,
-                borderColor: context.mdGlassBorder,
-                padding: EdgeInsets.zero,
-                child: _loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : _messages.isEmpty && !_friendTyping
-                    ? _EmptyChat(friendName: widget.friendName)
-                    : ListView.builder(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
-                        itemCount: chatItems.length + (_friendTyping ? 1 : 0),
-                        itemBuilder: (context, index) {
-                          if (_friendTyping && index == chatItems.length) {
-                            return _TypingIndicator(
-                              friendAvatarImage: friendAvatarImage,
-                            );
-                          }
-                          final item = chatItems[index];
-                          if (item.isDate) {
-                            return _DateSeparator(
-                              label: _formatDateHeader(item.date!),
-                            );
-                          }
-                          final message = item.message!;
-                          return _ChatBubble(
-                            message: message,
-                            friendAvatarImage: friendAvatarImage,
-                            highlighted: message.id == _highlightedMessageId,
-                            onLongPress: () => _showMessageActions(message),
-                          );
-                        },
-                      ),
-              ),
-            ),
-            _MessageComposer(
-              controller: _input,
-              onSend: _sendMessage,
-              onChanged: _handleInputChanged,
-              sending: _sending,
-            ),
-          ],
-        ),
-      ),
-    );
+    return _ChatLaptop(chat: this);
   }
 }
 
@@ -1069,475 +994,4 @@ class _ChatListItem {
   }
 
   bool get isDate => date != null;
-}
-
-class _ChatBubble extends StatelessWidget {
-  final _FriendMessage message;
-  final ImageProvider<Object>? friendAvatarImage;
-  final VoidCallback? onLongPress;
-  final bool highlighted;
-
-  const _ChatBubble({
-    required this.message,
-    this.friendAvatarImage,
-    this.onLongPress,
-    this.highlighted = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final friendBubble = context.mdSecondarySurface;
-    final friendText = context.mdPrimaryText;
-    final secondaryText = context.mdSecondaryText;
-    final alignment = message.isMine
-        ? Alignment.centerRight
-        : Alignment.centerLeft;
-    final bubbleColor = message.isMine ? _kBubbleMine : friendBubble;
-    final textColor = message.isMine ? Colors.white : friendText;
-
-    return Align(
-      alignment: alignment,
-      child: GestureDetector(
-        onLongPress: onLongPress,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (!message.isMine)
-              Padding(
-                padding: const EdgeInsets.only(right: 8, bottom: 2),
-                child: CircleAvatar(
-                  radius: 12,
-                  backgroundImage: friendAvatarImage,
-                  child: friendAvatarImage == null
-                      ? const Icon(Icons.person, size: 12)
-                      : null,
-                ),
-              ),
-            Flexible(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: MediaQuery.of(context).size.width * 0.72,
-                ),
-                child: Container(
-                  margin: const EdgeInsets.symmetric(vertical: 4),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: bubbleColor,
-                    borderRadius: BorderRadius.circular(18).copyWith(
-                      bottomRight: message.isMine
-                          ? const Radius.circular(4)
-                          : null,
-                      bottomLeft: message.isMine
-                          ? null
-                          : const Radius.circular(4),
-                    ),
-                    border: highlighted
-                        ? Border.all(color: _kPurple.withValues(alpha: 0.6))
-                        : null,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: message.isMine
-                        ? CrossAxisAlignment.end
-                        : CrossAxisAlignment.start,
-                    children: [
-                      if (message.isUnsent)
-                        Text(
-                          'Message unsent',
-                          style: TextStyle(
-                            color: textColor.withValues(alpha: 0.75),
-                            fontSize: 14,
-                            fontStyle: FontStyle.italic,
-                          ),
-                        )
-                      else
-                        Text(
-                          message.text,
-                          softWrap: true,
-                          overflow: TextOverflow.visible,
-                          textWidthBasis: TextWidthBasis.parent,
-                          style: TextStyle(
-                            color: textColor,
-                            fontSize: 14,
-                            height: 1.4,
-                          ),
-                        ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _formatTime(message.createdAt),
-                        style: TextStyle(
-                          color: textColor.withValues(alpha: 0.7),
-                          fontSize: 10,
-                        ),
-                      ),
-                      if (message.pending)
-                        Text(
-                          'sending...',
-                          style: TextStyle(
-                            color: message.isMine
-                                ? Colors.white70
-                                : secondaryText,
-                            fontSize: 10,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _formatTime(DateTime dt) {
-    final hour = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
-    final m = dt.minute.toString().padLeft(2, '0');
-    final suffix = dt.hour >= 12 ? 'PM' : 'AM';
-    return '$hour:$m $suffix';
-  }
-}
-
-class _TypingIndicator extends StatefulWidget {
-  final ImageProvider<Object>? friendAvatarImage;
-
-  const _TypingIndicator({required this.friendAvatarImage});
-
-  @override
-  State<_TypingIndicator> createState() => _TypingIndicatorState();
-}
-
-class _TypingIndicatorState extends State<_TypingIndicator>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    )..repeat();
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final friendBubble = context.mdSecondarySurface;
-    final dotColor = context.mdSecondaryText;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8, bottom: 2),
-            child: CircleAvatar(
-              radius: 12,
-              backgroundImage: widget.friendAvatarImage,
-              child: widget.friendAvatarImage == null
-                  ? const Icon(Icons.person, size: 12)
-                  : null,
-            ),
-          ),
-          Container(
-            margin: const EdgeInsets.symmetric(vertical: 4),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: friendBubble,
-              borderRadius: BorderRadius.circular(
-                18,
-              ).copyWith(bottomLeft: const Radius.circular(4)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: List.generate(3, (i) {
-                return AnimatedBuilder(
-                  animation: _ctrl,
-                  builder: (_, _) {
-                    final offset = ((_ctrl.value - i * 0.2) % 1.0);
-                    final dy = offset < 0.5
-                        ? -3.5 * (offset / 0.5)
-                        : -3.5 * (1 - (offset - 0.5) / 0.5);
-                    return Transform.translate(
-                      offset: Offset(0, dy),
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 2),
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: dotColor,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    );
-                  },
-                );
-              }),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DateSeparator extends StatelessWidget {
-  final String label;
-
-  const _DateSeparator({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Center(
-        child: GlassContainer(
-          blurSigma: context.mdGlassBlurSmall,
-          borderRadius: BorderRadius.circular(999),
-          backgroundColor: context.mdGlassSurfaceStrong,
-          borderColor: context.mdGlassBorder,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: context.mdSecondaryText,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ChatHeader extends StatelessWidget {
-  final String friendUserId;
-  final String name;
-  final ImageProvider<Object>? friendAvatarImage;
-  final Future<void> Function(String postId)? onOpenForumPost;
-  final Future<void> Function(_ChatMenuAction action)? onMenuAction;
-
-  const _ChatHeader({
-    required this.friendUserId,
-    required this.name,
-    this.friendAvatarImage,
-    this.onOpenForumPost,
-    this.onMenuAction,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final secondaryText = context.mdSecondaryText;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () => Navigator.of(context).pop(),
-            child: const Icon(
-              Icons.arrow_back_ios_new_rounded,
-              color: _kPurple,
-            ),
-          ),
-          const SizedBox(width: 12),
-          GestureDetector(
-            onTap: () async {
-              if (friendUserId.isEmpty) return;
-              final selectedPostId = await showUserProfilePopup(
-                context,
-                userId: friendUserId,
-              );
-              if (selectedPostId == null) return;
-              final openForumPost = onOpenForumPost;
-              if (openForumPost != null) {
-                await openForumPost(selectedPostId);
-              }
-            },
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 18,
-                  backgroundImage: friendAvatarImage,
-                  child: friendAvatarImage == null
-                      ? const Icon(Icons.person, size: 18)
-                      : null,
-                ),
-                const SizedBox(width: 10),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 20,
-                        color: _kPurple,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const Spacer(),
-          PopupMenuButton<_ChatMenuAction>(
-            onSelected: (action) async {
-              final handler = onMenuAction;
-              if (handler != null) {
-                await handler(action);
-              }
-            },
-            itemBuilder: (ctx) => const [
-              PopupMenuItem(
-                value: _ChatMenuAction.search,
-                child: Text('Search messages'),
-              ),
-              PopupMenuItem(
-                value: _ChatMenuAction.clearChat,
-                child: Text('Clear chat'),
-              ),
-            ],
-            icon: Icon(Icons.more_vert, color: secondaryText),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MessageComposer extends StatelessWidget {
-  final TextEditingController controller;
-  final VoidCallback onSend;
-  final ValueChanged<String>? onChanged;
-  final bool sending;
-
-  const _MessageComposer({
-    required this.controller,
-    required this.onSend,
-    this.onChanged,
-    required this.sending,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: GlassContainer(
-        blurSigma: context.mdGlassBlurMedium,
-        backgroundColor: context.mdGlassSurfaceStrong,
-        borderColor: context.mdGlassBorder,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: controller,
-                onChanged: onChanged,
-                minLines: 1,
-                maxLines: 4,
-                maxLength: _kMaxMessageLength,
-                maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                style: TextStyle(color: context.mdPrimaryText),
-                decoration: InputDecoration(
-                  hintText: 'Send some support...',
-                  hintStyle: TextStyle(color: context.mdSecondaryText),
-                  filled: true,
-                  fillColor: context.mdInputFill,
-                  counterText: '',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(20),
-                    borderSide: BorderSide.none,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            SizedBox(
-              width: 46,
-              height: 46,
-              child: GlassContainer(
-                blurSigma: context.mdGlassBlurSmall,
-                borderRadius: BorderRadius.circular(23),
-                backgroundColor: sending
-                    ? _kPurple.withValues(alpha: 0.44)
-                    : _kPurple.withValues(alpha: 0.58),
-                borderColor: context.mdGlassBorder,
-                padding: EdgeInsets.zero,
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(23),
-                    onTap: sending ? null : onSend,
-                    child: Center(
-                      child: sending
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  Colors.white,
-                                ),
-                              ),
-                            )
-                          : const Icon(Icons.send_rounded, color: Colors.white),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyChat extends StatelessWidget {
-  final String friendName;
-
-  const _EmptyChat({required this.friendName});
-
-  @override
-  Widget build(BuildContext context) {
-    final secondaryText = context.mdSecondaryText;
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.pets, size: 64, color: Color(0xFFCBD5F5)),
-          const SizedBox(height: 12),
-          Text(
-            'Say hi to $friendName!',
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
-              color: _kPurple,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Offer a little encouragement today.',
-            style: TextStyle(color: secondaryText),
-          ),
-        ],
-      ),
-    );
-  }
 }

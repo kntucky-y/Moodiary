@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../laptop/laptop_nav.dart';
 import '../../laptop/welcome_frame.dart';
 import '../../services/auth_service.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../widgets/code_field.dart';
 
 class ResetPasswordScreen extends StatefulWidget
@@ -95,7 +96,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
     final email = _emailController.text.trim();
     if (email.isEmpty) {
-      _showSnack('Please enter your email to resend the code');
+      showProblem('Enter your email to get a new code.');
       return;
     }
 
@@ -105,12 +106,12 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         email: email,
       );
       if (!mounted) return;
-      _showSnack(message);
+      showDone(message);
       _startResendCooldown();
     } on AuthException catch (err) {
-      _showSnack(err.message);
+      showProblem(err.message);
     } catch (_) {
-      _showSnack('Unable to resend the code right now');
+      showProblem('Could not send a new code. Please try again.');
     } finally {
       if (mounted) {
         setState(() => _isResending = false);
@@ -125,27 +126,27 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     final confirm = _confirmController.text.trim();
 
     if (token.isEmpty || password.isEmpty || confirm.isEmpty) {
-      _showSnack('Please fill in all fields');
+      showProblem('Enter the code and your new password twice.');
       return;
     }
 
     if (token.length != 6) {
-      _showSnack('Enter the 6-digit verification code');
+      showProblem('Enter all 6 digits of the code.');
       return;
     }
 
     if (token.length == 6 && email.isEmpty) {
-      _showSnack('Email is required for the verification code flow');
+      showProblem('Enter the email that received the code.');
       return;
     }
 
     if (password != confirm) {
-      _showSnack('Passwords do not match');
+      showProblem('The two passwords are not the same.');
       return;
     }
 
     if (password.length < 8) {
-      _showSnack('Password must be at least 8 characters long');
+      showProblem('Use at least 8 characters for your password.');
       return;
     }
 
@@ -158,12 +159,12 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         password: password,
       );
       if (!mounted) return;
-      _showSnack('Password updated successfully');
+      showDone('Password changed. Log in with the new one.');
       Navigator.of(context).pop();
     } on AuthException catch (err) {
-      _showSnack(err.message);
+      showProblem(err.message);
     } catch (_) {
-      _showSnack('Unable to reset password right now');
+      showProblem('Could not change your password. Please try again.');
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
@@ -171,15 +172,8 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     }
   }
 
-  void _showSnack(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
-  }
-
   @override
   Widget build(BuildContext context) {
-    final laptop = LaptopScope.of(context);
     final theme = Theme.of(context);
     final form = [
       TextField(
@@ -220,13 +214,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Text('Resend code'),
+                : const Text('Send a new code'),
           ),
           if (_resendSecondsLeft > 0)
-            Text(
-              'Resend in ${_resendSecondsLeft}s',
-              style: theme.textTheme.bodySmall,
-            ),
+            Text('in ${_resendSecondsLeft}s', style: theme.textTheme.bodySmall),
         ],
       ),
       const SizedBox(height: 24),
@@ -242,12 +233,16 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     obscureText: _obscureNewPassword,
                     decoration: InputDecoration(
                       labelText: 'New password',
+                      helperText: 'At least 8 characters',
                       suffixIcon: IconButton(
                         icon: Icon(
                           _obscureNewPassword
                               ? Icons.visibility_off_outlined
                               : Icons.visibility_outlined,
                         ),
+                        tooltip: _obscureNewPassword
+                            ? 'Show password'
+                            : 'Hide password',
                         onPressed: () => setState(
                           () => _obscureNewPassword = !_obscureNewPassword,
                         ),
@@ -259,13 +254,16 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     controller: _confirmController,
                     obscureText: _obscureConfirmPassword,
                     decoration: InputDecoration(
-                      labelText: 'Confirm password',
+                      labelText: 'Repeat the new password',
                       suffixIcon: IconButton(
                         icon: Icon(
                           _obscureConfirmPassword
                               ? Icons.visibility_off_outlined
                               : Icons.visibility_outlined,
                         ),
+                        tooltip: _obscureConfirmPassword
+                            ? 'Show password'
+                            : 'Hide password',
                         onPressed: () => setState(
                           () => _obscureConfirmPassword =
                               !_obscureConfirmPassword,
@@ -280,7 +278,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       const SizedBox(height: 32),
       SizedBox(
         width: double.infinity,
-        child: ElevatedButton(
+        child: FilledButton(
           onPressed: _isSubmitting || !_isOtpComplete ? null : _handleReset,
           child: _isSubmitting
               ? const SizedBox(
@@ -288,29 +286,17 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                   height: 22,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text('Update password'),
+              : const Text('Change password'),
         ),
       ),
     ];
 
-    if (laptop) {
-      return WelcomeFrame(
-        title: 'Reset password',
-        onBack: Navigator.of(context).canPop()
-            ? () => Navigator.of(context).pop()
-            : null,
-        children: form,
-      );
-    }
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Reset password')),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: ListView(children: form),
-        ),
-      ),
+    return WelcomeFrame(
+      title: 'Reset password',
+      onBack: Navigator.of(context).canPop()
+          ? () => Navigator.of(context).pop()
+          : null,
+      children: form,
     );
   }
 }

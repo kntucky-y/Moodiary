@@ -1,20 +1,27 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../laptop/laptop_page.dart';
+import '../laptop/laptop_split.dart';
+import '../laptop/laptop_widgets.dart';
 import '../services/auth_service.dart';
 import '../services/realtime_notifications.dart';
 import '../services/session_store.dart';
 import '../theme/moodiary_colors.dart';
 import '../utils/avatar_utils.dart';
+import '../utils/in_app_notifications.dart';
 import 'glass.dart';
+import 'loading_shapes.dart';
+import 'streak_flame.dart';
 
 Future<String?> showUserProfilePopup(
   BuildContext context, {
   required String userId,
 }) async {
-  return showDialog<String>(
+  return showGlassDialog<String>(
     context: context,
     barrierDismissible: true,
-    barrierColor: context.mdOverlayBarrier,
     builder: (context) => _UserProfilePopup(userId: userId),
   );
 }
@@ -64,11 +71,8 @@ class _UserProfilePopup extends StatelessWidget {
     }
 
     if (!context.mounted) return;
-    final report = await showModalBottomSheet<_ReportDraft>(
+    final report = await showGlassSheet<_ReportDraft>(
       context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
       builder: (sheetContext) => _ReportUserSheet(userName: displayName),
     );
 
@@ -82,14 +86,12 @@ class _UserProfilePopup extends StatelessWidget {
         details: report.details,
       );
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Report submitted')));
+      showDone('Report sent. Thank you.');
     } catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not submit report: $e')));
+      showProblem(
+        plainReason(e, 'Could not send the report. Please try again.'),
+      );
     }
   }
 
@@ -127,581 +129,238 @@ class _UserProfilePopupBody extends StatefulWidget {
 
 class _UserProfilePopupBodyState extends State<_UserProfilePopupBody> {
   late final Future<Map<String, dynamic>> _profileFuture;
+  bool _isSelf = true;
 
   @override
   void initState() {
     super.initState();
     _profileFuture = widget.loadProfile();
+    unawaited(_checkSelf());
+  }
+
+  Future<void> _checkSelf() async {
+    final selfId = await SessionStore.instance.readUserId();
+    if (mounted) setState(() => _isSelf = selfId == widget.userId);
   }
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 700),
-        child: FutureBuilder<Map<String, dynamic>>(
-          future: _profileFuture,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return GlassContainer(
-                borderRadius: BorderRadius.circular(28),
-                blurSigma: context.mdGlassBlurLarge,
-                backgroundColor: context.mdGlassSurfaceStrong,
-                child: const SizedBox(
-                  height: 260,
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-              );
-            }
-
-            if (snapshot.hasError) {
-              final errorText = snapshot.error.toString().toLowerCase();
-              final isPrivateProfileError =
-                  errorText.contains('private profile') ||
-                  errorText.contains('profile is private');
-              return GlassContainer(
-                borderRadius: BorderRadius.circular(28),
-                blurSigma: context.mdGlassBlurLarge,
-                backgroundColor: context.mdGlassSurfaceStrong,
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircleAvatar(
-                      radius: 30,
-                      backgroundColor: colorScheme.surface,
-                      child: Icon(
-                        Icons.person_off_outlined,
-                        color: colorScheme.primary,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      isPrivateProfileError
-                          ? 'This profile is private'
-                          : 'Unable to load profile',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      isPrivateProfileError
-                          ? 'The user has chosen to keep their profile visible only to themselves.'
-                          : 'Please try again in a moment.',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Close'),
-                    ),
-                  ],
-                ),
-              );
-            }
-
-            final payload = snapshot.data ?? const {};
-            final user = payload['user'] as Map<String, dynamic>? ?? const {};
-            final currentMood = payload['currentMood'] as Map<String, dynamic>?;
-            final currentStreak =
-                (payload['currentStreak'] as num?)?.toInt() ?? 0;
-            final mbtiLatestType = user['mbtiLatestType'] as String?;
-            final partner = payload['partner'] as Map<String, dynamic>?;
-            final publicPosts =
-                (payload['publicPosts'] as List<dynamic>? ?? const [])
-                    .cast<Map<String, dynamic>>()
-                    .where((post) => (post['isAnonymous'] as bool?) != true)
-                    .toList();
-
-            final name = (user['name'] as String?) ?? 'User';
-            final email = (user['email'] as String?) ?? '';
-            final bio = (user['bio'] as String?) ?? '';
-            final avatarUrl = user['avatarUrl'] as String?;
-            final createdAtRaw = user['createdAt'] as String?;
-            final joinedDate = createdAtRaw != null
-                ? widget.formatDate(DateTime.parse(createdAtRaw).toLocal())
-                : 'Unknown';
-
-            return GlassContainer(
-              borderRadius: BorderRadius.circular(28),
-              blurSigma: context.mdGlassBlurLarge,
-              backgroundColor: context.mdGlassSurfaceStrong,
-              padding: EdgeInsets.zero,
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              colorScheme.primary.withValues(alpha: 0.08),
-                              Colors.transparent,
-                              colorScheme.tertiary.withValues(alpha: 0.06),
-                            ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    right: -40,
-                    top: -30,
-                    child: Container(
-                      width: 140,
-                      height: 140,
-                      decoration: BoxDecoration(
-                        color: colorScheme.primary.withValues(alpha: 0.10),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: -28,
-                    bottom: 80,
-                    child: Container(
-                      width: 96,
-                      height: 96,
-                      decoration: BoxDecoration(
-                        color: colorScheme.tertiary.withValues(alpha: 0.08),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-                  SafeArea(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              CircleAvatar(
-                                radius: 34,
-                                backgroundImage: avatarImageProvider(avatarUrl),
-                                backgroundColor:
-                                    colorScheme.surfaceContainerHighest,
-                                child: avatarImageProvider(avatarUrl) == null
-                                    ? const Icon(Icons.person, size: 30)
-                                    : null,
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            name,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .headlineSmall
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w900,
-                                                ),
-                                          ),
-                                        ),
-                                        IconButton(
-                                          padding: EdgeInsets.zero,
-                                          constraints: const BoxConstraints(),
-                                          style: IconButton.styleFrom(
-                                            overlayColor: Colors.transparent,
-                                            splashFactory:
-                                                NoSplash.splashFactory,
-                                          ),
-                                          onPressed: () =>
-                                              Navigator.of(context).pop(),
-                                          icon: const Icon(Icons.close_rounded),
-                                        ),
-                                      ],
-                                    ),
-                                    if (email.isNotEmpty)
-                                      Text(
-                                        email,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(
-                                              color:
-                                                  colorScheme.onSurfaceVariant,
-                                            ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          SizedBox(
-                            width: double.infinity,
-                            child: GlassContainer(
-                              padding: const EdgeInsets.all(14),
-                              borderRadius: BorderRadius.circular(20),
-                              backgroundColor: context.mdGlassSurface,
-                              borderColor: context.mdGlassBorder,
-                              blurSigma: context.mdGlassBlurMedium,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.wb_sunny_outlined,
-                                        size: 18,
-                                        color: colorScheme.primary,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        'Current Mood',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelLarge
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                  if (currentMood != null)
-                                    Row(
-                                      children: [
-                                        CircleAvatar(
-                                          radius: 20,
-                                          backgroundColor: colorScheme
-                                              .surfaceContainerHighest,
-                                          child: Image.asset(
-                                            (currentMood['asset'] as String?) ??
-                                                'assets/okay.png',
-                                            width: 24,
-                                            height: 24,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Text(
-                                            (currentMood['label'] as String?) ??
-                                                'Okay',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleMedium
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w800,
-                                                ),
-                                          ),
-                                        ),
-                                      ],
-                                    )
-                                  else
-                                    Text(
-                                      'No mood logged yet',
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodyMedium,
-                                    ),
-                                  const SizedBox(height: 12),
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.calendar_today_outlined,
-                                        size: 16,
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        'Member since $joinedDate',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(
-                                              color:
-                                                  colorScheme.onSurfaceVariant,
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.local_fire_department_outlined,
-                                        size: 16,
-                                        color: colorScheme.primary,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        currentStreak > 0
-                                            ? '$currentStreak day streak'
-                                            : 'No active streak',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(
-                                              color:
-                                                  colorScheme.onSurfaceVariant,
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.psychology_outlined,
-                                        size: 16,
-                                        color: colorScheme.primary,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        mbtiLatestType == null ||
-                                                mbtiLatestType.isEmpty
-                                            ? 'MBTI: Not tested yet'
-                                            : 'MBTI: $mbtiLatestType',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(
-                                              color:
-                                                  colorScheme.onSurfaceVariant,
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                  if (partner != null) ...[
-                                    const SizedBox(height: 8),
-                                    Row(
-                                      children: [
-                                        Icon(
-                                          Icons.favorite_rounded,
-                                          size: 16,
-                                          color: colorScheme.primary,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          'Partner: ${(partner['name'] as String?) ?? 'Partner'}',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodySmall
-                                              ?.copyWith(
-                                                color: colorScheme
-                                                    .onSurfaceVariant,
-                                              ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          SizedBox(
-                            width: double.infinity,
-                            child: GlassContainer(
-                              padding: const EdgeInsets.all(14),
-                              borderRadius: BorderRadius.circular(20),
-                              backgroundColor: context.mdGlassSurface,
-                              borderColor: context.mdGlassBorder,
-                              blurSigma: context.mdGlassBlurMedium,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Bio',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelLarge
-                                        ?.copyWith(fontWeight: FontWeight.w800),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    bio.isNotEmpty ? bio : 'No bio yet',
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.bodyMedium,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.forum_outlined,
-                                size: 18,
-                                color: colorScheme.primary,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Public Posts',
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w800),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          if (publicPosts.isEmpty)
-                            SizedBox(
-                              width: double.infinity,
-                              child: GlassContainer(
-                                padding: const EdgeInsets.all(14),
-                                borderRadius: BorderRadius.circular(18),
-                                backgroundColor: context.mdGlassSurface,
-                                borderColor: context.mdGlassBorder,
-                                blurSigma: context.mdGlassBlurMedium,
-                                child: Text(
-                                  'No public posts yet.',
-                                  style: Theme.of(context).textTheme.bodyMedium,
-                                ),
-                              ),
-                            )
-                          else
-                            ...publicPosts.map(
-                              (post) => Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: GlassCard(
-                                  borderRadius: BorderRadius.circular(18),
-                                  backgroundColor: context.mdGlassSurface,
-                                  borderColor: context.mdGlassBorder,
-                                  blurSigma: context.mdGlassBlurMedium,
-                                  padding: const EdgeInsets.all(14),
-                                  onTap: () {
-                                    Navigator.of(
-                                      context,
-                                    ).pop(post['id'] as String);
-                                  },
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      CircleAvatar(
-                                        radius: 18,
-                                        backgroundColor:
-                                            colorScheme.primaryContainer,
-                                        child: Icon(
-                                          (post['isAnonymous'] as bool?) == true
-                                              ? Icons.visibility_off_outlined
-                                              : Icons.article_outlined,
-                                          size: 18,
-                                          color: colorScheme.primary,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              (post['title'] as String?) ??
-                                                  'Untitled Post',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .titleSmall
-                                                  ?.copyWith(
-                                                    fontWeight: FontWeight.w800,
-                                                  ),
-                                            ),
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              widget.excerpt(
-                                                (post['content'] as String?) ??
-                                                    '',
-                                              ),
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: Theme.of(
-                                                context,
-                                              ).textTheme.bodySmall,
-                                            ),
-                                            const SizedBox(height: 8),
-                                            Row(
-                                              children: [
-                                                Icon(
-                                                  Icons.touch_app_outlined,
-                                                  size: 14,
-                                                  color: colorScheme.primary,
-                                                ),
-                                                const SizedBox(width: 4),
-                                                Text(
-                                                  'Open in Forums',
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .labelSmall
-                                                      ?.copyWith(
-                                                        color:
-                                                            colorScheme.primary,
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                      ),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              _MuteToggleButton(targetUserId: widget.userId),
-                              const SizedBox(width: 8),
-                              _BlockToggleButton(targetUserId: widget.userId),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              onPressed: () => widget.reportUser(context, name),
-                              icon: const Icon(Icons.flag_outlined),
-                              label: const Text('Report user'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: colorScheme.error,
-                                side: BorderSide(color: colorScheme.error),
-                              ),
-                            ),
-                          ),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton(
-                              onPressed: () => Navigator.of(context).pop(),
-                              child: const Text('Close'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
+      constraints: const BoxConstraints(maxWidth: 440, maxHeight: 700),
+      clipBehavior: Clip.antiAlias,
+      child: FutureBuilder<Map<String, dynamic>>(
+        future: _profileFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const LoadingShapes(rows: 2, padding: EdgeInsets.all(24));
+          }
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: snapshot.hasError
+                ? _buildError(context, snapshot.error!)
+                : _buildProfile(context, snapshot.data ?? const {}),
+          );
+        },
       ),
     );
   }
+
+  Widget _buildError(BuildContext context, Object error) {
+    final text = error.toString().toLowerCase();
+    final isPrivate =
+        text.contains('private profile') || text.contains('profile is private');
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          isPrivate ? Icons.lock_outline_rounded : Icons.person_off_outlined,
+          size: 32,
+          color: context.mdMutedText,
+        ),
+        const SizedBox(height: 12),
+        LaptopHeading(
+          isPrivate ? 'This profile is private' : 'The profile could not load',
+        ),
+        const SizedBox(height: 4),
+        Text(
+          isPrivate
+              ? 'Only they can see it.'
+              : 'Check your connection and open it again.',
+          style: laptopMuted(context),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 24),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildProfile(BuildContext context, Map<String, dynamic> payload) {
+    final user = payload['user'] as Map<String, dynamic>? ?? const {};
+    final mood = payload['currentMood'] as Map<String, dynamic>?;
+    final streak = (payload['currentStreak'] as num?)?.toInt() ?? 0;
+    final mbti = user['mbtiLatestType'] as String? ?? '';
+    final partner = payload['partner'] as Map<String, dynamic>?;
+    final posts = (payload['publicPosts'] as List<dynamic>? ?? const [])
+        .cast<Map<String, dynamic>>()
+        .where((post) => (post['isAnonymous'] as bool?) != true)
+        .toList();
+    final name = (user['name'] as String?) ?? 'User';
+    final email = (user['email'] as String?) ?? '';
+    final bio = (user['bio'] as String?) ?? '';
+    final joined = DateTime.tryParse('${user['createdAt']}');
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          spacing: 12,
+          children: [
+            BuddyAvatar(
+              name: name,
+              image: avatarImageProvider(user['avatarUrl'] as String?),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      name,
+                      style: laptopStrong(context).copyWith(fontSize: 18),
+                    ),
+                  ),
+                  if (email.isNotEmpty)
+                    Text(email, style: laptopMuted(context)),
+                ],
+              ),
+            ),
+            IconButton(
+              onPressed: () => Navigator.of(context).pop(),
+              tooltip: 'Close',
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Text(bio.isEmpty ? 'No bio yet.' : bio, style: laptopMuted(context)),
+        const SizedBox(height: 16),
+        _Facts([
+          (
+            Drawing(
+              asset: (mood?['asset'] as String?) ?? 'assets/okay.png',
+              size: 24,
+            ),
+            mood == null
+                ? 'No mood logged yet'
+                : 'Feeling ${'${mood['label'] ?? 'Okay'}'.toLowerCase()}',
+          ),
+          (
+            StreakFlame(lit: streak > 0, size: 24),
+            streak > 0 ? '$streak-day streak' : 'No streak right now',
+          ),
+          if (mbti.isNotEmpty)
+            (const Icon(Icons.psychology_outlined, size: 20), 'MBTI: $mbti'),
+          if (partner != null)
+            (
+              const Icon(Icons.favorite_outline_rounded, size: 20),
+              'Partner: ${(partner['name'] as String?) ?? 'Partner'}',
+            ),
+          if (joined != null)
+            (
+              const Icon(Icons.calendar_today_outlined, size: 20),
+              'Joined ${widget.formatDate(joined.toLocal())}',
+            ),
+        ]),
+        if (posts.isNotEmpty) ...[
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 24, 4, 12),
+            child: LaptopHeading('Posts'),
+          ),
+          GlassContainer(
+            tint: context.mdSoftFill,
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (final (index, post) in posts.indexed) ...[
+                  if (index > 0) const Divider(height: 1),
+                  ListTile(
+                    title: Text(
+                      (post['title'] as String?) ?? 'Untitled post',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      widget.excerpt((post['content'] as String?) ?? ''),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () =>
+                        Navigator.of(context).pop(post['id'] as String),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+        if (!_isSelf) ...[
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            spacing: 4,
+            children: [
+              _MuteToggleButton(targetUserId: widget.userId),
+              _BlockToggleButton(targetUserId: widget.userId),
+              IconButton(
+                onPressed: () => widget.reportUser(context, name),
+                tooltip: 'Report $name',
+                color: context.mdDanger,
+                icon: const Icon(Icons.flag_outlined),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Short facts about someone, each with its icon.
+class _Facts extends StatelessWidget {
+  const _Facts(this.facts);
+
+  final List<(Widget, String)> facts;
+
+  @override
+  Widget build(BuildContext context) => GlassContainer(
+    // The dialog is glass already.
+    tint: context.mdSoftFill,
+    child: Column(
+      spacing: 12,
+      children: [
+        for (final (icon, text) in facts)
+          Row(
+            spacing: 12,
+            children: [
+              SizedBox(width: 24, child: ExcludeSemantics(child: icon)),
+              Expanded(
+                child: Text(
+                  text,
+                  style: TextStyle(fontSize: 14, color: context.mdPrimaryText),
+                ),
+              ),
+            ],
+          ),
+      ],
+    ),
+  );
 }
 
 class _ReportDraft {
@@ -792,14 +451,10 @@ class _MuteToggleButtonState extends State<_MuteToggleButton> {
       }
       if (!mounted) return;
       setState(() => _isMuted = !_isMuted);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_isMuted ? 'User muted' : 'User unmuted')),
-      );
+      showDone(_isMuted ? 'Muted.' : 'Unmuted.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not update mute: $e')));
+      showProblem(plainReason(e, 'Could not change this. Please try again.'));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -812,13 +467,13 @@ class _MuteToggleButtonState extends State<_MuteToggleButton> {
     }
 
     final canToggle = _isMuted || _isFriend;
-    return OutlinedButton.icon(
+    return IconButton(
       onPressed: (_submitting || !canToggle) ? null : _toggleMute,
+      tooltip: _isMuted
+          ? 'Unmute'
+          : (_isFriend ? 'Mute' : 'Mute (friends only)'),
       icon: Icon(
         _isMuted ? Icons.volume_up_outlined : Icons.volume_off_outlined,
-      ),
-      label: Text(
-        _isMuted ? 'Unmute' : (_isFriend ? 'Mute' : 'Mute (Friends only)'),
       ),
     );
   }
@@ -902,14 +557,10 @@ class _BlockToggleButtonState extends State<_BlockToggleButton> {
         });
       }
       setState(() => _isBlocked = !_isBlocked);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_isBlocked ? 'User blocked' : 'User unblocked')),
-      );
+      showDone(_isBlocked ? 'Blocked.' : 'Unblocked.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not update block: $e')));
+      showProblem(plainReason(e, 'Could not change this. Please try again.'));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -920,10 +571,10 @@ class _BlockToggleButtonState extends State<_BlockToggleButton> {
     if (_loading || _selfUserId == widget.targetUserId) {
       return const SizedBox.shrink();
     }
-    return OutlinedButton.icon(
+    return IconButton(
       onPressed: _submitting ? null : _toggleBlock,
+      tooltip: _isBlocked ? 'Unblock' : 'Block',
       icon: Icon(_isBlocked ? Icons.lock_open_rounded : Icons.block_outlined),
-      label: Text(_isBlocked ? 'Unblock' : 'Block'),
     );
   }
 }
@@ -970,30 +621,22 @@ class _ReportUserSheetState extends State<_ReportUserSheet> {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + bottomInset),
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 8, 20, 24 + bottomInset),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Report ${widget.userName}',
-              style: Theme.of(
-                context,
-              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
+            LaptopHeading('Report ${widget.userName}'),
             Text(
               'Tell us what happened so we can review it.',
-              style: Theme.of(context).textTheme.bodyMedium,
+              style: laptopMuted(context),
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
               initialValue: _selectedReason,
-              decoration: const InputDecoration(
-                labelText: 'Reason',
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(labelText: 'Reason'),
               items: _reasons
                   .map(
                     (reason) =>
@@ -1005,7 +648,7 @@ class _ReportUserSheetState extends State<_ReportUserSheet> {
                 setState(() => _selectedReason = value);
               },
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             TextField(
               controller: _detailsController,
               minLines: 3,
@@ -1013,7 +656,6 @@ class _ReportUserSheetState extends State<_ReportUserSheet> {
               maxLength: 1000,
               decoration: const InputDecoration(
                 labelText: 'Additional details (optional)',
-                border: OutlineInputBorder(),
                 alignLabelWithHint: true,
               ),
             ),
@@ -1022,7 +664,7 @@ class _ReportUserSheetState extends State<_ReportUserSheet> {
               width: double.infinity,
               child: FilledButton(
                 onPressed: _submit,
-                child: const Text('Submit report'),
+                child: const Text('Send report'),
               ),
             ),
           ],

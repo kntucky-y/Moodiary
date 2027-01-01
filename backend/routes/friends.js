@@ -8,6 +8,7 @@ const Friendship = require('../models/Friendship');
 const FriendMessage = require('../models/FriendMessage');
 const FriendChatState = require('../models/FriendChatState');
 const MoodLog = require('../models/Mood');
+const NotificationHistory = require('../models/NotificationHistory');
 const {
   buildPairKey,
   ensureFriendshipAccess,
@@ -15,7 +16,7 @@ const {
 } = require('../utils/friendships');
 const { normalizeEmail } = require('../utils/email');
 const { describeError, sendError } = require('../utils/errors');
-const { getIO, emitNotification } = require('../socket');
+const { getIO, emitNotification, filterRecipientsBySender } = require('../socket');
 
 const router = express.Router();
 
@@ -297,6 +298,47 @@ const isBlockedBetween = (a, b) =>
     ],
   });
 
+/** Tells [recipientId] what [senderId] did, unless they blocked or muted them. */
+const notifyFrom = async (senderId, recipientId, type, title, action, extra) => {
+  try {
+    const [recipients, sender] = await Promise.all([
+      filterRecipientsBySender(senderId, [recipientId]),
+      User.findById(senderId, 'name').lean(),
+    ]);
+    if (!recipients.length || !sender) return;
+    emitNotification(recipients, {
+      type,
+      title,
+      message: `${sender.name} ${action}`,
+      from: { id: senderId.toString(), name: sender.name },
+      ...extra,
+    });
+  } catch (err) {
+    console.warn('Friend notification failed', describeError(err));
+  }
+};
+
+const notifyAccepted = (senderId, recipientId, friendship) =>
+  notifyFrom(senderId, recipientId, 'friend_accepted', 'Friend request accepted',
+    'accepted your friend request', { friendshipId: friendship._id.toString() });
+
+/** An answered or cancelled request is no longer news for [recipientId]. */
+const readRequestNews = async (requesterId, recipientId) => {
+  try {
+    await NotificationHistory.updateMany(
+      {
+        recipient: recipientId,
+        type: 'friend_request',
+        'payload.from.id': requesterId.toString(),
+        isRead: false,
+      },
+      { $set: { isRead: true, readAt: new Date() } },
+    );
+  } catch (err) {
+    console.warn('Friend request news update failed', describeError(err));
+  }
+};
+
 router.post('/request', auth, friendRequestLimiter, async (req, res) => {
   const { userId } = req.body;
   const email = normalizeEmail(req.body.email);
@@ -336,6 +378,8 @@ router.post('/request', auth, friendRequestLimiter, async (req, res) => {
       incoming.status = 'accepted';
       await incoming.save();
       const friendship = await upsertFriendship(requesterId, recipient._id);
+      notifyAccepted(requesterId, recipient._id, friendship);
+      await readRequestNews(recipient._id, requesterId);
       const populated = await Friendship.findById(friendship._id)
         .populate('members', 'name avatarUrl')
         .lean();
@@ -361,6 +405,9 @@ router.post('/request', auth, friendRequestLimiter, async (req, res) => {
       requester: requesterId,
       recipient: recipient._id,
     });
+
+    notifyFrom(requesterId, recipient._id, 'friend_request', 'New friend request',
+      'wants to be your buddy');
 
     await requestDoc.populate('recipient', 'name avatarUrl');
     res.status(201).json({
@@ -391,6 +438,8 @@ router.post('/:id/accept', auth, friendActionLimiter, async (req, res) => {
       request.requester,
       request.recipient,
     );
+    notifyAccepted(request.recipient, request.requester, friendship);
+    await readRequestNews(request.requester, request.recipient);
 
     await FriendRequest.deleteMany({
       status: 'pending',
@@ -427,6 +476,7 @@ router.post('/:id/reject', auth, friendActionLimiter, async (req, res) => {
     }
 
     await request.deleteOne();
+    await readRequestNews(request.requester, request.recipient);
     res.json({ status: 'removed' });
   } catch (err) {
     sendError(res, err);

@@ -1,12 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../laptop/laptop_nav.dart';
 import '../../laptop/laptop_page.dart';
 import '../../laptop/laptop_split.dart';
 import '../../services/auth_service.dart';
+import '../../services/inbox.dart';
 import '../../services/session_store.dart';
 import '../../theme/moodiary_colors.dart';
+import '../../utils/in_app_notifications.dart';
+import '../../widgets/folding.dart';
+import '../../widgets/glass.dart';
+import '../../widgets/loading_shapes.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/page_note.dart';
 
 part 'notifications_laptop.dart';
 
@@ -22,6 +30,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   String _authToken = '';
   bool _loading = true;
+  bool _failed = false;
   bool _loadingMore = false;
   bool _showUnreadOnly = false;
   bool _hasMore = true;
@@ -53,6 +62,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (reset) {
       setState(() {
         _loading = true;
+        _failed = false;
         _offset = 0;
         _hasMore = true;
       });
@@ -83,10 +93,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         _hasMore = response['hasMore'] as bool? ?? false;
         _unreadCount = response['unreadCount'] as int? ?? 0;
       });
+      if (reset) unawaited(Inbox.instance.refresh());
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not load notifications: $e')),
+      if (!mounted) return;
+      if (_items.isEmpty) {
+        setState(() => _failed = true);
+      } else {
+        showProblem(
+          'Could not load your notifications.',
+          retry: () => _load(reset: reset),
         );
       }
     } finally {
@@ -108,10 +123,28 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       await _load(reset: true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not mark as read: $e')));
+      showProblem('Could not mark it as read. Please try again.');
     }
+  }
+
+  /// Marks it as read and opens what it is about.
+  void _openItem(Map<String, dynamic> item) {
+    final id = item['id']?.toString() ?? '';
+    if (id.isNotEmpty && item['isRead'] != true) {
+      unawaited(
+        AuthService.instance
+            .markNotificationRead(authToken: _authToken, notificationId: id)
+            .then((_) => Inbox.instance.refresh())
+            // It stays unread; what it is about opens all the same.
+            .catchError((_) {}),
+      );
+      setState(() => item['isRead'] = true);
+    }
+    final payload = item['payload'] as Map<String, dynamic>? ?? const {};
+    LaptopNav.instance.openNews(
+      item['type'],
+      payload['friendshipId']?.toString(),
+    );
   }
 
   Future<void> _markAllAsRead() async {
@@ -122,9 +155,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       await _load(reset: true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not mark all as read: $e')));
+      showProblem('Could not mark them as read.', retry: _markAllAsRead);
     }
   }
 
@@ -140,8 +171,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       await _load(reset: true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not delete notification: $e')),
+      showProblem(
+        'Could not delete the notification.',
+        retry: () => _deleteItem(id),
       );
     }
   }
@@ -159,16 +191,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (message != null && message.isNotEmpty) {
       return message;
     }
-    return item['type']?.toString() ?? 'Notification';
+    return 'Tap to open.';
   }
 
   String _title(Map<String, dynamic> item) {
     final type = item['type']?.toString() ?? 'notification';
+    final title = (item['payload'] as Map?)?['title']?.toString() ?? '';
+    if (title.isNotEmpty) return title;
     switch (type) {
       case 'friend_message':
         return 'New message';
       case 'friend_removed':
-        return 'Friendship update';
+        return 'Buddy removed';
       case 'friend_request':
         return 'Friend request';
       default:
@@ -185,6 +219,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         return Icons.person_remove_alt_1_outlined;
       case 'friend_request':
         return Icons.person_add_alt_1_outlined;
+      case 'friend_accepted':
+        return Icons.how_to_reg_outlined;
       default:
         return Icons.notifications_outlined;
     }
@@ -205,115 +241,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (LaptopScope.of(context)) return _NotificationsLaptop(page: this);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Notifications ($_unreadCount unread)'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: _loading ? null : () => _load(reset: true),
-            icon: const Icon(Icons.refresh),
-          ),
-          IconButton(
-            tooltip: 'Mark all as read',
-            onPressed: _items.isEmpty ? null : _markAllAsRead,
-            icon: const Icon(Icons.done_all),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          SwitchListTile.adaptive(
-            title: const Text('Show unread only'),
-            value: _showUnreadOnly,
-            onChanged: _setUnreadOnly,
-          ),
-          const Divider(height: 0),
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _items.isEmpty
-                ? const Center(child: Text('No notifications yet.'))
-                : NotificationListener<ScrollNotification>(
-                    onNotification: _loadMoreNearEnd,
-                    child: ListView.separated(
-                      itemCount: _items.length + (_loadingMore ? 1 : 0),
-                      separatorBuilder: (_, index) => const Divider(height: 0),
-                      itemBuilder: (context, index) {
-                        if (index >= _items.length) {
-                          return const Padding(
-                            padding: EdgeInsets.all(16),
-                            child: Center(child: CircularProgressIndicator()),
-                          );
-                        }
-
-                        final item = _items[index];
-                        final id = item['id']?.toString() ?? '';
-                        final isRead = item['isRead'] as bool? ?? false;
-                        final createdAt = DateTime.tryParse(
-                          item['createdAt']?.toString() ?? '',
-                        );
-
-                        return Dismissible(
-                          key: ValueKey('notif-$id'),
-                          direction: DismissDirection.endToStart,
-                          background: Container(
-                            color: Colors.redAccent,
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: const Icon(
-                              Icons.delete_outline,
-                              color: Colors.white,
-                            ),
-                          ),
-                          onDismissed: (_) => _deleteItem(id),
-                          child: Reveal(
-                            id: 'notification-$id',
-                            child: ListTile(
-                              leading: Icon(_icon(item)),
-                              title: Text(
-                                _title(item),
-                                style: TextStyle(
-                                  fontWeight: isRead
-                                      ? FontWeight.w500
-                                      : FontWeight.w800,
-                                ),
-                              ),
-                              subtitle: Text(
-                                _subtitle(item),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              trailing: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  if (createdAt != null)
-                                    Text(
-                                      '${createdAt.month.toString().padLeft(2, '0')}/${createdAt.day.toString().padLeft(2, '0')}',
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodySmall,
-                                    ),
-                                  if (!isRead)
-                                    TextButton(
-                                      onPressed: id.isEmpty
-                                          ? null
-                                          : () => _markAsRead(id),
-                                      child: const Text('Mark read'),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-          ),
-        ],
-      ),
-    );
+    return _NotificationsLaptop(page: this);
   }
 }

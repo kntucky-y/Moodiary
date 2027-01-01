@@ -31,33 +31,69 @@ class _JournalLaptop extends StatelessWidget {
           ),
       ],
       list: page._loading && entries.isEmpty
-          ? const Center(child: CircularProgressIndicator())
+          ? const LoadingShapes(padding: EdgeInsets.fromLTRB(16, 0, 16, 24))
           : entries.isEmpty
-          ? Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
-              child: Text(
-                archived
-                    ? 'Your archive is empty.'
-                    : 'No entries yet. Start with a few words about today.',
-                style: laptopMuted(context),
-              ),
-            )
-          : ListView.builder(
+          ? ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              itemCount: entries.length,
-              itemBuilder: (context, index) => Reveal(
-                id: 'journal-${entries[index].id}',
-                child: _EntryRow(
-                  page: page,
-                  entry: entries[index],
-                  selected: entries[index].id == open?.entryId,
+              children: [_JournalNote(page: page)],
+            )
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              children: [
+                Folding(
+                  children: [
+                    for (final entry in entries)
+                      Reveal(
+                        key: ValueKey(entry.id),
+                        id: 'journal-${entry.id}',
+                        child: _EntryRow(
+                          page: page,
+                          entry: entry,
+                          selected: entry.id == open?.entryId,
+                        ),
+                      ),
+                  ],
                 ),
-              ),
+              ],
             ),
       hint: 'Choose an entry, or start a new one',
       detailKey: open,
-      detail: open == null ? null : _LinedPage(page: page, open: open),
+      detail: open == null
+          ? null
+          : _LinedPage(
+              open: open,
+              saving: page._saving,
+              onTag: page._chooseTag,
+              onSave: page._saveOpenPage,
+            ),
     );
+  }
+}
+
+/// Shown in place of the entries when there are none.
+class _JournalNote extends StatelessWidget {
+  const _JournalNote({required this.page});
+
+  final _JournalScreenState page;
+
+  @override
+  Widget build(BuildContext context) {
+    final archived = page._showArchived;
+    if (page._failed) {
+      return LoadFailed(
+        what: archived ? 'your archive' : 'your entries',
+        onRetry: () => page._fetchEntries(archived: archived),
+      );
+    }
+    return archived
+        ? const PageNote(
+            asset: 'assets/neutral.png',
+            text: 'Your archive is empty.',
+          )
+        : const PageNote(
+            asset: 'assets/okay.png',
+            text: 'No entries yet. Start with a few words about today.',
+          );
   }
 }
 
@@ -87,6 +123,7 @@ class _EntryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final archived = page._showArchived;
     final working = page._workingIds.contains(entry.id);
+    final laptop = LaptopScope.of(context);
     return LaptopListItem(
       selected: selected,
       onTap: archived ? null : () => page._openEditor(existing: entry),
@@ -94,7 +131,10 @@ class _EntryRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
         children: [
-          Drawing(asset: _kTagAssets[entry.tag] ?? 'assets/okay.png', size: 32),
+          Drawing(
+            asset: _kTagAssets[entry.tag] ?? 'assets/okay.png',
+            size: laptop ? 32 : 40,
+          ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -148,7 +188,8 @@ class _EntryRow extends StatelessWidget {
               ],
             ),
           ),
-          if (!archived)
+          // Phones archive from inside the entry, away from a slipping thumb.
+          if (!archived && laptop)
             IconButton(
               onPressed: working ? null : () => page._archiveEntry(entry),
               tooltip: 'Archive ${entry.title}',
@@ -166,10 +207,17 @@ class _EntryRow extends StatelessWidget {
 
 /// The open page, ready to write on.
 class _LinedPage extends StatelessWidget {
-  const _LinedPage({required this.page, required this.open});
+  const _LinedPage({
+    required this.open,
+    required this.saving,
+    required this.onTag,
+    required this.onSave,
+  });
 
-  final _JournalScreenState page;
   final JournalPage open;
+  final bool saving;
+  final ValueChanged<String> onTag;
+  final VoidCallback onSave;
 
   static InputDecoration _plain(BuildContext context, String hint) =>
       InputDecoration(
@@ -188,7 +236,9 @@ class _LinedPage extends StatelessWidget {
     const spacing = 2.5;
     final line = MediaQuery.textScalerOf(context).scale(size) * spacing;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(32, 32, 32, 24),
+      padding: LaptopScope.of(context)
+          ? const EdgeInsets.fromLTRB(32, 32, 32, 24)
+          : const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -253,12 +303,16 @@ class _LinedPage extends StatelessWidget {
                       asset: _kTagAssets[tag]!,
                       label: tag[0].toUpperCase() + tag.substring(1),
                       selected: tag == open.tag,
-                      onTap: () => page._chooseTag(tag),
+                      onTap: () => onTag(tag),
                     ),
                 ],
               ),
+              // Phones give Save a line of its own, under the right thumb.
               Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: LaptopScope.of(context)
+                    ? MainAxisSize.min
+                    : MainAxisSize.max,
+                mainAxisAlignment: MainAxisAlignment.end,
                 spacing: 16,
                 children: [
                   ListenableBuilder(
@@ -272,8 +326,8 @@ class _LinedPage extends StatelessWidget {
                     label: 'Save entry',
                     icon: Icons.check_rounded,
                     primary: true,
-                    busy: page._saving,
-                    onPressed: page._saveOpenPage,
+                    busy: saving,
+                    onPressed: onSave,
                   ),
                 ],
               ),
@@ -301,4 +355,138 @@ class _PaperLines extends CustomPainter {
 
   @override
   bool shouldRepaint(_PaperLines old) => gap != old.gap || color != old.color;
+}
+
+/// Phones: an invitation to write, then the entries month by month.
+class _JournalPhone extends StatelessWidget {
+  const _JournalPhone({required this.page});
+
+  final _JournalScreenState page;
+
+  @override
+  Widget build(BuildContext context) {
+    final archived = page._showArchived;
+    final entries = archived ? page._archivedEntries : page._activeEntries;
+    final months = <DateTime, List<_JournalEntry>>{};
+    for (final entry in entries) {
+      final date = entry.createdAt;
+      months.putIfAbsent(DateTime(date.year, date.month), () => []).add(entry);
+    }
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: PhoneHeader(
+        title: archived ? 'Archived entries' : 'Journal',
+        back: archived,
+        onBack: archived ? page._toggleArchived : null,
+        actions: [
+          if (!archived) ...[
+            IconButton(
+              tooltip: 'Show archived entries',
+              onPressed: page._toggleArchived,
+              icon: const Icon(Icons.archive_outlined),
+            ),
+            IconButton(
+              tooltip: 'New entry',
+              onPressed: page._openEditor,
+              icon: const Icon(Icons.add_rounded),
+            ),
+          ],
+        ],
+      ),
+      body: Builder(
+        builder: (context) => ListView(
+          padding: phonePagePadding(context),
+          children: [
+            if (!archived) _WriteCard(page: page),
+            if (page._loading && entries.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 24),
+                child: LoadingShapes(),
+              )
+            else if (entries.isEmpty)
+              Padding(
+                padding: EdgeInsets.only(top: archived ? 0 : 16),
+                child: _JournalNote(page: page),
+              ),
+            for (final MapEntry(key: month, value: entries) in months.entries)
+              Column(
+                key: ValueKey(month),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 24, 4, 12),
+                    child: LaptopHeading(
+                      MaterialLocalizations.of(context).formatMonthYear(month),
+                    ),
+                  ),
+                  GlassContainer(
+                    padding: EdgeInsets.zero,
+                    child: Folding(
+                      children: [
+                        for (final (index, entry) in entries.indexed)
+                          LinedItem(
+                            key: ValueKey(entry.id),
+                            first: index == 0,
+                            child: Reveal(
+                              id: 'journal-${entry.id}',
+                              child: _EntryRow(
+                                page: page,
+                                entry: entry,
+                                selected: false,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WriteCard extends StatelessWidget {
+  const _WriteCard({required this.page});
+
+  final _JournalScreenState page;
+
+  @override
+  Widget build(BuildContext context) => GlassContainer(
+    padding: EdgeInsets.zero,
+    child: InkWell(
+      onTap: page._openEditor,
+      borderRadius: BorderRadius.circular(context.mdRadiusLg),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          spacing: 16,
+          children: [
+            Drawing(
+              asset: 'assets/doodle${page.widget.companionId}.png',
+              size: 72,
+              ink: true,
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "What's on your mind today?",
+                    style: laptopStrong(context).copyWith(fontSize: 16),
+                  ),
+                  Text('Start with a few words.', style: laptopMuted(context)),
+                ],
+              ),
+            ),
+            ExcludeSemantics(
+              child: Icon(Icons.edit_outlined, color: context.mdMutedText),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

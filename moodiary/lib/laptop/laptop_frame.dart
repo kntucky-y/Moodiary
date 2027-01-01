@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../theme/moodiary_colors.dart';
+import '../widgets/backdrop.dart';
 import 'laptop_menu.dart';
 import 'laptop_nav.dart';
 import 'laptop_theme.dart';
@@ -51,57 +51,50 @@ class AppFrame extends StatelessWidget {
         ? 16.0
         : 0.0;
 
+    final column = math.min(maxWidth, width - menuWidth - 2 * sideInset);
+
     return LaptopScope(
       active: laptop,
       roomy: width >= kRoomyWidth,
       child: Theme(
-        data: laptop ? laptopTheme(context) : Theme.of(context),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: laptop ? context.mdScaffold : null,
-            gradient: laptop
-                ? null
-                : LinearGradient(
-                    colors: [
-                      context.mdScaffold,
-                      context.mdSecondarySurface.withValues(alpha: 0.28),
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                width: menuWidth,
-                child: menuWidth > 0 ? const LaptopMenu() : null,
-              ),
-              Expanded(
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: sideInset),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: maxWidth),
-                      child: MediaQuery(
-                        data: media.copyWith(
-                          size: Size(width - menuWidth, media.size.height),
-                        ),
-                        // Pages hide what is drawn before them from screen
-                        // readers; this keeps that from reaching the menu.
-                        child: Semantics(
-                          container: true,
-                          explicitChildNodes: true,
-                          // Page transitions draw a shadow left of the page.
-                          child: ClipRect(child: content),
+        data: moodiaryTheme(context),
+        child: BackdropWindow(
+          size: media.size,
+          left: menuWidth + (width - menuWidth - column) / 2,
+          child: Backdrop(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: menuWidth,
+                  child: menuWidth > 0 ? const LaptopMenu() : null,
+                ),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: sideInset),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: maxWidth),
+                        child: MediaQuery(
+                          data: media.copyWith(
+                            size: Size(width - menuWidth, media.size.height),
+                          ),
+                          // Pages hide what is drawn before them from screen
+                          // readers; this keeps that from reaching the menu.
+                          child: Semantics(
+                            container: true,
+                            explicitChildNodes: true,
+                            // Page transitions draw a shadow left of the page.
+                            child: ClipRect(child: content),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -123,44 +116,24 @@ class LaptopColumn extends StatelessWidget {
     if (child is LaptopWidePage) return child;
     final laptop = LaptopScope.of(context);
     final media = MediaQuery.of(context);
-    return ColoredBox(
-      color: laptop ? context.mdScaffold : Colors.transparent,
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: laptop ? maxWidth : double.infinity,
-          ),
-          child: MediaQuery(
-            data: laptop
-                ? media.copyWith(
-                    size: Size(
-                      math.min(media.size.width, maxWidth),
-                      media.size.height,
-                    ),
-                  )
-                : media,
-            child: child,
-          ),
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: laptop ? maxWidth : double.infinity,
+        ),
+        child: MediaQuery(
+          data: laptop
+              ? media.copyWith(
+                  size: Size(
+                    math.min(media.size.width, maxWidth),
+                    media.size.height,
+                  ),
+                )
+              : media,
+          child: child,
         ),
       ),
     );
   }
-}
-
-/// Hides a control on laptops, where the menu replaces it, and keeps its
-/// space so what sits beside it stays put.
-class PhoneOnly extends StatelessWidget {
-  const PhoneOnly({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Visibility(
-    visible: !LaptopScope.of(context),
-    maintainState: true,
-    maintainAnimation: true,
-    maintainSize: true,
-    child: child,
-  );
 }

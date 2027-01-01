@@ -138,14 +138,6 @@ class LocalNotificationsService {
     return scheduled;
   }
 
-  tz.TZDateTime _nextInstanceOfWeekday(int weekday, int hour, int minute) {
-    var scheduled = _nextInstanceOfTime(hour, minute);
-    while (scheduled.weekday != weekday) {
-      scheduled = scheduled.add(const Duration(days: 1));
-    }
-    return scheduled;
-  }
-
   Future<void> scheduleDailyReminder() async {
     await initialize();
     await _plugin.zonedSchedule(
@@ -163,37 +155,8 @@ class LocalNotificationsService {
     await _plugin.cancel(id: _dailyId);
   }
 
-  Future<void> scheduleWeeklySummary() async {
-    await initialize();
-    await _plugin.zonedSchedule(
-      id: _weeklyId,
-      title: 'Weekly reflection',
-      body: 'Review your moods and journal before the week ends.',
-      notificationDetails: _details,
-      scheduledDate: _nextInstanceOfWeekday(DateTime.sunday, 20, 0),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
-    );
-  }
-
   Future<void> cancelWeeklySummary() async {
     await _plugin.cancel(id: _weeklyId);
-  }
-
-  Future<void> refresh({
-    required bool dailyEnabled,
-    required bool weeklyEnabled,
-  }) async {
-    if (dailyEnabled) {
-      await scheduleDailyReminder();
-    } else {
-      await cancelDailyReminder();
-    }
-    if (weeklyEnabled) {
-      await scheduleWeeklySummary();
-    } else {
-      await cancelWeeklySummary();
-    }
   }
 
   Future<void> cancelAllScheduled() async {

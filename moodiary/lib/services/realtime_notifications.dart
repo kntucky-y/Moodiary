@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import '../demo/demo_config.dart';
@@ -18,6 +18,8 @@ class RealtimeNotifications {
 
   static final RealtimeNotifications instance = RealtimeNotifications._();
   static const _kBaseUrl = kBackendBaseUrl;
+  static const _pausedMessage =
+      'Live updates are paused. New messages show when you open a page.';
 
   final StreamController<Map<String, dynamic>> _controller =
       StreamController<Map<String, dynamic>>.broadcast();
@@ -26,11 +28,14 @@ class RealtimeNotifications {
   StreamSubscription<Map<String, dynamic>>? _demoSubscription;
   String? _token;
   bool _connecting = false;
-  DateTime? _lastIssueAt;
-  String? _lastIssueMessage;
+  bool _paused = false;
   final _LifecycleObserver _lifecycleObserver = _LifecycleObserver();
 
   Stream<Map<String, dynamic>> get stream => _controller.stream;
+
+  /// The login that live updates use, or null when they are off.
+  @visibleForTesting
+  String? get token => _token;
 
   void emitLocal(Map<String, dynamic> payload) {
     _controller.add(payload);
@@ -47,7 +52,7 @@ class RealtimeNotifications {
       // local stream instead of a socket.
       _token = resolvedToken;
       _demoSubscription ??= DemoRealtime.instance.notifications.listen(
-        _handleNotification,
+        handleNotification,
       );
       return;
     }
@@ -80,12 +85,12 @@ class RealtimeNotifications {
       _socket!
         ..connect()
         ..onConnect((_) {
-          _lastIssueAt = null;
-          _lastIssueMessage = null;
+          _paused = false;
+          InAppNotifications.instance.closeProblem(_pausedMessage);
         })
-        ..on('notifications:new', _handleNotification)
-        ..onError((err) => _notifyConnectionIssue(err.toString()))
-        ..onConnectError((err) => _notifyConnectionIssue(err.toString()));
+        ..on('notifications:new', handleNotification)
+        ..onError((_) => _notifyConnectionIssue())
+        ..onConnectError((_) => _notifyConnectionIssue());
     } finally {
       _connecting = false;
     }
@@ -95,7 +100,8 @@ class RealtimeNotifications {
     return SessionStore.instance.readToken();
   }
 
-  void _handleNotification(dynamic data) {
+  @visibleForTesting
+  void handleNotification(dynamic data) {
     if (data is! Map) return;
     final payload = Map<String, dynamic>.from(data);
     final type = payload['type'] as String? ?? 'update';
@@ -104,12 +110,15 @@ class RealtimeNotifications {
         payload['message'] as String? ??
         payload['text'] as String? ??
         'You have a new update.';
-    final icon = _iconFor(type);
-    if (!LaptopNav.instance.isReading(payload['friendshipId'])) {
-      InAppNotifications.instance.show(
-        title: title,
-        message: message,
-        icon: icon,
+    final chat = payload['friendshipId'];
+    final from = payload['from'];
+    final name = from is Map ? from['name'] : null;
+    if (!LaptopNav.instance.isReading(chat)) {
+      InAppNotifications.instance.showFromPerson(
+        name: name is String && name.isNotEmpty ? name : title,
+        message: type == 'friend_message' ? message : _said(name, message),
+        group: type == 'friend_message' ? chat : null,
+        onOpen: () => LaptopNav.instance.openNews(type, chat?.toString()),
       );
     }
     LocalNotificationsService.instance.showInstant(
@@ -134,49 +143,26 @@ class RealtimeNotifications {
     }
   }
 
-  IconData _iconFor(String type) {
-    switch (type) {
-      case 'friend_message':
-        return Icons.chat_bubble_outline;
-      case 'friend_removed':
-        return Icons.person_remove_alt_1;
-      default:
-        return Icons.notifications;
-    }
+  /// "Mika wants to be your buddy" under Mika's name needs no second "Mika".
+  String _said(Object? name, String message) {
+    if (name is! String || !message.startsWith('$name ')) return message;
+    final rest = message.substring(name.length + 1);
+    return rest.isEmpty ? message : rest[0].toUpperCase() + rest.substring(1);
   }
 
-  void _notifyConnectionIssue(String? error) {
+  void _notifyConnectionIssue() {
     if (_lifecycleObserver.state != AppLifecycleState.resumed) {
       return;
     }
-    final copy = _friendlyIssueMessage(error);
-    final now = DateTime.now();
-    final sameAsLast = _lastIssueMessage == copy;
-    final recentlyShown =
-        _lastIssueAt != null && now.difference(_lastIssueAt!).inSeconds < 20;
-    if (sameAsLast && recentlyShown) {
-      return;
-    }
-    _lastIssueAt = now;
-    _lastIssueMessage = copy;
-    InAppNotifications.instance.show(
-      title: 'Notifications paused',
-      message: copy,
-      icon: Icons.wifi_off,
+    if (_paused) return;
+    _paused = true;
+    showProblem(
+      _pausedMessage,
+      retry: () {
+        _paused = false;
+        _socket?.connect();
+      },
     );
-  }
-
-  String _friendlyIssueMessage(String? error) {
-    final raw = (error ?? '').trim();
-    if (raw.isEmpty) {
-      return 'Realtime notifications are temporarily unavailable.';
-    }
-    final normalized = raw.toLowerCase();
-    if (normalized.contains('failed host lookup') ||
-        normalized.contains('socketexception')) {
-      return 'Cannot reach the notification server right now. Check your connection and try again.';
-    }
-    return 'Realtime notifications are temporarily unavailable.';
   }
 
   void disconnect() {
@@ -185,6 +171,8 @@ class RealtimeNotifications {
     _socket?.dispose();
     _socket = null;
     _token = null;
+    _paused = false;
+    InAppNotifications.instance.clear();
   }
 }
 

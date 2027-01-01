@@ -4,14 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_page.dart';
+import '../../laptop/laptop_split.dart';
 import '../../laptop/laptop_widgets.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/transitions.dart';
 import '../../widgets/glass.dart';
 import '../app_shell.dart';
 import '../profile/mbti_test_screen.dart';
-
-const _kPurple = Color(0xFFA076F9);
 
 const _companions = [
   _Companion(
@@ -76,14 +76,6 @@ const _companions = [
   ),
 ];
 
-const _cardColors = [
-  Color(0xFFFBCFE8),
-  Color(0xFFBFDBFE),
-  Color(0xFFBBF7D0),
-  Color(0xFFFEF08A),
-  Color(0xFFFECDD3),
-];
-
 class _Companion {
   final int id;
   final String name;
@@ -126,143 +118,76 @@ class CompanionScreen extends StatelessWidget implements LaptopFullPage {
     );
   }
 
-  void _showDetail(BuildContext context, _Companion companion, Color color) {
-    showDialog(
+  void _showDetail(BuildContext context, _Companion companion) {
+    showGlassDialog(
       context: context,
-      builder: (_) => _CompanionModal(
-        companion: companion,
-        color: color,
-        userName: userName,
-      ),
+      builder: (_) => _CompanionModal(companion: companion, userName: userName),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final crossAxisCount = width >= 820 ? 4 : (width >= 520 ? 3 : 2);
-
-    return Scaffold(
-      backgroundColor: context.mdScaffold,
-      appBar: AppBar(
-        backgroundColor: context.mdScaffold,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () async {
-            if (Navigator.of(context).canPop()) {
-              Navigator.of(context).pop();
-            } else {
-              await _continueLater(context);
-            }
-          },
-        ),
-        title: const Text('Choose a Companion'),
-        actions: [
+    return LaptopPage(
+      title: 'Choose a companion',
+      subtitle: 'Tap one to read its story. You can change it in Profile.',
+      actions: [
+        if (!(ModalRoute.canPopOf(context) ?? false))
           TextButton(
             onPressed: () => _continueLater(context),
-            child: const Text('Take later'),
+            child: const Text('Choose later'),
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const SizedBox(height: 16),
-              GlassContainer(
-                blurSigma: context.mdGlassBlurSmall,
-                borderRadius: BorderRadius.circular(16),
-                backgroundColor: context.mdGlassSurface,
-                borderColor: context.mdGlassBorder,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                child: Text(
-                  'Select a companion to see its story. You can always change your companion later!',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: context.mdSecondaryText,
-                    fontStyle: FontStyle.italic,
-                    height: 1.4,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              Expanded(
-                child: GridView.builder(
-                  itemCount: _companions.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: crossAxisCount,
-                    crossAxisSpacing: 14,
-                    mainAxisSpacing: 14,
-                  ),
-                  itemBuilder: (context, index) {
-                    final companion = _companions[index];
-                    final color = _cardColors[index % _cardColors.length];
-                    return TapScale(
-                      onTap: () => _showDetail(context, companion, color),
-                      child: GlassContainer(
-                        blurSigma: context.mdGlassBlurSmall,
-                        borderRadius: BorderRadius.circular(16),
-                        backgroundColor: color.withValues(
-                          alpha: context.isDarkMode ? 0.28 : 0.42,
-                        ),
-                        borderColor: context.mdGlassBorder,
-                        padding: EdgeInsets.zero,
-                        child: Center(
-                          child: LaptopScope.of(context)
-                              ? Semantics(
-                                  label: companion.name,
-                                  child: Drawing(
-                                    asset: companion.asset,
-                                    size: 64,
-                                    ink: true,
-                                  ),
-                                )
-                              : Image.asset(
-                                  companion.asset,
-                                  semanticLabel: companion.name,
-                                  width: 64,
-                                  height: 64,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (context, error, stackTrace) =>
-                                      const Icon(
-                                        Icons.sentiment_satisfied_alt,
-                                        size: 48,
-                                        color: Color(0xFFCCCCCC),
-                                      ),
-                                ),
-                        ),
+      ],
+      children: [
+        GridView.extent(
+          maxCrossAxisExtent: 200,
+          crossAxisSpacing: 16,
+          mainAxisSpacing: 16,
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            for (final companion in _companions)
+              MergeSemantics(
+                child: Semantics(
+                  button: true,
+                  child: TapScale(
+                    onTap: () => _showDetail(context, companion),
+                    child: GlassContainer(
+                      tint: context.mdMoodLight(companion.id % 5),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        spacing: 12,
+                        children: [
+                          Flexible(
+                            child: Drawing(
+                              asset: companion.asset,
+                              size: 72,
+                              ink: true,
+                            ),
+                          ),
+                          Text(
+                            companion.name,
+                            textAlign: TextAlign.center,
+                            style: laptopStrong(context),
+                          ),
+                        ],
                       ),
-                    );
-                  },
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(height: 20),
-              SizedBox(height: MediaQuery.of(context).padding.bottom + 16),
-            ],
-          ),
+          ],
         ),
-      ),
+      ],
     );
   }
 }
 
 class _CompanionModal extends StatelessWidget {
   final _Companion companion;
-  final Color color;
   final String userName;
 
-  const _CompanionModal({
-    required this.companion,
-    required this.color,
-    required this.userName,
-  });
+  const _CompanionModal({required this.companion, required this.userName});
 
   Future<void> _choose(BuildContext context) async {
     final prefs = await SharedPreferences.getInstance();
@@ -302,103 +227,42 @@ class _CompanionModal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final laptop = LaptopScope.of(context);
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      // The width it had inside the phone column.
-      constraints: laptop ? const BoxConstraints(maxWidth: 480) : null,
-      child: GlassContainer(
-        blurSigma: context.mdGlassBlurMedium,
-        borderRadius: BorderRadius.circular(24),
-        backgroundColor: context.mdGlassSurfaceStrong,
-        borderColor: context.mdGlassBorder,
+      // Leaves room for both buttons on the smallest phones.
+      insetPadding: const EdgeInsets.all(16),
+      constraints: const BoxConstraints(maxWidth: 400),
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 110,
-              height: 110,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: color.withValues(alpha: context.isDarkMode ? 0.78 : 0.9),
-              ),
-              child: Center(
-                child: Image.asset(
-                  companion.asset,
-                  width: 80,
-                  height: 80,
-                  fit: BoxFit.contain,
-                  errorBuilder: (context, error, stackTrace) => const Icon(
-                    Icons.sentiment_satisfied_alt,
-                    size: 60,
-                    color: Color(0xFFCCCCCC),
-                  ),
-                ),
-              ),
+            CircleAvatar(
+              radius: 56,
+              backgroundColor: context.mdMoodLight(companion.id % 5),
+              child: Drawing(asset: companion.asset, size: 80, ink: true),
             ),
             const SizedBox(height: 16),
-            Text(
-              companion.name,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: context.mdPrimaryText,
-              ),
-            ),
-            const SizedBox(height: 10),
+            LaptopHeading(companion.name),
+            const SizedBox(height: 8),
             Text(
               companion.description,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                color: context.mdSecondaryText,
-                height: 1.5,
-              ),
+              style: laptopMuted(context),
             ),
             const SizedBox(height: 24),
             Row(
+              spacing: 12,
               children: [
                 Expanded(
                   child: OutlinedButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    style: laptop
-                        ? null
-                        : OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(50),
-                            ),
-                            side: BorderSide(color: context.mdInputBorder),
-                          ),
-                    child: Text(
-                      'Close',
-                      style: TextStyle(color: context.mdSecondaryText),
-                    ),
+                    child: const Text('Close'),
                   ),
                 ),
-                const SizedBox(width: 12),
                 Expanded(
                   child: FilledButton(
                     onPressed: () => _choose(context),
-                    style: laptop
-                        ? null
-                        : FilledButton.styleFrom(
-                            backgroundColor: _kPurple.withValues(
-                              alpha: context.isDarkMode ? 0.58 : 0.64,
-                            ),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(50),
-                            ),
-                          ),
-                    child: const Text(
-                      'Choose',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
+                    child: const Text('Choose'),
                   ),
                 ),
               ],

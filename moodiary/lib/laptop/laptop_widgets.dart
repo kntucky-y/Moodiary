@@ -2,28 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/moodiary_colors.dart';
+import '../widgets/glass.dart';
 import '../widgets/motion.dart';
+import 'laptop_nav.dart';
 
-/// A flat card with a thin border.
+/// A card with the space a laptop has; phones get a little less.
 class LaptopCard extends StatelessWidget {
   const LaptopCard({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: context.mdSurface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(context.mdRadiusLg),
-        side: BorderSide(color: context.mdLine),
-      ),
-      child: Padding(padding: const EdgeInsets.all(24), child: child),
-    );
-  }
+  Widget build(BuildContext context) => GlassContainer(
+    padding: EdgeInsets.all(LaptopScope.of(context) ? 24 : 16),
+    child: child,
+  );
 }
 
-/// A button that lifts slightly under the pointer. [primary] fills it. With
+/// A button that lifts slightly under the pointer and presses in on touch.
+/// [primary] fills it. With
 /// an [icon], the label becomes its tooltip, and [count] can stand beside it.
 class LaptopButton extends StatefulWidget {
   const LaptopButton({
@@ -51,6 +48,7 @@ class LaptopButton extends StatefulWidget {
 
 class _LaptopButtonState extends State<LaptopButton> {
   bool _hovered = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
@@ -58,65 +56,75 @@ class _LaptopButtonState extends State<LaptopButton> {
         ? context.mdOnAccentSoft
         : context.mdPrimaryText;
     final onPressed = widget.busy ? null : widget.onPressed;
-    final lifted = _hovered && onPressed != null && !reduceMotion(context);
+    final moves = onPressed != null && !reduceMotion(context);
+    final pressed = moves && _pressed;
+    final lifted = moves && !pressed && _hovered;
     final icon = widget.icon;
     final button = AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       curve: kRevealCurve,
-      transform: Matrix4.translationValues(0, lifted ? -2 : 0, 0),
-      child: TextButton(
-        onPressed: onPressed,
-        onHover: (hovered) => setState(() => _hovered = hovered),
-        style: ButtonStyle(
-          minimumSize: const WidgetStatePropertyAll(Size(44, 44)),
-          padding: WidgetStatePropertyAll(
-            EdgeInsets.symmetric(
-              horizontal: icon == null ? 16 : 12,
-              vertical: 12,
-            ),
-          ),
-          backgroundColor: WidgetStatePropertyAll(
-            widget.primary ? context.mdAccentSoft : Colors.transparent,
-          ),
-          foregroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.disabled) && !widget.busy
-                ? text.withValues(alpha: 0.5)
-                : text,
-          ),
-          textStyle: WidgetStatePropertyAll(
-            Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          side: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.focused)
-                ? BorderSide(width: 2, color: context.mdPrimaryText)
-                : widget.primary
-                ? BorderSide.none
-                : BorderSide(color: context.mdLine),
-          ),
-          shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(context.mdRadiusSm),
-            ),
-          ),
-        ),
-        child: widget.busy
-            ? SizedBox.square(
-                dimension: 16,
-                child: CircularProgressIndicator(strokeWidth: 2, color: text),
-              )
-            : icon == null
-            ? Text(widget.label)
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 8,
-                children: [
-                  Icon(icon, size: 20),
-                  if (widget.count != null) Text('${widget.count}'),
-                ],
+      transformAlignment: Alignment.center,
+      transform: pressed
+          ? Matrix4.diagonal3Values(0.95, 0.95, 1)
+          : Matrix4.translationValues(0, lifted ? -2 : 0, 0),
+      child: Listener(
+        onPointerDown: (_) => setState(() => _pressed = true),
+        onPointerUp: (_) => setState(() => _pressed = false),
+        onPointerCancel: (_) => setState(() => _pressed = false),
+        child: TextButton(
+          onPressed: onPressed,
+          onHover: (hovered) => setState(() => _hovered = hovered),
+          style: ButtonStyle(
+            minimumSize: const WidgetStatePropertyAll(Size(44, 44)),
+            padding: WidgetStatePropertyAll(
+              EdgeInsets.symmetric(
+                horizontal: icon == null ? 16 : 12,
+                vertical: 12,
               ),
+            ),
+            backgroundColor: WidgetStatePropertyAll(
+              widget.primary ? context.mdAccentSoft : Colors.transparent,
+            ),
+            foregroundColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.disabled) && !widget.busy
+                  ? text.withValues(alpha: 0.5)
+                  : text,
+            ),
+            textStyle: WidgetStatePropertyAll(
+              Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            side: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.focused)
+                  ? BorderSide(width: 2, color: context.mdPrimaryText)
+                  : widget.primary
+                  ? BorderSide.none
+                  : BorderSide(color: context.mdLine),
+            ),
+            shape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(context.mdRadiusSm),
+              ),
+            ),
+          ),
+          child: widget.busy
+              ? SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: text),
+                )
+              : icon == null
+              ? Text(widget.label)
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: [
+                    Pop(on: widget.primary, child: Icon(icon, size: 20)),
+                    if (widget.count case final count?) RollingCount(count),
+                  ],
+                ),
+        ),
       ),
     );
     return icon == null
@@ -281,7 +289,7 @@ class BuddyAvatar extends StatelessWidget {
   Widget build(BuildContext context) => ExcludeSemantics(
     child: CircleAvatar(
       radius: 22,
-      backgroundColor: context.mdSoftSurface,
+      backgroundColor: context.mdSelected,
       backgroundImage: image,
       child: image == null
           ? Text(
@@ -327,10 +335,19 @@ class LaptopComposer extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      border: Border(top: BorderSide(color: context.mdLine)),
+      border: LaptopScope.of(context)
+          ? Border(top: BorderSide(color: context.mdLine))
+          : null,
     ),
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+      padding: LaptopScope.of(context)
+          ? const EdgeInsets.symmetric(horizontal: 32, vertical: 16)
+          : EdgeInsets.fromLTRB(
+              16,
+              8,
+              16,
+              MediaQuery.paddingOf(context).bottom + 12,
+            ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         spacing: 12,
@@ -381,6 +398,7 @@ class FaceChoice extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.stepBack = false,
     this.size = 36,
   });
 
@@ -388,6 +406,9 @@ class FaceChoice extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+
+  /// True while another face is chosen.
+  final bool stepBack;
   final double size;
 
   @override
@@ -405,14 +426,19 @@ class FaceChoice extends StatelessWidget {
           child: FocusRing(
             child: Ink(
               decoration: BoxDecoration(
-                color: selected ? context.mdSoftSurface : null,
+                color: selected ? context.mdSelected : null,
                 borderRadius: corners,
                 border: Border.all(
                   color: selected ? context.mdMutedText : Colors.transparent,
                 ),
               ),
               padding: const EdgeInsets.all(4),
-              child: Drawing(asset: asset, size: size),
+              child: MoodFace(
+                asset: asset,
+                size: size,
+                chosen: selected,
+                stepBack: stepBack,
+              ),
             ),
           ),
         ),
@@ -421,25 +447,55 @@ class FaceChoice extends StatelessWidget {
   }
 }
 
+/// A mood's face: it bounces when chosen, and steps back for another one.
+class MoodFace extends StatelessWidget {
+  const MoodFace({
+    super.key,
+    required this.asset,
+    required this.size,
+    required this.chosen,
+    required this.stepBack,
+  });
+
+  final String asset;
+  final double size;
+  final bool chosen;
+  final bool stepBack;
+
+  @override
+  Widget build(BuildContext context) => AnimatedScale(
+    scale: stepBack ? 0.84 : 1,
+    duration: reduceMotion(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 250),
+    curve: kRevealCurve,
+    child: Pop(
+      on: chosen,
+      child: Drawing(asset: asset, size: size),
+    ),
+  );
+}
+
 /// Asks about unsaved changes: true saves, false discards, null stays.
-Future<bool?> askToSave(BuildContext context, String title) => showDialog<bool>(
-  context: context,
-  builder: (context) => AlertDialog(
-    title: Text(title),
-    content: const Text('It has changes that are not saved yet.'),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Stay'),
+Future<bool?> askToSave(BuildContext context, String title) =>
+    showGlassDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: const Text('It has changes that are not saved yet.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Stay'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Discard'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Save'),
+          ),
+        ],
       ),
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(false),
-        child: const Text('Discard'),
-      ),
-      FilledButton(
-        onPressed: () => Navigator.of(context).pop(true),
-        child: const Text('Save'),
-      ),
-    ],
-  ),
-);
+    );

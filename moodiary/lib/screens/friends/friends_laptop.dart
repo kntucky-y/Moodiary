@@ -1,9 +1,10 @@
 part of 'friends_screen.dart';
 
 /// Requests and buddies beside the open chat.
-class _BuddiesLaptop extends StatelessWidget {
+class _BuddiesLaptop extends StatelessWidget with _Requests {
   const _BuddiesLaptop({required this.page});
 
+  @override
   final _FriendsScreenState page;
 
   @override
@@ -20,7 +21,7 @@ class _BuddiesLaptop extends StatelessWidget {
         ),
       ],
       list: page._loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const LoadingShapes(padding: EdgeInsets.fromLTRB(16, 0, 16, 24))
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               children: [
@@ -30,55 +31,27 @@ class _BuddiesLaptop extends StatelessWidget {
                         ? '1 request'
                         : '${page._incoming.length} requests',
                   ),
-                for (final request in page._incoming)
-                  _RequestRow(
-                    name: request.name,
-                    actions: [
-                      LaptopButton(
-                        label: 'Accept',
-                        icon: Icons.check_rounded,
-                        primary: true,
-                        onPressed: () => page._acceptRequest(request.id),
-                      ),
-                      IconButton(
-                        onPressed: () => page._rejectRequest(request.id),
-                        tooltip: 'Decline',
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                      ),
-                    ],
-                  ),
+                Folding(children: [...page._incoming.map(_received)]),
                 if (page._outgoing.isNotEmpty)
                   const _ListHeading('Waiting for an answer'),
-                for (final request in page._outgoing)
-                  _RequestRow(
-                    name: request.name,
-                    actions: [
-                      IconButton(
-                        onPressed: () => page._rejectRequest(request.id),
-                        tooltip: 'Cancel request',
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                      ),
-                    ],
-                  ),
+                Folding(children: [...page._outgoing.map(_sent)]),
                 if (page._incoming.isNotEmpty || page._outgoing.isNotEmpty)
                   const SizedBox(height: 16),
-                if (page._friends.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      'No buddies yet. Find friends to start a chat.',
-                      style: laptopMuted(context),
-                    ),
-                  ),
-                for (final friend in page._friends)
-                  Reveal(
-                    id: 'friend-${friend.id}',
-                    child: _BuddyRow(
-                      page: page,
-                      friend: friend,
-                      selected: !page._findingFriends && friend == buddy,
-                    ),
-                  ),
+                if (page._friends.isEmpty) _BuddiesNote(page: page),
+                Folding(
+                  children: [
+                    for (final friend in page._friends)
+                      Reveal(
+                        key: ValueKey(friend.id),
+                        id: 'friend-${friend.id}',
+                        child: _BuddyRow(
+                          page: page,
+                          friend: friend,
+                          selected: !page._findingFriends && friend == buddy,
+                        ),
+                      ),
+                  ],
+                ),
               ],
             ),
       hint: 'Choose a buddy to start chatting',
@@ -93,6 +66,149 @@ class _BuddiesLaptop extends StatelessWidget {
           : page._chatWith(buddy, onClose: page._open),
     );
   }
+}
+
+/// The rows that answer or cancel a friend request.
+mixin _Requests {
+  _FriendsScreenState get page;
+
+  Widget _received(_FriendRequest request) => _RequestRow(
+    key: ValueKey(request.id),
+    name: request.name,
+    actions: [
+      LaptopButton(
+        label: 'Accept',
+        icon: Icons.check_rounded,
+        primary: true,
+        onPressed: () => page._acceptRequest(request.id),
+      ),
+      IconButton(
+        onPressed: () => page._rejectRequest(request.id),
+        tooltip: 'Decline',
+        icon: const Icon(Icons.close_rounded, size: 20),
+      ),
+    ],
+  );
+
+  Widget _sent(_FriendRequest request) => _RequestRow(
+    key: ValueKey(request.id),
+    name: request.name,
+    actions: [
+      IconButton(
+        onPressed: () => page._rejectRequest(request.id),
+        tooltip: 'Cancel request',
+        icon: const Icon(Icons.close_rounded, size: 20),
+      ),
+    ],
+  );
+}
+
+/// Phones: requests first, then every buddy in one card.
+class _BuddiesPhone extends StatelessWidget with _Requests {
+  const _BuddiesPhone({required this.page});
+
+  @override
+  final _FriendsScreenState page;
+
+  Widget _group(String? title, List<Widget> rows) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 12,
+    children: [
+      if (title != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: LaptopHeading(title),
+        ),
+      GlassContainer(
+        padding: EdgeInsets.zero,
+        child: Folding(
+          children: [
+            for (final (index, row) in rows.indexed)
+              LinedItem(key: row.key, first: index == 0, child: row),
+          ],
+        ),
+      ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    extendBodyBehindAppBar: true,
+    appBar: PhoneHeader(
+      title: 'Community',
+      actions: [
+        IconButton(
+          onPressed: page._openAddFriendSheet,
+          tooltip: 'Find friends',
+          icon: const Icon(Icons.person_add_alt_outlined),
+        ),
+      ],
+      bottom: const CommunitySwitch(selected: MoodiaryTab.buddies),
+    ),
+    body: Builder(
+      builder: (context) => page._loading
+          ? LoadingShapes(padding: phonePagePadding(context))
+          : RefreshIndicator(
+              edgeOffset: MediaQuery.paddingOf(context).top,
+              onRefresh: page._loadFriends,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: phonePagePadding(context),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 24,
+                  children: [
+                    if (page._incoming.isNotEmpty)
+                      _group('Friend requests', [
+                        ...page._incoming.map(_received),
+                      ]),
+                    if (page._outgoing.isNotEmpty)
+                      _group('Waiting for an answer', [
+                        ...page._outgoing.map(_sent),
+                      ]),
+                    if (page._friends.isEmpty)
+                      _BuddiesNote(page: page)
+                    else
+                      _group(
+                        page._incoming.isEmpty && page._outgoing.isEmpty
+                            ? null
+                            : 'Buddies',
+                        [
+                          for (final friend in page._friends)
+                            Reveal(
+                              key: ValueKey(friend.id),
+                              id: 'friend-${friend.id}',
+                              child: _BuddyRow(
+                                page: page,
+                                friend: friend,
+                                selected: false,
+                              ),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+    ),
+  );
+}
+
+/// Shown in place of the buddies when there are none.
+class _BuddiesNote extends StatelessWidget {
+  const _BuddiesNote({required this.page});
+
+  final _FriendsScreenState page;
+
+  @override
+  Widget build(BuildContext context) => page._failed
+      ? LoadFailed(what: 'your buddies', onRetry: page._retry)
+      : PageNote(
+          asset: 'assets/love.png',
+          text: 'No buddies yet. Find friends to start a chat.',
+          action: 'Find friends',
+          onAction: page._openAddFriendSheet,
+        );
 }
 
 class _ListHeading extends StatelessWidget {
@@ -111,7 +227,7 @@ class _ListHeading extends StatelessWidget {
 }
 
 class _RequestRow extends StatelessWidget {
-  const _RequestRow({required this.name, required this.actions});
+  const _RequestRow({super.key, required this.name, required this.actions});
 
   final String name;
   final List<Widget> actions;
@@ -149,6 +265,7 @@ class _BuddyRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final laptop = LaptopScope.of(context);
     final sentAt = friend.lastMessageAt;
     final mood = friend.currentMoodAsset;
     final note = friend.relationshipRole == 'partner'
@@ -218,7 +335,7 @@ class _BuddyRow extends StatelessWidget {
             ),
           ),
           // A narrow list keeps its room for names. The open chat has the face.
-          if (mood != null && LaptopScope.roomyOf(context))
+          if (mood != null && (LaptopScope.roomyOf(context) || !laptop))
             Semantics(
               label: 'Feeling ${friend.currentMoodLabel?.toLowerCase()}',
               child: Drawing(asset: mood, size: 28),

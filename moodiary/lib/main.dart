@@ -11,6 +11,7 @@ import 'demo/web_bridge.dart';
 import 'laptop/drafts.dart';
 import 'laptop/laptop_frame.dart';
 import 'laptop/laptop_nav.dart';
+import 'laptop/laptop_widgets.dart';
 import 'laptop/leave_warning.dart';
 import 'screens/app_shell.dart';
 import 'screens/auth/login_screen.dart';
@@ -24,7 +25,6 @@ import 'services/push_notifications_service.dart';
 import 'services/realtime_notifications.dart';
 import 'services/session_store.dart';
 import 'services/theme_controller.dart';
-import 'theme/moodiary_colors.dart';
 import 'utils/in_app_notifications.dart';
 import 'utils/route_observer.dart';
 import 'utils/transitions.dart';
@@ -116,8 +116,8 @@ class MoodiaryApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           navigatorObservers: [routeObserver, LaptopNav.instance],
           themeMode: mode,
-          theme: _buildLightTheme(),
-          darkTheme: _buildDarkTheme(),
+          theme: _buildTheme(Brightness.light),
+          darkTheme: _buildTheme(Brightness.dark),
           builder: (context, child) => AppFrame(child: child),
           home: showResetPasswordScreen
               ? ResetPasswordScreen(initialToken: initialResetToken)
@@ -127,212 +127,16 @@ class MoodiaryApp extends StatelessWidget {
     );
   }
 
-  ThemeData _buildLightTheme() {
-    const primaryText = Color(0xFF1A1A2E);
-    const secondaryText = Color(0xFF8A8A8D);
+  /// The base for both themes; [moodiaryTheme] adds the look on top.
+  ThemeData _buildTheme(Brightness brightness) {
     final base = ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF9B7FDB)),
-      scaffoldBackgroundColor: const Color(0xFFF7F5F2),
-      useMaterial3: true,
-      textTheme: GoogleFonts.lexendTextTheme().apply(
-        bodyColor: primaryText,
-        displayColor: primaryText,
-      ),
-    );
-    return base.copyWith(
-      inputDecorationTheme: const InputDecorationTheme(
-        hintStyle: TextStyle(color: secondaryText),
-        labelStyle: TextStyle(color: secondaryText),
-      ),
-      textSelectionTheme: TextSelectionThemeData(
-        cursorColor: base.colorScheme.primary,
-        selectionColor: base.colorScheme.primary.withValues(alpha: 0.22),
-        selectionHandleColor: base.colorScheme.primary,
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-      ),
-      cardTheme: CardThemeData(
-        color: Colors.white.withValues(alpha: 0.62),
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.42)),
-        ),
-      ),
-      bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: base.colorScheme.surface.withValues(alpha: 0.84),
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: Colors.white.withValues(alpha: 0.68),
-        indicatorColor: base.colorScheme.primaryContainer.withValues(
-          alpha: 0.75,
-        ),
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: _glassButtonStyle(isDark: false),
-      ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: _glassButtonStyle(isDark: false),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: _glassButtonStyle(isDark: false, outlined: true),
-      ),
-      textButtonTheme: TextButtonThemeData(
-        style: _glassTextButtonStyle(isDark: false),
-      ),
-    );
-  }
-
-  ThemeData _buildDarkTheme() {
-    const primaryText = Colors.white;
-    final secondaryText = Colors.white.withValues(alpha: 0.75);
-    final base = ThemeData(
-      brightness: Brightness.dark,
       colorScheme: ColorScheme.fromSeed(
         seedColor: const Color(0xFF9B7FDB),
-        brightness: Brightness.dark,
+        brightness: brightness,
       ),
-      useMaterial3: true,
-      textTheme: GoogleFonts.lexendTextTheme(
-        ThemeData(brightness: Brightness.dark).textTheme,
-      ).apply(bodyColor: primaryText, displayColor: primaryText),
     );
     return base.copyWith(
-      scaffoldBackgroundColor: const Color(0xFF0F1119),
-      cardColor: const Color(0xFF1B1E2C),
-      inputDecorationTheme: InputDecorationTheme(
-        hintStyle: TextStyle(color: secondaryText),
-        labelStyle: TextStyle(color: secondaryText),
-      ),
-      textSelectionTheme: TextSelectionThemeData(
-        cursorColor: base.colorScheme.primary,
-        selectionColor: base.colorScheme.primary.withValues(alpha: 0.32),
-        selectionHandleColor: base.colorScheme.primary,
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-      ),
-      cardTheme: CardThemeData(
-        color: Colors.white.withValues(alpha: 0.1),
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.18)),
-        ),
-      ),
-      bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: const Color(0xFF1B1F2C).withValues(alpha: 0.82),
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: const Color(0xFF1B1F2C).withValues(alpha: 0.66),
-        indicatorColor: base.colorScheme.primaryContainer.withValues(
-          alpha: 0.62,
-        ),
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: _glassButtonStyle(isDark: true),
-      ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: _glassButtonStyle(isDark: true),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: _glassButtonStyle(isDark: true, outlined: true),
-      ),
-      textButtonTheme: TextButtonThemeData(
-        style: _glassTextButtonStyle(isDark: true),
-      ),
-    );
-  }
-
-  ButtonStyle _glassButtonStyle({required bool isDark, bool outlined = false}) {
-    final defaultBg = isDark
-        ? Colors.white.withValues(alpha: outlined ? 0.0 : 0.16)
-        : Colors.white.withValues(alpha: outlined ? 0.0 : 0.56);
-    final pressedBg = isDark
-        ? Colors.white.withValues(alpha: outlined ? 0.12 : 0.24)
-        : Colors.white.withValues(alpha: outlined ? 0.22 : 0.68);
-    final disabledBg = isDark
-        ? Colors.white.withValues(alpha: outlined ? 0.04 : 0.08)
-        : Colors.white.withValues(alpha: outlined ? 0.08 : 0.32);
-    final foreground = isDark ? Colors.white : const Color(0xFF1A1A2E);
-    final disabledFg = foreground.withValues(alpha: 0.42);
-    final border = isDark
-        ? Colors.white.withValues(alpha: 0.24)
-        : Colors.white.withValues(alpha: 0.46);
-
-    return ButtonStyle(
-      elevation: const WidgetStatePropertyAll(0),
-      shadowColor: const WidgetStatePropertyAll(Colors.transparent),
-      backgroundColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.disabled)) return disabledBg;
-        if (states.contains(WidgetState.pressed)) return pressedBg;
-        return defaultBg;
-      }),
-      foregroundColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.disabled)) return disabledFg;
-        return foreground;
-      }),
-      side: WidgetStateProperty.resolveWith((states) {
-        if (!outlined) {
-          return BorderSide(color: border);
-        }
-        if (states.contains(WidgetState.disabled)) {
-          return BorderSide(color: border.withValues(alpha: 0.4));
-        }
-        if (states.contains(WidgetState.pressed)) {
-          return BorderSide(color: border.withValues(alpha: 0.95));
-        }
-        return BorderSide(color: border);
-      }),
-      shape: WidgetStatePropertyAll(
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      ),
-      padding: const WidgetStatePropertyAll(
-        EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      ),
-      overlayColor: WidgetStatePropertyAll(
-        isDark
-            ? Colors.white.withValues(alpha: 0.08)
-            : Colors.black.withValues(alpha: 0.05),
-      ),
-      textStyle: const WidgetStatePropertyAll(
-        TextStyle(fontWeight: FontWeight.w600, letterSpacing: 0.1),
-      ),
-    );
-  }
-
-  ButtonStyle _glassTextButtonStyle({required bool isDark}) {
-    final fg = isDark ? Colors.white : const Color(0xFF2A2144);
-    return ButtonStyle(
-      foregroundColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.disabled)) {
-          return fg.withValues(alpha: 0.42);
-        }
-        return fg;
-      }),
-      textStyle: const WidgetStatePropertyAll(
-        TextStyle(fontWeight: FontWeight.w600),
-      ),
-      overlayColor: WidgetStatePropertyAll(
-        isDark
-            ? Colors.white.withValues(alpha: 0.08)
-            : Colors.black.withValues(alpha: 0.05),
-      ),
+      textTheme: GoogleFonts.lexendTextTheme(base.textTheme),
     );
   }
 }
@@ -405,11 +209,20 @@ class _StartupGateState extends State<StartupGate> {
   ) async {
     try {
       await AuthService.instance.getConnectedUserIds(authToken: token);
+      if (!await _isCurrent(token)) return;
       await RealtimeNotifications.instance.ensureConnected(token: token);
-    } catch (_) {
+    } on LoginRefused {
+      if (!await _isCurrent(token)) return;
       await _clearStoredSession(prefs);
+      await PushNotificationsService.instance.forgetAccount(token);
+    } catch (_) {
+      // Offline, or the server is waking up: the login is still good.
     }
   }
+
+  /// False once they logged out or switched accounts while the server answered.
+  Future<bool> _isCurrent(String token) async =>
+      await SessionStore.instance.readToken() == token;
 
   Future<void> _clearStoredSession(SharedPreferences prefs) async {
     await SessionStore.instance.clearSession();
@@ -428,18 +241,11 @@ class _StartupGateState extends State<StartupGate> {
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return Scaffold(
-            body: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    context.mdScaffold,
-                    context.mdSecondarySurface.withValues(alpha: 0.55),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
+            body: Center(
+              child: Semantics(
+                label: 'Loading',
+                child: const Drawing(asset: 'assets/love.png', size: 96),
               ),
-              child: const Center(child: CircularProgressIndicator()),
             ),
           );
         }
@@ -455,13 +261,13 @@ class _StartupGateState extends State<StartupGate> {
                     const Icon(Icons.error_outline, size: 40),
                     const SizedBox(height: 12),
                     Text(
-                      'Unable to restore your session.',
+                      'Your account could not be opened.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Please log in again.',
+                      'Log in again to go on.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),

@@ -37,7 +37,7 @@ router.get('/', auth, async (req, res) => {
       filter.isRead = false;
     }
 
-    const [rows, total, unreadCount] = await Promise.all([
+    const [rows, total, unreadCount, unreadMessages] = await Promise.all([
       NotificationHistory.find(filter)
         .sort({ createdAt: -1 })
         .skip(offset)
@@ -45,12 +45,18 @@ router.get('/', auth, async (req, res) => {
         .lean(),
       NotificationHistory.countDocuments(filter),
       NotificationHistory.countDocuments({ recipient: req.userId, isRead: false }),
+      NotificationHistory.countDocuments({
+        recipient: req.userId,
+        isRead: false,
+        type: 'friend_message',
+      }),
     ]);
 
     res.json({
       items: rows.map(serialize),
       total,
       unreadCount,
+      unreadMessages,
       limit,
       offset,
       hasMore: offset + rows.length < total,
@@ -85,10 +91,24 @@ router.post('/:id/read', auth, notificationWriteLimiter, async (req, res) => {
   }
 });
 
+// With a friendshipId, only that chat's messages count as read.
 router.post('/read-all', auth, notificationWriteLimiter, async (req, res) => {
+  const friendshipId = req.body?.friendshipId;
+  if (
+    friendshipId !== undefined
+    && (typeof friendshipId !== 'string' || !mongoose.Types.ObjectId.isValid(friendshipId))
+  ) {
+    return res.status(400).json({ error: 'Invalid friendship id' });
+  }
+
   try {
+    const filter = { recipient: req.userId, isRead: false };
+    if (friendshipId) {
+      filter.type = 'friend_message';
+      filter['payload.friendshipId'] = friendshipId;
+    }
     const result = await NotificationHistory.updateMany(
-      { recipient: req.userId, isRead: false },
+      filter,
       { $set: { isRead: true, readAt: new Date() } },
     );
 

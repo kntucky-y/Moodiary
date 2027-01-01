@@ -1,8 +1,8 @@
 part of 'login_screen.dart';
 
-/// The login and sign-up form from 1024px, beside what Moodiary is.
-class _LoginLaptop extends StatelessWidget {
-  const _LoginLaptop({required this.login});
+/// The login and sign-up form.
+class _LoginForm extends StatelessWidget {
+  const _LoginForm({required this.login});
 
   final _LoginScreenState login;
 
@@ -19,9 +19,17 @@ class _LoginLaptop extends StatelessWidget {
     return WelcomeFrame(
       title: isLogin ? 'Welcome back' : 'Create your account',
       children: [
+        if (kDemoMode && isLogin) ...[
+          DemoAccountCard(onUse: login._useDemoAccount, busy: login._isLoading),
+          const SizedBox(height: 24),
+        ],
         if (kGoogleSignIn) ...[
           Center(
-            child: GoogleButton(width: 400, onToken: login._signInWithGoogle),
+            child: GoogleButton(
+              // The form's width inside its card and page padding.
+              width: min(MediaQuery.sizeOf(context).width - 72, 400),
+              onToken: login._signInWithGoogle,
+            ),
           ),
           const SizedBox(height: 16),
           Text('or use your email', textAlign: TextAlign.center, style: muted),

@@ -15,7 +15,11 @@ void main() {
       expect(find.text('2-day streak'), findsOneWidget);
       expect(lit(tester), isFalse);
 
-      await tester.ensureVisible(find.text('Good'));
+      // In the middle, clear of the glass header.
+      await Scrollable.ensureVisible(
+        tester.element(find.text('Good')),
+        alignment: 0.5,
+      );
       await settle(tester);
       moodLoggedToday = true; // What the server says from now on.
       addTearDown(() => moodLoggedToday = false);

@@ -5,20 +5,39 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../laptop/laptop_nav.dart';
 import '../../laptop/laptop_page.dart';
+import '../../laptop/laptop_split.dart';
+import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/push_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
 import '../../services/theme_controller.dart';
+import '../../theme/moodiary_colors.dart';
+import '../../utils/avatar_utils.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../utils/transitions.dart';
 import '../../utils/user_cache.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/google_button.dart';
 import '../app_shell.dart';
 import '../onboarding/onboarding_screen.dart';
 
+enum AccountSection {
+  password('Password and security'),
+  people('Blocked and muted people'),
+  delete('Delete account');
+
+  const AccountSection(this.title);
+
+  final String title;
+}
+
+/// One part of the account at a time, opened from Settings.
 class AccountManagementScreen extends StatefulWidget implements LaptopWidePage {
-  const AccountManagementScreen({super.key});
+  const AccountManagementScreen({super.key, required this.section});
+
+  final AccountSection section;
 
   @override
   State<AccountManagementScreen> createState() =>
@@ -38,9 +57,6 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
   final _confirmPasswordController = TextEditingController();
 
   bool _isChangingPassword = false;
-  bool _showCurrentPassword = false;
-  bool _showNewPassword = false;
-  bool _showConfirmPassword = false;
 
   @override
   void initState() {
@@ -53,7 +69,7 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
     _authToken = await SessionStore.instance.readToken() ?? '';
     if (!mounted) return;
     setState(() => _isReady = true);
-    await _loadSafetyLists();
+    if (widget.section == AccountSection.people) await _loadSafetyLists();
   }
 
   Future<void> _loadSafetyLists() async {
@@ -77,7 +93,10 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      _showError('Could not load blocked/muted users: $e');
+      showProblem(
+        plainReason(e, 'Could not load these lists.'),
+        retry: _loadSafetyLists,
+      );
     } finally {
       if (mounted) setState(() => _loadingSafetyLists = false);
     }
@@ -92,9 +111,9 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
         targetUserId: targetUserId,
       );
       await _loadSafetyLists();
-      _showSuccess('User unblocked');
+      showDone('Unblocked.');
     } catch (e) {
-      _showError('Could not unblock user: $e');
+      showProblem(plainReason(e, 'Could not unblock them. Please try again.'));
     }
   }
 
@@ -107,31 +126,31 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
         targetUserId: targetUserId,
       );
       await _loadSafetyLists();
-      _showSuccess('User unmuted');
+      showDone('Unmuted.');
     } catch (e) {
-      _showError('Could not unmute user: $e');
+      showProblem(plainReason(e, 'Could not unmute them. Please try again.'));
     }
   }
 
   Future<void> _changePassword() async {
     // Validation
     if (_currentPasswordController.text.isEmpty) {
-      _showError('Current password is required');
+      showProblem('Enter your current password.');
       return;
     }
 
     if (_newPasswordController.text.isEmpty) {
-      _showError('New password is required');
+      showProblem('Enter a new password.');
       return;
     }
 
     if (_newPasswordController.text.length < 8) {
-      _showError('Password must be at least 8 characters long');
+      showProblem('The new password needs at least 8 characters.');
       return;
     }
 
     if (_newPasswordController.text != _confirmPasswordController.text) {
-      _showError('Passwords do not match');
+      showProblem('The new passwords do not match.');
       return;
     }
 
@@ -148,7 +167,7 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
       );
 
       if (mounted) {
-        _showSuccess('Password changed successfully');
+        showDone('Password changed.');
         _currentPasswordController.clear();
         _newPasswordController.clear();
         _confirmPasswordController.clear();
@@ -158,7 +177,9 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
       if (newToken != null) await _continueWithToken(newToken);
     } catch (e) {
       if (mounted) {
-        _showError('Error: $e');
+        showProblem(
+          plainReason(e, 'Could not change your password. Please try again.'),
+        );
       }
     } finally {
       if (mounted) {
@@ -201,12 +222,12 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
 
   Future<void> _deleteAccount() async {
     if (!mounted) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showGlassDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Account'),
+        title: const Text('Delete your account?'),
         content: const Text(
-          'This action cannot be undone. All your data will be permanently deleted.',
+          'Everything in it is deleted for good. This cannot be undone.',
         ),
         actions: [
           TextButton(
@@ -215,7 +236,7 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(foregroundColor: context.mdDanger),
             child: const Text('Delete'),
           ),
         ],
@@ -225,7 +246,7 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
     if (!mounted) return;
     if (confirmed != true) return;
 
-    final proof = await showDialog<_DeleteProof>(
+    final proof = await showGlassDialog<_DeleteProof>(
       context: context,
       builder: (context) => _PasswordConfirmDialog(),
     );
@@ -264,21 +285,11 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
       }
     } catch (e) {
       if (mounted) {
-        _showError('Error deleting account: $e');
+        showProblem(
+          plainReason(e, 'Could not delete your account. Please try again.'),
+        );
       }
     }
-  }
-
-  void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: Colors.red),
-    );
-  }
-
-  void _showSuccess(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: Colors.green),
-    );
   }
 
   @override
@@ -290,276 +301,188 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final password = [
-      // Change Password Section
-      Text('Change Password', style: Theme.of(context).textTheme.titleLarge),
-      const SizedBox(height: 16),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Current Password
-              TextField(
-                controller: _currentPasswordController,
-                obscureText: !_showCurrentPassword,
-                decoration: InputDecoration(
-                  labelText: 'Current Password',
-                  hintText: 'Enter your current password',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _showCurrentPassword
-                          ? Icons.visibility_off
-                          : Icons.visibility,
-                    ),
-                    onPressed: () {
-                      setState(() {
-                        _showCurrentPassword = !_showCurrentPassword;
-                      });
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // New Password
-              TextField(
-                controller: _newPasswordController,
-                obscureText: !_showNewPassword,
-                decoration: InputDecoration(
-                  labelText: 'New Password',
-                  hintText: 'Enter your new password (min 8 characters)',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _showNewPassword
-                          ? Icons.visibility_off
-                          : Icons.visibility,
-                    ),
-                    onPressed: () {
-                      setState(() {
-                        _showNewPassword = !_showNewPassword;
-                      });
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // Confirm Password
-              TextField(
-                controller: _confirmPasswordController,
-                obscureText: !_showConfirmPassword,
-                decoration: InputDecoration(
-                  labelText: 'Confirm Password',
-                  hintText: 'Re-enter your new password',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _showConfirmPassword
-                          ? Icons.visibility_off
-                          : Icons.visibility,
-                    ),
-                    onPressed: () {
-                      setState(() {
-                        _showConfirmPassword = !_showConfirmPassword;
-                      });
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-
-              // Change Password Button
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: _isChangingPassword ? null : _changePassword,
-                  child: _isChangingPassword
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Change Password'),
-                ),
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) => LaptopPage(
+    title: widget.section.title,
+    actions: [
+      if (widget.section == AccountSection.people)
+        IconButton(
+          onPressed: _loadingSafetyLists ? null : _loadSafetyLists,
+          tooltip: 'Refresh',
+          icon: const Icon(Icons.refresh_rounded),
         ),
-      ),
-    ];
-    final safety = [
-      Text('Safety Controls', style: Theme.of(context).textTheme.titleLarge),
-      const SizedBox(height: 16),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    'Blocked Users',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    onPressed: _loadingSafetyLists ? null : _loadSafetyLists,
-                    tooltip: LaptopScope.of(context) ? 'Refresh' : null,
-                    icon: const Icon(Icons.refresh),
-                  ),
-                ],
-              ),
-              if (_loadingSafetyLists)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: LinearProgressIndicator(),
-                ),
-              if (_blockedUsers.isEmpty)
-                const Text('No blocked users.')
-              else
-                ..._blockedUsers.map(
-                  (user) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text((user['name'] as String?) ?? 'User'),
-                    trailing: _allowAgain('Unblock', user, _unblockUser),
-                  ),
-                ),
-              const SizedBox(height: 16),
-              Text(
-                'Muted Users',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-              if (_mutedUsers.isEmpty)
-                const Text('No muted users.')
-              else
-                ..._mutedUsers.map(
-                  (user) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text((user['name'] as String?) ?? 'User'),
-                    trailing: _allowAgain('Unmute', user, _unmuteUser),
-                  ),
-                ),
-            ],
-          ),
+    ],
+    children: switch (widget.section) {
+      AccountSection.password => [_buildPassword()],
+      AccountSection.people => [
+        _buildPeople(
+          'Blocked',
+          _blockedUsers,
+          'You have not blocked anyone.',
+          'Unblock',
+          Icons.lock_open_rounded,
+          _unblockUser,
         ),
-      ),
-    ];
-    final danger = [
-      // Danger Zone
-      Text(
-        'Danger Zone',
-        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-          color: Theme.of(context).colorScheme.error,
+        const SizedBox(height: 24),
+        _buildPeople(
+          'Muted',
+          _mutedUsers,
+          'You have not muted anyone.',
+          'Unmute',
+          Icons.volume_up_outlined,
+          _unmuteUser,
         ),
-      ),
-      const SizedBox(height: 16),
+      ],
+      AccountSection.delete => [_buildDelete()],
+    },
+  );
 
-      // Delete Account
-      Card(
-        color: Theme.of(context).colorScheme.errorContainer,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Delete Account',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.error,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Permanently delete your account and all associated data. This action cannot be undone.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onErrorContainer,
-                ),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: _deleteAccount,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.error,
-                    foregroundColor: Theme.of(context).colorScheme.onError,
-                  ),
-                  child: const Text('Delete My Account'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ];
-
-    if (LaptopScope.of(context)) {
-      Widget section(List<Widget> parts) => Column(
+  Widget _buildPassword() => LaptopCard(
+    child: AutofillGroup(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: parts,
-      );
-      return LaptopPage(
-        title: 'Account management',
         children: [
-          LaptopColumns(
-            left: [section(password)],
-            right: [section(safety), section(danger)],
+          _PasswordField(
+            controller: _currentPasswordController,
+            label: 'Current password',
+            autofillHint: AutofillHints.password,
+          ),
+          const SizedBox(height: 16),
+          _PasswordField(
+            controller: _newPasswordController,
+            label: 'New password',
+            helper: 'At least 8 characters',
+            autofillHint: AutofillHints.newPassword,
+          ),
+          const SizedBox(height: 16),
+          _PasswordField(
+            controller: _confirmPasswordController,
+            label: 'Repeat the new password',
+            autofillHint: AutofillHints.newPassword,
+          ),
+          const SizedBox(height: 24),
+          LaptopButton(
+            label: 'Change password',
+            primary: true,
+            busy: _isChangingPassword,
+            onPressed: _changePassword,
           ),
         ],
-      );
-    }
-    return Scaffold(
-      appBar: AppBar(title: const Text('Account Management'), elevation: 0),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+      ),
+    ),
+  );
+
+  Widget _buildPeople(
+    String title,
+    List<Map<String, dynamic>> people,
+    String nobody,
+    String label,
+    IconData icon,
+    Future<void> Function(String id) allowAgain,
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
+        child: LaptopHeading(title),
+      ),
+      GlassContainer(
+        padding: EdgeInsets.zero,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ...password,
-            const SizedBox(height: 32),
-            ...safety,
-            const SizedBox(height: 32),
-            ...danger,
+            if (people.isEmpty)
+              ListTile(
+                title: Text(
+                  _loadingSafetyLists ? 'Loading...' : nobody,
+                  style: laptopMuted(context),
+                ),
+              ),
+            for (final (index, user) in people.indexed) ...[
+              if (index > 0) const Divider(height: 1),
+              ListTile(
+                contentPadding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+                leading: BuddyAvatar(
+                  name: (user['name'] as String?) ?? 'User',
+                  image: avatarImageProvider(user['avatarUrl'] as String?),
+                ),
+                title: Text((user['name'] as String?) ?? 'User'),
+                trailing: IconButton(
+                  onPressed: () =>
+                      allowAgain((user['_id'] ?? user['id']).toString()),
+                  tooltip: '$label ${(user['name'] as String?) ?? 'user'}',
+                  icon: Icon(icon, size: 20),
+                ),
+              ),
+            ],
           ],
         ),
       ),
-    );
-  }
+    ],
+  );
 
-  /// Unblocks or unmutes someone.
-  Widget _allowAgain(
-    String label,
-    Map<String, dynamic> user,
-    Future<void> Function(String id) action,
-  ) {
-    void onPressed() => action((user['_id'] ?? user['id']).toString());
-    return LaptopScope.of(context)
-        ? IconButton(
-            onPressed: onPressed,
-            tooltip: '$label ${(user['name'] as String?) ?? 'user'}',
-            icon: Icon(
-              label == 'Unblock'
-                  ? Icons.lock_open_rounded
-                  : Icons.volume_up_outlined,
-              size: 20,
-            ),
-          )
-        : TextButton(onPressed: onPressed, child: Text(label));
-  }
+  Widget _buildDelete() => LaptopCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const LaptopHeading('This cannot be undone'),
+        const SizedBox(height: 8),
+        Text(
+          'Your profile, moods, journal, posts, comments and chats are '
+          'deleted for good.',
+          style: laptopMuted(context),
+        ),
+        const SizedBox(height: 24),
+        FilledButton(
+          onPressed: _deleteAccount,
+          style: FilledButton.styleFrom(
+            backgroundColor: context.mdDanger,
+            foregroundColor: context.mdScaffold,
+          ),
+          child: const Text('Delete my account'),
+        ),
+      ],
+    ),
+  );
+}
+
+/// A password that can be shown.
+class _PasswordField extends StatefulWidget {
+  const _PasswordField({
+    required this.controller,
+    required this.label,
+    required this.autofillHint,
+    this.helper,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final String autofillHint;
+  final String? helper;
+
+  @override
+  State<_PasswordField> createState() => _PasswordFieldState();
+}
+
+class _PasswordFieldState extends State<_PasswordField> {
+  bool _shown = false;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: widget.controller,
+    obscureText: !_shown,
+    autofillHints: [widget.autofillHint],
+    decoration: InputDecoration(
+      labelText: widget.label,
+      helperText: widget.helper,
+      suffixIcon: IconButton(
+        onPressed: () => setState(() => _shown = !_shown),
+        tooltip: _shown ? 'Hide password' : 'Show password',
+        icon: Icon(
+          _shown ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+          size: 20,
+        ),
+      ),
+    ),
+  );
 }
 
 typedef _DeleteProof = ({String? password, String? googleToken});
@@ -571,36 +494,20 @@ class _PasswordConfirmDialog extends StatefulWidget {
 
 class _PasswordConfirmDialogState extends State<_PasswordConfirmDialog> {
   final _passwordController = TextEditingController();
-  bool _showPassword = false;
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text(
-        kGoogleSignIn ? 'Confirm it is you' : 'Confirm Password',
+        kGoogleSignIn ? 'Confirm it is you' : 'Confirm your password',
       ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          TextField(
+          _PasswordField(
             controller: _passwordController,
-            obscureText: !_showPassword,
-            decoration: InputDecoration(
-              labelText: 'Enter your password to confirm',
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-              suffixIcon: IconButton(
-                icon: Icon(
-                  _showPassword ? Icons.visibility_off : Icons.visibility,
-                ),
-                onPressed: () {
-                  setState(() {
-                    _showPassword = !_showPassword;
-                  });
-                },
-              ),
-            ),
+            label: 'Your password',
+            autofillHint: AutofillHints.password,
           ),
           if (kGoogleSignIn) ...[
             const SizedBox(height: 16),

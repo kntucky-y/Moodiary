@@ -8,33 +8,24 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../laptop/drafts.dart';
-import '../../laptop/laptop_frame.dart';
 import '../../laptop/laptop_nav.dart';
 import '../../laptop/laptop_page.dart';
 import '../../laptop/laptop_split.dart';
 import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
-import '../../services/local_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
-import '../../services/theme_controller.dart';
 import '../../theme/moodiary_colors.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../utils/route_observer.dart';
-import '../../utils/transitions.dart';
-import '../../utils/user_cache.dart';
-import '../../widgets/app_sidebar.dart';
+import '../../widgets/backdrop.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/loading_shapes.dart';
 import '../../widgets/motion.dart';
-import '../app_shell.dart';
-import '../companion/companion_screen.dart';
-import '../journal/journal_screen.dart';
-import '../onboarding/onboarding_screen.dart';
-import '../settings/settings_screen.dart';
+import '../../widgets/phone_header.dart';
 
 part 'calendar_laptop.dart';
 
-const _kPurple = Color(0xFFA076F9);
-const _kSubtle = Color(0xFF8A8A8D);
 const _kBaseUrl = kBackendBaseUrl;
 
 // ΓöÇΓöÇΓöÇ Activity data ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
@@ -156,13 +147,6 @@ class _MoodLog {
 }
 
 // ΓöÇΓöÇΓöÇ Helpers ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
-Color _dotColor(int score) {
-  if (score >= 70) return const Color(0xFF10B981);
-  if (score >= 40) return const Color(0xFF84CC16);
-  if (score >= 20) return const Color(0xFFFACC15);
-  if (score >= 0) return const Color(0xFFF97316);
-  return const Color(0xFFEF4444);
-}
 
 String _toDateKey(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -187,13 +171,11 @@ class CalendarScreen extends StatefulWidget implements LaptopWidePage {
   final String userName;
   final int companionId;
   final String companionName;
-  final bool showTopNav;
   const CalendarScreen({
     super.key,
     required this.userName,
     required this.companionId,
     required this.companionName,
-    this.showTopNav = true,
   });
 
   @override
@@ -208,7 +190,7 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
   );
   final Map<String, _MoodLog> _logs = {};
   bool _loading = true;
-  bool _sidebarOpen = false;
+  bool _wasVisible = true;
   String? _token;
   bool _saving = false;
 
@@ -229,7 +211,9 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
       routeObserver.subscribe(this, route);
     }
     LaptopScope.of(context);
-    Visibility.of(context);
+    final visible = Visibility.of(context);
+    if (visible && !_wasVisible) _refreshLogs();
+    _wasVisible = visible;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncSheet();
     });
@@ -303,55 +287,13 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (!mounted) return;
+      setState(() => _loading = false);
+      // An empty month would look like nothing was ever logged.
+      if (_logs.isEmpty) {
+        showProblem('Could not load your moods.', retry: _refreshLogs);
+      }
     }
-  }
-
-  void _openSidebar() {
-    setState(() => _sidebarOpen = true);
-  }
-
-  void _closeSidebar() => setState(() => _sidebarOpen = false);
-
-  void _openScreen(Widget page) {
-    _closeSidebar();
-    Navigator.of(context).push(FadeSlideRoute(page: page));
-  }
-
-  void _openShellTab(MoodiaryTab tab) {
-    _closeSidebar();
-    Navigator.of(context).pushAndRemoveUntil(
-      FadeSlideRoute(
-        page: MoodiaryShell(
-          userName: widget.userName,
-          companionId: widget.companionId,
-          companionName: widget.companionName,
-          initialTab: tab,
-          initialHideTopNav: false,
-        ),
-      ),
-      (_) => false,
-    );
-  }
-
-  Future<void> _logout() async {
-    _closeSidebar();
-    final prefs = await SharedPreferences.getInstance();
-    await UserCache.clear(prefs);
-    await SessionStore.instance.clearSession();
-    await prefs.remove('user_name');
-    await prefs.remove('companion_id');
-    await prefs.remove('companion_name');
-    RealtimeNotifications.instance.disconnect();
-    await ThemeController.instance.resetToDefault();
-    await LocalNotificationsService.instance.cancelAllScheduled();
-    if (!mounted) return;
-    unawaited(
-      Navigator.of(context).pushAndRemoveUntil(
-        FadeSlideRoute(page: const OnboardingScreen()),
-        (_) => false,
-      ),
-    );
   }
 
   /// Answers false when the server did not take it.
@@ -451,19 +393,17 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
     Drafts.mood = _draftFor(open.day);
   }
 
-  void _openLogModal(MoodDraft draft) {
+  void _openDaySheet(MoodDraft draft) {
     Drafts.mood = draft;
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: context.mdOverlayBarrier,
       builder: (sheetContext) {
         _sheet = ModalRoute.of(sheetContext);
-        return _LogModal(
-          draft: draft,
-          onSave: (moodLevel, activities) =>
-              _saveLog(_toDateKey(draft.day), moodLevel, activities),
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+          ),
+          child: _DayPanel(page: this, open: draft),
         );
       },
     ).whenComplete(() {
@@ -485,7 +425,7 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
     }
     final draft = Drafts.mood;
     if (sheet != null || draft == null || !draft.unsaved) return;
-    if (Visibility.of(context)) _openLogModal(draft);
+    if (Visibility.of(context)) _openDaySheet(draft);
   }
 
   Future<void> _chooseDay(DateTime day) async {
@@ -499,18 +439,22 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
     setState(() => Drafts.mood = _draftFor(day));
   }
 
-  void _changeDraft(VoidCallback change) => setState(change);
+  static const _noMood = 'Choose a mood first.';
+
+  void _changeDraft(VoidCallback change) {
+    setState(change);
+    if (Drafts.mood?.level != 0) {
+      InAppNotifications.instance.closeProblem(_noMood);
+    }
+  }
 
   void _showMonth(DateTime month) => setState(() => _displayMonth = month);
 
   Future<bool> _saveDraft() async {
     final draft = Drafts.mood;
     if (draft == null || _saving) return false;
-    final messenger = ScaffoldMessenger.of(context);
     if (draft.level == 0) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Choose a mood first.')),
-      );
+      showProblem(_noMood);
       return false;
     }
     final key = _toDateKey(draft.day);
@@ -521,19 +465,18 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
     _saving = false;
     if (saved) {
       draft.markSaved(sent);
+      if (DateUtils.isSameDay(draft.day, DateTime.now())) {
+        todayMood.value = sent.$1 - 1;
+      }
     } else {
       before == null ? _logs.remove(key) : _logs[key] = before;
       await _writeCache(await SharedPreferences.getInstance());
     }
     if (!mounted) return saved;
     setState(() {});
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          saved ? 'Mood saved.' : 'Could not save your mood. Please try again.',
-        ),
-      ),
-    );
+    saved
+        ? showDone('Mood saved.')
+        : showProblem('Could not save your mood. Please try again.');
     return saved;
   }
 
@@ -547,310 +490,45 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
     return result;
   }
 
-  String get _formattedDate {
-    final now = DateTime.now();
-    return '${now.year}/${now.month.toString().padLeft(2, '0')}/${now.day.toString().padLeft(2, '0')}';
-  }
-
   @override
   Widget build(BuildContext context) {
     if (LaptopScope.of(context)) return _CalendarLaptop(page: this);
     return Scaffold(
-      backgroundColor: context.mdScaffold,
-      body: Stack(
-        children: [
-          Column(
-            children: [
-              if (widget.showTopNav)
-                _buildHeader()
-              else
-                SizedBox(height: MediaQuery.of(context).padding.top + 8),
-              Expanded(
-                child: GlassContainer(
-                  blurSigma: context.mdGlassBlurMedium,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(40),
-                  ),
-                  backgroundColor: context.mdGlassSurface,
-                  borderColor: context.mdGlassBorder,
-                  padding: EdgeInsets.zero,
-                  child: _loading
-                      ? const Center(
-                          child: CircularProgressIndicator(color: _kPurple),
-                        )
-                      : SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _buildCalendar(),
-                              const SizedBox(height: 28),
-                              _buildTrendChart(),
-                              const SizedBox(height: 12),
-                            ],
-                          ),
-                        ),
-                ),
-              ),
-            ],
-          ),
-          if (_sidebarOpen)
-            GestureDetector(
-              onTap: _closeSidebar,
-              child: Container(color: context.mdOverlayBarrier),
-            ),
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-            left: _sidebarOpen ? 0 : -280,
-            top: 0,
-            bottom: 0,
-            width: 260,
-            child: AppSidebar(
-              userName: widget.userName,
-              activeSection: SidebarSection.calendar,
-              onClose: _closeSidebar,
-              onNavigateHome: () => _openShellTab(MoodiaryTab.home),
-              onNavigateUserProfile: () => _openShellTab(MoodiaryTab.profile),
-              onNavigateCalendar: _closeSidebar,
-              onNavigateJournal: () => _openScreen(
-                JournalScreen(
-                  userName: widget.userName,
-                  companionId: widget.companionId,
-                  companionName: widget.companionName,
-                ),
-              ),
-              onNavigateFriends: () => _openShellTab(MoodiaryTab.buddies),
-              onNavigateForums: () => _openShellTab(MoodiaryTab.forums),
-              onNavigateResources: () => _openShellTab(MoodiaryTab.resources),
-              onNavigateSettings: () =>
-                  _openScreen(SettingsScreen(userName: widget.userName)),
-              onChangeCompanion: () =>
-                  _openScreen(CompanionScreen(userName: widget.userName)),
-              onLogout: () {
-                _closeSidebar();
-                _logout();
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ΓöÇΓöÇ Header ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
-  Widget _buildHeader() {
-    final primaryText = context.mdPrimaryText;
-    final secondaryText = context.mdSecondaryText;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                PhoneOnly(
-                  child: GestureDetector(
-                    onTap: _openSidebar,
-                    child: Icon(Icons.menu, color: primaryText, size: 24),
-                  ),
-                ),
-                Text(
-                  _formattedDate,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: primaryText,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(width: 24),
-              ],
-            ),
-            const SizedBox(height: 12),
-            RichText(
-              text: TextSpan(
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: primaryText,
-                ),
-                children: const [
-                  TextSpan(text: 'M'),
-                  TextSpan(
-                    text: 'oo',
-                    style: TextStyle(color: Color(0xFF60A5FA)),
-                  ),
-                  TextSpan(text: 'd '),
-                  TextSpan(
-                    text: 'Calendar',
-                    style: TextStyle(
-                      color: _kPurple,
-                      fontStyle: FontStyle.italic,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Log your moods and activities daily.',
-              style: TextStyle(color: secondaryText, fontSize: 14),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ΓöÇΓöÇ Calendar ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
-  Widget _buildCalendar() {
-    final primaryText = context.mdPrimaryText;
-    final secondaryText = context.mdSecondaryText;
-    final year = _displayMonth.year;
-    final month = _displayMonth.month;
-    final firstDay = DateTime(year, month, 1);
-    final daysInMonth = DateTime(year, month + 1, 0).day;
-    final firstWeekday = firstDay.weekday % 7; // Sun=0
-
-    final today = DateTime.now();
-    final todayKey = _toDateKey(today);
-
-    const weekDays = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-
-    return Column(
-      children: [
-        // Month navigation
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            IconButton(
-              icon: Icon(Icons.chevron_left, color: primaryText),
-              onPressed: () =>
-                  setState(() => _displayMonth = DateTime(year, month - 1)),
-            ),
-            Text(
-              '${_monthNames[month - 1]} $year',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-                color: primaryText,
-              ),
-            ),
-            IconButton(
-              icon: Icon(Icons.chevron_right, color: primaryText),
-              onPressed: () =>
-                  setState(() => _displayMonth = DateTime(year, month + 1)),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        // Weekday headers
-        Row(
-          children: weekDays
-              .map(
-                (d) => Expanded(
-                  child: Center(
-                    child: Text(
-                      d,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: _kSubtle,
-                      ),
-                    ),
-                  ),
-                ),
-              )
-              .toList(),
-        ),
-        const SizedBox(height: 8),
-        // Days grid
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 7,
-            childAspectRatio: 0.85,
-            crossAxisSpacing: 2,
-            mainAxisSpacing: 2,
-          ),
-          itemCount: firstWeekday + daysInMonth,
-          itemBuilder: (_, i) {
-            if (i < firstWeekday) return const SizedBox();
-            final day = i - firstWeekday + 1;
-            final date = DateTime(year, month, day);
-            final key = _toDateKey(date);
-            final log = _logs[key];
-            final isToday = key == todayKey;
-            final isFuture = date.isAfter(today);
-
-            return GestureDetector(
-              onTap: isFuture ? null : () => _openLogModal(_draftFor(date)),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: isToday ? _kPurple : Colors.transparent,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Center(
-                      child: Text(
-                        '$day',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: isToday
-                              ? FontWeight.bold
-                              : FontWeight.normal,
-                          color: isToday
-                              ? Colors.white
-                              : isFuture
-                              ? secondaryText.withValues(alpha: 0.6)
-                              : primaryText,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  SizedBox(
-                    height: 7,
-                    child: log != null
-                        ? Center(
-                            child: Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: _dotColor(log.score),
-                                shape: BoxShape.circle,
-                              ),
+      extendBodyBehindAppBar: true,
+      appBar: const PhoneHeader(title: 'Calendar'),
+      body: Builder(
+        builder: (context) => _loading
+            ? LoadingShapes(padding: phonePagePadding(context))
+            : SingleChildScrollView(
+                padding: phonePagePadding(context),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 16,
+                  children: [
+                    Reveal(
+                      id: 'phone-month',
+                      child: GlassContainer(
+                        padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+                        child: Column(
+                          spacing: 16,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(left: 4),
+                              child: _MonthBar(page: this),
                             ),
-                          )
-                        : null,
-                  ),
-                ],
+                            _MonthOfFaces(page: this),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Reveal(
+                      id: 'phone-trend',
+                      child: _TrendCard(page: this),
+                    ),
+                  ],
+                ),
               ),
-            );
-          },
-        ),
-        const SizedBox(height: 16),
-        // Legend
-        const Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 12,
-          runSpacing: 6,
-          children: [
-            _LegendDot(color: Color(0xFF10B981), label: 'High'),
-            _LegendDot(color: Color(0xFF84CC16), label: 'Good'),
-            _LegendDot(color: Color(0xFFFACC15), label: 'Moderate'),
-            _LegendDot(color: Color(0xFFF97316), label: 'Low'),
-            _LegendDot(color: Color(0xFFEF4444), label: 'Very Low'),
-          ],
-        ),
-      ],
+      ),
     );
   }
 
@@ -879,7 +557,7 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
         drawVerticalLine: false,
         horizontalInterval: lineEvery,
         getDrawingHorizontalLine: (_) =>
-            FlLine(color: context.mdInputBorder, strokeWidth: 1),
+            FlLine(color: context.mdLine, strokeWidth: 1),
       ),
       titlesData: FlTitlesData(
         leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
@@ -928,499 +606,21 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
               .map((e) => FlSpot(e.key.toDouble(), e.value.score.toDouble()))
               .toList(),
           isCurved: true,
-          color: _kPurple,
+          color: context.mdAccentText,
           barWidth: 3,
           dotData: FlDotData(
-            getDotPainter: (_, _, _, _) =>
-                FlDotCirclePainter(radius: 4, color: _kPurple, strokeWidth: 0),
+            getDotPainter: (_, _, _, _) => FlDotCirclePainter(
+              radius: 4,
+              color: context.mdAccentText,
+              strokeWidth: 0,
+            ),
           ),
           belowBarData: BarAreaData(
             show: true,
-            color: _kPurple.withValues(alpha: 0.08),
+            color: context.mdAccentText.withValues(alpha: 0.08),
           ),
         ),
       ],
-    );
-  }
-
-  // ΓöÇΓöÇ Trend Chart ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
-  Widget _buildTrendChart() {
-    final primaryText = context.mdPrimaryText;
-    final trendLogs = _trendLogs;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Mood Trend',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
-            color: primaryText,
-          ),
-        ),
-        const SizedBox(height: 12),
-        GlassContainer(
-          blurSigma: context.mdGlassBlurMedium,
-          borderRadius: BorderRadius.circular(20),
-          backgroundColor: context.mdGlassSurfaceStrong,
-          borderColor: context.mdGlassBorder,
-          padding: const EdgeInsets.fromLTRB(12, 16, 16, 8),
-          child: trendLogs.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(
-                    child: Text(
-                      'No mood logs yet.\nTap a date to start!',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: _kSubtle, fontSize: 14),
-                    ),
-                  ),
-                )
-              : SizedBox(
-                  height: 160,
-                  child: LineChart(_trendData(trendLogs, _kSubtle, 3)),
-                ),
-        ),
-      ],
-    );
-  }
-}
-
-// ΓöÇΓöÇΓöÇ Legend dot ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
-class _LegendDot extends StatelessWidget {
-  final Color color;
-  final String label;
-  const _LegendDot({required this.color, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 4),
-        Text(label, style: const TextStyle(fontSize: 11, color: _kSubtle)),
-      ],
-    );
-  }
-}
-
-// ΓöÇΓöÇΓöÇ Log Modal ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
-class _LogModal extends StatefulWidget {
-  final MoodDraft draft;
-  final Function(int moodLevel, List<String> activities) onSave;
-  const _LogModal({required this.draft, required this.onSave});
-
-  @override
-  State<_LogModal> createState() => _LogModalState();
-}
-
-class _LogModalState extends State<_LogModal> {
-  int get _moodLevel => widget.draft.level;
-  Set<String> get _selectedActivities => widget.draft.activities;
-  bool _showAll = false;
-  final TextEditingController _searchCtrl = TextEditingController();
-  String _searchQuery = '';
-
-  @override
-  void dispose() {
-    _searchCtrl.dispose();
-    super.dispose();
-  }
-
-  int get _score => _scoreOf(widget.draft);
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.88,
-      child: GlassContainer(
-        blurSigma: context.mdGlassBlurMedium,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        backgroundColor: context.mdGlassSurfaceStrong,
-        borderColor: context.mdGlassBorder,
-        padding: EdgeInsets.zero,
-        child: Column(
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: context.mdInputBorder,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            Expanded(child: _showAll ? _buildAllView() : _buildMainView()),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMainView() {
-    final primaryText = context.mdPrimaryText;
-    final secondaryText = context.mdSecondaryText;
-    final day = widget.draft.day;
-    final monthName = _monthNames[day.month - 1];
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: Text(
-              'Log for $monthName ${day.day}',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: primaryText,
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'How are you today?',
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 15,
-              color: primaryText,
-            ),
-          ),
-          const SizedBox(height: 12),
-          // Mood emoji row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: List.generate(5, (i) {
-              final selected = _moodLevel == i + 1;
-              return TapScale(
-                scale: 0.9,
-                onTap: () => setState(() => widget.draft.level = i + 1),
-                child: AnimatedScale(
-                  scale: selected ? 1.15 : 1.0,
-                  duration: DataSaverMode.gateDuration(
-                    normal: const Duration(milliseconds: 200),
-                  ),
-                  child: Column(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: selected ? _kPurple : Colors.transparent,
-                            width: 2,
-                          ),
-                          borderRadius: BorderRadius.circular(50),
-                          color: selected
-                              ? const Color(0xFFF3E8FF)
-                              : Colors.transparent,
-                        ),
-                        child: Image.asset(
-                          _moodAssets[i],
-                          width: 44,
-                          height: 44,
-                          errorBuilder: (context, error, stackTrace) =>
-                              const Icon(
-                                Icons.sentiment_neutral,
-                                size: 44,
-                                color: _kSubtle,
-                              ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _moodLabels[i],
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: selected ? _kPurple : _kSubtle,
-                          fontWeight: selected
-                              ? FontWeight.bold
-                              : FontWeight.normal,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'What did you do today?',
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 15,
-              color: primaryText,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ..._commonActivityNames.map((name) {
-                final sel = _selectedActivities.contains(name);
-                return _ActivityChip(
-                  name: name,
-                  selected: sel,
-                  onTap: () => setState(() {
-                    if (sel) {
-                      _selectedActivities.remove(name);
-                    } else {
-                      _selectedActivities.add(name);
-                    }
-                  }),
-                );
-              }),
-              _ActivityChip(
-                name: '+ More',
-                selected: false,
-                isMoreButton: true,
-                onTap: () => setState(() => _showAll = true),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                "Today's mood score:",
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
-                  color: primaryText,
-                ),
-              ),
-              Text(
-                '$_score',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                  color: _kPurple,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: LinearProgressIndicator(
-              value: (_score / 60).clamp(0.0, 1.0),
-              minHeight: 12,
-              backgroundColor: context.mdSecondarySurface,
-              valueColor: AlwaysStoppedAnimation<Color>(_scoreBarColor(_score)),
-            ),
-          ),
-          const SizedBox(height: 28),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(50),
-                    ),
-                    side: BorderSide(color: context.mdInputBorder),
-                  ),
-                  child: Text('Cancel', style: TextStyle(color: secondaryText)),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: _moodLevel == 0
-                      ? null
-                      : () {
-                          widget.onSave(
-                            _moodLevel,
-                            _selectedActivities.toList(),
-                          );
-                          Navigator.of(context).pop();
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _kPurple,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(50),
-                    ),
-                    disabledBackgroundColor: const Color(0xFFDDD6FE),
-                  ),
-                  child: const Text(
-                    'Save',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAllView() {
-    final primaryText = context.mdPrimaryText;
-    final Map<String, List<_Activity>> categories = {};
-    for (final a in _allActivitiesMatching(_searchQuery)) {
-      categories.putIfAbsent(a.category, () => []).add(a);
-    }
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'All Activities',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: primaryText,
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: () => setState(() {
-                  _showAll = false;
-                  _searchQuery = '';
-                  _searchCtrl.clear();
-                }),
-                child: const Text(
-                  'Done',
-                  style: TextStyle(
-                    color: _kPurple,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: TextField(
-            controller: _searchCtrl,
-            onChanged: (v) => setState(() => _searchQuery = v),
-            decoration: InputDecoration(
-              hintText: 'Search activities...',
-              prefixIcon: const Icon(Icons.search, color: _kSubtle),
-              filled: true,
-              fillColor: context.mdInputFill,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                vertical: 10,
-                horizontal: 16,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: categories.entries.map((entry) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        entry.key,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          color: _kSubtle,
-                        ),
-                      ),
-                    ),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: entry.value.map((a) {
-                        final sel = _selectedActivities.contains(a.name);
-                        return _ActivityChip(
-                          name: a.name,
-                          selected: sel,
-                          onTap: () => setState(() {
-                            if (sel) {
-                              _selectedActivities.remove(a.name);
-                            } else {
-                              _selectedActivities.add(a.name);
-                            }
-                          }),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                );
-              }).toList(),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// ΓöÇΓöÇΓöÇ Activity chip ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
-class _ActivityChip extends StatelessWidget {
-  final String name;
-  final bool selected;
-  final VoidCallback onTap;
-  final bool isMoreButton;
-  const _ActivityChip({
-    required this.name,
-    required this.selected,
-    required this.onTap,
-    this.isMoreButton = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final primaryText = context.mdPrimaryText;
-    final secondaryText = context.mdSecondaryText;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected
-              ? _kPurple
-              : isMoreButton
-              ? context.mdInputBorder
-              : context.mdSecondarySurface,
-          borderRadius: BorderRadius.circular(50),
-        ),
-        child: Text(
-          name,
-          style: TextStyle(
-            fontSize: 13,
-            color: selected
-                ? Colors.white
-                : isMoreButton
-                ? secondaryText
-                : primaryText,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-          ),
-        ),
-      ),
     );
   }
 }

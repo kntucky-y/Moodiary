@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -52,8 +53,28 @@ Map<String, Object?> _saveTask(Map<String, dynamic> task) {
   return _today();
 }
 
+const _friendRequest = {
+  'type': 'friend_request',
+  'payload': {'message': 'Mika wants to be your buddy'},
+};
+
+/// The one notification waiting on the server.
+Map<String, Object?> notification = _friendRequest;
+
+/// How many messages from buddies are unread.
+int unreadMessages = 0;
+
 /// Makes every message, comment and entry fail to send.
 bool sendingFails = false;
+
+/// Makes the server answer every request for data with an error.
+bool loadingFails = false;
+
+/// Makes the server refuse the login, as after a password change.
+bool loginRefused = false;
+
+/// Keeps the list of friends waiting until this completes.
+Completer<void>? friendsHeld;
 
 /// What the app sent, as "METHOD path body".
 final List<String> sent = [];
@@ -75,9 +96,13 @@ Map<String, Object?> _post(String id, String title, {bool details = false}) => {
 
 /// Answers the app's requests with a made-up person's data.
 MockClient fakeServer() => MockClient((request) async {
+  if (request.url.path == '/api/friends') await friendsHeld?.future;
+  if (loginRefused) return http.Response('{}', 401);
   if (request.method != 'GET') {
     sent.add('${request.method} ${request.url.path} ${request.body}');
     if (sendingFails) return http.Response('{}', 500);
+  } else if (loadingFails) {
+    return http.Response('{}', 500);
   }
   final body = switch (request.url.path) {
     '/api/moods' when request.method == 'GET' =>
@@ -134,13 +159,13 @@ MockClient fakeServer() => MockClient((request) async {
       'items': [
         {
           'id': 'n1',
-          'type': 'friend_request',
           'isRead': false,
-          'payload': {'message': 'Mika wants to be your buddy'},
+          ...notification,
           'createdAt': DateTime.now().toIso8601String(),
         },
       ],
       'unreadCount': 1,
+      'unreadMessages': unreadMessages,
       'hasMore': false,
     },
     final path when path.startsWith('/api/users/profile/') => {
@@ -354,19 +379,14 @@ void testLaptop(
     _mockDevice(tester);
     _newPerson = newPerson;
     sendingFails = false;
+    loadingFails = false;
+    loginRefused = false;
+    friendsHeld = null;
+    notification = _friendRequest;
+    unreadMessages = 0;
     finishedToday.clear();
     sent.clear();
-    // Settings' phone cards set off this debug-only note, today as well.
-    final report = FlutterError.onError;
-    FlutterError.onError = (details) {
-      if ('${details.exception}'.startsWith('ListTile background')) return;
-      report?.call(details);
-    };
-    try {
-      await http.runWithClient(() => body(tester), fakeServer);
-    } finally {
-      FlutterError.onError = report;
-    }
+    await http.runWithClient(() => body(tester), fakeServer);
     // Close pages, and with them their timers.
     await tester.pumpWidget(const SizedBox.shrink());
     RealtimeNotifications.instance.disconnect();

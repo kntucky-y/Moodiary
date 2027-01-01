@@ -1677,11 +1677,15 @@ class DemoBackend {
       if (recipient == null) return;
       if (_ids(recipient, 'blockedUsers').contains(requesterId)) return;
       request['status'] = 'accepted';
-      _upsertFriendship(requesterId, recipient['_id'] as String);
+      final friendship = _upsertFriendship(
+        requesterId,
+        recipient['_id'] as String,
+      );
       _notify(
         [requesterId],
         {
-          'type': 'friend_request',
+          'type': 'friend_accepted',
+          'friendshipId': friendship['_id'],
           'title': 'Friend request accepted',
           'message': '${recipient['name']} accepted your friend request',
           'from': {'id': recipient['_id'], 'name': recipient['name']},
@@ -1698,6 +1702,23 @@ class DemoBackend {
     return request;
   }
 
+  /// An answered or cancelled request is no longer news.
+  void _readRequestNews(Json request) {
+    for (final news in _store.where(
+      Col.notifications,
+      (n) =>
+          n['recipient'] == request['recipient'] &&
+          n['type'] == 'friend_request' &&
+          ((n['payload'] as Map?)?['from'] as Map?)?['id'] ==
+              request['requester'] &&
+          n['isRead'] != true,
+    )) {
+      news
+        ..['isRead'] = true
+        ..['readAt'] = isoNow();
+    }
+  }
+
   Object _acceptRequest(DemoRequest req) {
     final request = _pendingRequest(req);
     if (request['status'] != 'pending') {
@@ -1707,6 +1728,7 @@ class DemoBackend {
       throw const DemoHttpError(403, 'You cannot accept this request');
     }
     request['status'] = 'accepted';
+    _readRequestNews(request);
     final a = _str(request['requester']);
     final b = _str(request['recipient']);
     final friendship = _upsertFriendship(a, b);
@@ -1727,6 +1749,7 @@ class DemoBackend {
       throw const DemoHttpError(403, 'You cannot update this request');
     }
     _store.removeWhere(Col.friendRequests, (r) => identical(r, request));
+    _readRequestNews(request);
     return {'status': 'removed'};
   }
 
@@ -2157,6 +2180,9 @@ class DemoBackend {
       'items': page.map(_serializeNotification).toList(),
       'total': filtered.length,
       'unreadCount': mine.where((n) => n['isRead'] != true).length,
+      'unreadMessages': mine
+          .where((n) => n['isRead'] != true && n['type'] == 'friend_message')
+          .length,
       'limit': limit,
       'offset': offset,
       'hasMore': offset + page.length < filtered.length,
@@ -2184,11 +2210,21 @@ class DemoBackend {
   }
 
   Object _readAllNotifications(DemoRequest req) {
+    final friendshipId = req.body['friendshipId'];
+    if (friendshipId != null && !_isObjectId(_str(friendshipId))) {
+      throw const DemoHttpError(400, 'Invalid friendship id');
+    }
+    bool inChat(Json n) =>
+        n['type'] == 'friend_message' &&
+        (n['payload'] as Map?)?['friendshipId'] == friendshipId;
     var updated = 0;
     final now = isoNow();
     for (final doc in _store.where(
       Col.notifications,
-      (n) => n['recipient'] == req.userId && n['isRead'] != true,
+      (n) =>
+          n['recipient'] == req.userId &&
+          n['isRead'] != true &&
+          (friendshipId == null || inChat(n)),
     )) {
       doc
         ..['isRead'] = true

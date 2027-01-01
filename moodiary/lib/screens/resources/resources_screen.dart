@@ -9,49 +9,40 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../laptop/laptop_frame.dart';
 import '../../laptop/laptop_nav.dart';
 import '../../laptop/laptop_page.dart';
 import '../../laptop/laptop_split.dart';
 import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
-import '../../services/local_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
-import '../../services/theme_controller.dart';
 import '../../theme/moodiary_colors.dart';
-import '../../utils/transitions.dart';
-import '../../utils/user_cache.dart';
-import '../../widgets/app_sidebar.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/loading_shapes.dart';
 import '../../widgets/motion.dart';
-import '../app_shell.dart';
-import '../calendar/calendar_screen.dart';
-import '../companion/companion_screen.dart';
-import '../journal/journal_screen.dart';
-import '../onboarding/onboarding_screen.dart';
-import '../settings/settings_screen.dart';
 
 part 'resources_laptop.dart';
 
 const _kResourcesCacheKey = 'resources_cache_v1';
 
+/// Why the person's location could not be used, in words for them.
+class _LocationOff implements Exception {
+  const _LocationOff(this.message);
+
+  final String message;
+}
+
 class ResourcesScreen extends StatefulWidget implements LaptopWidePage {
   final String userName;
   final int companionId;
   final String companionName;
-  final ShellTabSelector? onShellTabSelected;
-  final bool showTopNav;
-  final ShellNavVisibilitySetter? onShellNavVisibilityChanged;
 
   const ResourcesScreen({
     super.key,
     required this.userName,
     required this.companionId,
     required this.companionName,
-    this.onShellTabSelected,
-    this.showTopNav = true,
-    this.onShellNavVisibilityChanged,
   });
 
   @override
@@ -61,8 +52,6 @@ class ResourcesScreen extends StatefulWidget implements LaptopWidePage {
 class _ResourcesScreenState extends State<ResourcesScreen> {
   final MapController _mapController = MapController();
   bool _isMapReady = false;
-  bool _sidebarOpen = false;
-  bool _headerCollapsed = false;
   LatLng? _pendingMapCenter;
   double _pendingMapZoom = 13;
   StreamSubscription<Map<String, dynamic>>? _realtimeSub;
@@ -158,10 +147,8 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
+        // What was saved earlier stays.
         _resourcesError = error.toString();
-        _resources = const [];
-        _moodLinks = const [];
-        _analysisScope = null;
         _loadingResources = false;
       });
     }
@@ -225,9 +212,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
 
   void _showLaunchError() {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Unable to open that link right now.')),
-    );
+    showProblem('That link could not be opened.');
   }
 
   Future<void> _launchUrl(String url) async {
@@ -255,9 +240,16 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     }
   }
 
+  String _clinicReason(Object error) => error is _LocationOff
+      ? error.message
+      : plainReason(
+          error,
+          'Could not find clinics right now. Please try again.',
+        );
+
   Future<LatLng> _getCurrentLocation() async {
     if (!await Geolocator.isLocationServiceEnabled()) {
-      throw Exception('Location services are disabled on this device.');
+      throw const _LocationOff('Turn on location on this device first.');
     }
 
     var permission = await Geolocator.checkPermission();
@@ -266,14 +258,15 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     }
 
     if (permission == LocationPermission.denied) {
-      throw Exception(
-        'Location permission is required to show nearby clinics.',
+      throw const _LocationOff(
+        'Allow Moodiary to use your location to see clinics near you.',
       );
     }
 
     if (permission == LocationPermission.deniedForever) {
-      throw Exception(
-        'Location permission is permanently denied. Enable it from app settings.',
+      throw const _LocationOff(
+        'Location is blocked for Moodiary. Allow it in your settings, then '
+        'try again.',
       );
     }
 
@@ -298,7 +291,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _clinicError = error.toString();
+        _clinicError = _clinicReason(error);
         _clinics = const [];
         _selectedClinic = null;
       });
@@ -332,7 +325,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _clinicError = error.toString();
+        _clinicError = _clinicReason(error);
         _clinics = const [];
         _selectedClinic = null;
         _loadingClinics = false;
@@ -353,7 +346,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _clinicError = error.toString();
+        _clinicError = _clinicReason(error);
       });
     }
   }
@@ -411,271 +404,11 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     _mapController.move(center, zoom);
   }
 
-  bool _onScrollNotification(ScrollNotification notification) {
-    final collapsed =
-        notification.metrics.pixels > context.mdHeaderCollapseOffset;
-    if (collapsed != _headerCollapsed) {
-      setState(() => _headerCollapsed = collapsed);
-    }
-    return false;
-  }
-
   String _formatDistance(double km) {
     if (km < 1) {
       return '${(km * 1000).round()} m away';
     }
     return '${km.toStringAsFixed(km >= 10 ? 0 : 1)} km away';
-  }
-
-  double _responsiveWidth({
-    required double mobileFraction,
-    required double min,
-    required double max,
-  }) {
-    final width = MediaQuery.of(context).size.width;
-    final candidate = width * mobileFraction;
-    return candidate.clamp(min, max).toDouble();
-  }
-
-  String _todayStr() {
-    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    final now = DateTime.now();
-    return '${weekdays[now.weekday - 1]}, ${months[now.month - 1]} ${now.day}';
-  }
-
-  void _setSidebarOpen(bool open) {
-    if (_sidebarOpen == open) return;
-    setState(() => _sidebarOpen = open);
-    widget.onShellNavVisibilityChanged?.call(open);
-  }
-
-  void _openSidebar() => _setSidebarOpen(true);
-
-  void _closeSidebar() => _setSidebarOpen(false);
-
-  void _openScreen(Widget page) {
-    _closeSidebar();
-    Navigator.of(context).push(FadeSlideRoute(page: page));
-  }
-
-  void _openShellTab(MoodiaryTab tab) {
-    _closeSidebar();
-    final onShellTabSelected = widget.onShellTabSelected;
-    if (onShellTabSelected != null) {
-      onShellTabSelected(tab, fromSidebar: false);
-      return;
-    }
-    Navigator.of(context).pushAndRemoveUntil(
-      FadeSlideRoute(
-        page: MoodiaryShell(
-          userName: widget.userName,
-          companionId: widget.companionId,
-          companionName: widget.companionName,
-          initialTab: tab,
-          initialHideTopNav: false,
-        ),
-      ),
-      (_) => false,
-    );
-  }
-
-  Future<void> _logout() async {
-    _closeSidebar();
-    final prefs = await SharedPreferences.getInstance();
-    await UserCache.clear(prefs);
-    await SessionStore.instance.clearSession();
-    await prefs.remove('user_name');
-    await prefs.remove('companion_id');
-    await prefs.remove('companion_name');
-    RealtimeNotifications.instance.disconnect();
-    await ThemeController.instance.resetToDefault();
-    await LocalNotificationsService.instance.cancelAllScheduled();
-    if (!mounted) return;
-    unawaited(
-      Navigator.of(context).pushAndRemoveUntil(
-        FadeSlideRoute(page: const OnboardingScreen()),
-        (_) => false,
-      ),
-    );
-  }
-
-  Widget _buildClinicPreviewCards() {
-    if (_clinics.isEmpty) return const SizedBox.shrink();
-
-    return SizedBox(
-      height: 124,
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        scrollDirection: Axis.horizontal,
-        itemCount: _clinics.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
-        itemBuilder: (context, index) {
-          final clinic = _clinics[index];
-          final isSelected = _selectedClinic == clinic;
-          final cardWidth = _responsiveWidth(
-            mobileFraction: 0.64,
-            min: 220,
-            max: 320,
-          );
-          return SizedBox(
-            width: cardWidth,
-            child: GlassCard(
-              borderRadius: BorderRadius.circular(16),
-              backgroundColor: isSelected
-                  ? context.mdAccentPurple.withValues(alpha: 0.2)
-                  : context.mdGlassSurface,
-              borderColor: isSelected
-                  ? context.mdAccentPurple
-                  : context.mdGlassBorder,
-              padding: const EdgeInsets.all(12),
-              onTap: () {
-                _selectClinic(clinic);
-                _showClinicDetails(clinic);
-              },
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    clinic['name'] as String? ?? 'Clinic',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: context.mdPrimaryText,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _formatDistance(_distanceKm(clinic)),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: context.mdSecondaryText,
-                    ),
-                  ),
-                  const Spacer(),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.location_on_outlined,
-                        size: 16,
-                        color: context.mdSecondaryText,
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          clinic['address'] as String? ?? 'Address unavailable',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(color: context.mdSecondaryText),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Future<void> _showClinicDetails(Map<String, dynamic> clinic) async {
-    final distanceKm = _distanceKm(clinic);
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: context.mdOverlayBarrier,
-      builder: (context) {
-        return SafeArea(
-          child: GlassContainer(
-            blurSigma: context.mdGlassBlurMedium,
-            borderRadius: BorderRadius.circular(context.mdRadiusXl),
-            backgroundColor: context.mdGlassSurfaceStrong,
-            margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  clinic['name'] as String? ?? 'Clinic',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  clinic['description'] as String? ?? '',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 12),
-                _InfoRow(
-                  icon: Icons.place_outlined,
-                  text: clinic['address'] as String? ?? 'Address unavailable',
-                ),
-                _InfoRow(
-                  icon: Icons.straighten,
-                  text: _formatDistance(distanceKm),
-                ),
-                if ((clinic['openingHours'] as String? ?? '').trim().isNotEmpty)
-                  _InfoRow(
-                    icon: Icons.schedule,
-                    text: clinic['openingHours'] as String,
-                  ),
-                if ((clinic['phone'] as String? ?? '').trim().isNotEmpty)
-                  _InfoRow(
-                    icon: Icons.phone_outlined,
-                    text: clinic['phone'] as String,
-                  ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                          _askToCall(clinic);
-                        },
-                        icon: const Icon(Icons.call),
-                        label: const Text('Call'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                          _askToOpenWebsite(clinic);
-                        },
-                        icon: const Icon(Icons.public),
-                        label: const Text('Website'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
   }
 
   Future<void> _askToCall(Map<String, dynamic> clinic) => _confirmClinicAction(
@@ -712,7 +445,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
       messageParts.add(trimmedAddress);
     }
     final message = messageParts.join('\n');
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showGlassDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
@@ -762,239 +495,13 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     setState(() => _selectedCategory = category);
   }
 
-  Widget _buildCategoryChips() {
-    return SizedBox(
-      height: 48,
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        scrollDirection: Axis.horizontal,
-        itemBuilder: (context, index) {
-          final category = _categories[index];
-          final isSelected = _selectedCategory == category;
-          return ChoiceChip(
-            label: Text(category),
-            selected: isSelected,
-            onSelected: (_) => _setCategory(category),
-            selectedColor: context.mdAccentPurple.withValues(alpha: 0.18),
-            backgroundColor: context.mdSurface,
-            labelStyle: TextStyle(
-              color: isSelected
-                  ? context.mdAccentPurple
-                  : context.mdPrimaryText,
-              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-            ),
-            side: BorderSide(
-              color: isSelected
-                  ? context.mdAccentPurple
-                  : context.mdInputBorder,
-            ),
-          );
-        },
-        separatorBuilder: (context, index) => const SizedBox(width: 8),
-        itemCount: _categories.length,
-      ),
-    );
-  }
-
-  Widget _buildMoodLinksSection() {
-    if (_loadingResources) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16),
-        child: _LoadingCard(),
-      );
-    }
-
-    if (_moodLinks.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16),
-        child: _EmptyStateCard(
-          icon: Icons.auto_awesome_outlined,
-          title: 'No mood links yet',
-          message:
-              'Analyze your day or week from the Home tab to see personalized links here.',
-        ),
-      );
-    }
-
-    return Column(
-      children: _moodLinks.map((link) {
-        final title = (link['title'] ?? '').toString();
-        final url = (link['url'] ?? '').toString();
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-          child: GlassCard(
-            borderRadius: BorderRadius.circular(18),
-            backgroundColor: context.mdGlassSurface,
-            borderColor: context.mdGlassBorder,
-            onTap: () => _launchUrl(url),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.auto_awesome_rounded,
-                  color: context.mdAccentPurple,
-                  size: 20,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: context.mdPrimaryText,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Icon(
-                  Icons.open_in_new,
-                  size: 18,
-                  color: context.mdSecondaryText,
-                ),
-              ],
-            ),
-          ),
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _buildFeaturedGuidesSection() {
-    if (_featuredResources.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    return SizedBox(
-      height: 226,
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        scrollDirection: Axis.horizontal,
-        itemCount: _featuredResources.length,
-        separatorBuilder: (context, index) => const SizedBox(width: 12),
-        itemBuilder: (context, index) {
-          final resource = _featuredResources[index];
-          return Reveal(
-            id: 'guide-${resource['id']}',
-            child: _GuideCard(
-              resource: resource,
-              onTap: () => _launchUrl(resource['url'] as String? ?? ''),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  List<Widget> _buildDailyRandomCards() {
-    if (_resourcesError != null) {
-      return [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: _ErrorStateCard(
-            icon: Icons.auto_stories_outlined,
-            title: 'Resources could not load',
-            message: _resourcesError!,
-            actionLabel: 'Retry',
-            onAction: _loadResources,
-          ),
-        ),
-      ];
-    }
-
-    if (_loadingResources) {
-      return const [
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          child: _LoadingCard(),
-        ),
-      ];
-    }
-
-    final picks = _dailyRandomResources;
-    if (picks.isEmpty) {
-      return [
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          child: _EmptyStateCard(
-            icon: Icons.auto_stories_outlined,
-            title: 'No resources yet',
-            message: 'Check back after your next mood check-in.',
-          ),
-        ),
-      ];
-    }
-
-    return picks
-        .map(
-          (resource) => Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            child: Reveal(
-              id: 'resource-${resource['id']}',
-              child: GlassCard(
-                borderRadius: BorderRadius.circular(20),
-                backgroundColor: context.mdGlassSurface,
-                borderColor: context.mdGlassBorder,
-                onTap: () => _launchUrl(resource['url'] as String? ?? ''),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                resource['title'] as String? ?? '',
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      color: context.mdPrimaryText,
-                                    ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                resource['category'] as String? ?? '',
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(color: context.mdSecondaryText),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          Icons.open_in_new,
-                          size: 20,
-                          color: context.mdSecondaryText,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      resource['description'] as String? ?? '',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: context.mdSecondaryText,
-                        height: 1.35,
-                      ),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        )
-        .toList();
-  }
-
   Widget _clinicMap(LatLng center) {
     final markers = <Marker>[
       Marker(
         point: center,
         width: 44,
         height: 44,
-        child: Icon(Icons.my_location, color: context.mdAccentPurple, size: 28),
+        child: Icon(Icons.my_location, color: context.mdAccentText, size: 28),
       ),
       ..._clinics.map(
         (clinic) => Marker(
@@ -1003,11 +510,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
           height: 44,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () {
-              setState(() => _selectedClinic = clinic);
-              // Laptops show the details beside the map.
-              if (!LaptopScope.of(context)) _showClinicDetails(clinic);
-            },
+            onTap: () => setState(() => _selectedClinic = clinic),
             child: SizedBox(
               width: 44,
               height: 44,
@@ -1015,8 +518,8 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                 child: Icon(
                   Icons.location_pin,
                   color: _selectedClinic == clinic
-                      ? context.mdAccentPurple
-                      : context.mdSecondaryText,
+                      ? context.mdAccentText
+                      : context.mdMutedText,
                   size: 34,
                 ),
               ),
@@ -1072,778 +575,6 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     _loadNearbyClinics();
   }
 
-  Widget _buildNearbyClinicsSection() {
-    final center = _currentCenter;
-
-    if (_clinicError != null && center == null) {
-      return _ErrorStateCard(
-        icon: Icons.local_hospital_outlined,
-        title: 'Clinic map unavailable',
-        message: _clinicError!,
-        actionLabel: 'Try again',
-        onAction: _bootstrapNearbyClinics,
-      );
-    }
-
-    if (center == null) {
-      return const _LoadingCard();
-    }
-
-    return GlassContainer(
-      blurSigma: context.mdGlassBlurMedium,
-      borderRadius: BorderRadius.circular(context.mdRadiusXl),
-      backgroundColor: context.mdGlassSurface,
-      borderColor: context.mdGlassBorder,
-      padding: EdgeInsets.zero,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Nearby clinics',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: context.mdPrimaryText,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _loadingClinics
-                            ? 'Finding the nearest support options now.'
-                            : 'Tap the map or a clinic card for details.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: context.mdSecondaryText,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: _centerOnCurrentLocation,
-                  icon: const Icon(Icons.my_location_outlined),
-                  label: const Text('Recenter'),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${_clinics.length} clinics within ${_radiusMeters ~/ 1000} km',
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: context.mdSecondaryText,
-                    ),
-                  ),
-                ),
-                PopupMenuButton<int>(
-                  tooltip: 'Search radius',
-                  initialValue: _radiusMeters,
-                  onSelected: _setRadius,
-                  itemBuilder: (context) => _radiusOptions
-                      .map(
-                        (radius) => PopupMenuItem<int>(
-                          value: radius,
-                          child: Text('${radius ~/ 1000} km radius'),
-                        ),
-                      )
-                      .toList(),
-                  child: Chip(
-                    label: Text('${_radiusMeters ~/ 1000} km'),
-                    avatar: const Icon(Icons.tune, size: 18),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (_clinicError != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: SizedBox(
-                width: double.infinity,
-                child: GlassContainer(
-                  blurSigma: context.mdGlassBlurMedium,
-                  borderRadius: BorderRadius.circular(16),
-                  backgroundColor: Theme.of(
-                    context,
-                  ).colorScheme.errorContainer.withValues(alpha: 0.5),
-                  borderColor: Theme.of(
-                    context,
-                  ).colorScheme.error.withValues(alpha: 0.45),
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.warning_amber_rounded),
-                      const SizedBox(width: 12),
-                      Expanded(child: Text(_clinicError!)),
-                      TextButton(
-                        onPressed: _loadNearbyClinics,
-                        child: const Text('Retry'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: SizedBox(height: 260, child: _clinicMap(center)),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Text(
-              'Tap markers for details. Long-press anywhere to search that area.',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: context.mdSecondaryText),
-            ),
-          ),
-          _buildClinicPreviewCards(),
-        ],
-      ),
-    );
-  }
-
   @override
-  Widget build(BuildContext context) {
-    if (LaptopScope.of(context)) return _ResourcesLaptop(page: this);
-    final pagePadding = MediaQuery.of(context).size.width >= 700 ? 20.0 : 16.0;
-    const headerHorizontalPadding = 20.0;
-    final primaryText = context.mdPrimaryText;
-    final secondaryText = context.mdSecondaryText;
-
-    return Scaffold(
-      backgroundColor: context.mdScaffold,
-      body: Stack(
-        children: [
-          Column(
-            children: [
-              if (widget.showTopNav)
-                SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      headerHorizontalPadding,
-                      10,
-                      headerHorizontalPadding,
-                      8,
-                    ),
-                    child: GlassContainer(
-                      blurSigma: context.mdGlassBlurSmall,
-                      borderRadius: BorderRadius.circular(22),
-                      backgroundColor: context.mdGlassSurfaceStrong,
-                      borderColor: context.mdGlassBorder,
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                      child: Column(
-                        children: [
-                          Row(
-                            children: [
-                              PhoneOnly(
-                                child: IconButton(
-                                  onPressed: _openSidebar,
-                                  icon: Icon(
-                                    Icons.menu,
-                                    color: primaryText,
-                                    size: 26,
-                                  ),
-                                  tooltip: 'Open menu',
-                                ),
-                              ),
-                              Expanded(
-                                child: Center(
-                                  child: Text(
-                                    _todayStr(),
-                                    style: TextStyle(
-                                      color: primaryText,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              IconButton(
-                                onPressed: _refreshAll,
-                                icon: Icon(
-                                  Icons.refresh_rounded,
-                                  color: primaryText,
-                                  size: 22,
-                                ),
-                                tooltip: 'Refresh resources',
-                              ),
-                            ],
-                          ),
-                          AnimatedSize(
-                            duration: context.mdHeaderCollapseDuration,
-                            curve: Curves.easeOutCubic,
-                            child: _headerCollapsed
-                                ? const SizedBox.shrink()
-                                : AnimatedOpacity(
-                                    duration: context.mdHeaderFadeDuration,
-                                    opacity: _headerCollapsed ? 0 : 1,
-                                    child: Column(
-                                      children: [
-                                        const SizedBox(height: 8),
-                                        Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: Text(
-                                            'Resources',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .headlineMedium
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w700,
-                                                  color: primaryText,
-                                                ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: Text(
-                                            'Support that feels close, useful, and calm.',
-                                            style: TextStyle(
-                                              color: secondaryText,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w500,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                )
-              else
-                SizedBox(height: MediaQuery.of(context).padding.top + 8),
-              Expanded(
-                child: RefreshIndicator(
-                  onRefresh: _refreshAll,
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: _onScrollNotification,
-                    child: CustomScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      slivers: [
-                        SliverToBoxAdapter(
-                          child: GlassContainer(
-                            blurSigma: context.mdGlassBlurMedium,
-                            margin: EdgeInsets.fromLTRB(
-                              pagePadding,
-                              4,
-                              pagePadding,
-                              8,
-                            ),
-                            borderRadius: BorderRadius.circular(
-                              context.mdRadiusXl,
-                            ),
-                            backgroundColor: context.mdGlassSurface,
-                            borderColor: context.mdGlassBorder,
-                            padding: const EdgeInsets.all(18),
-                            gradient: context.mdGlassHeroGradient,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    GlassContainer(
-                                      blurSigma: context.mdGlassBlurSmall,
-                                      borderRadius: BorderRadius.circular(16),
-                                      backgroundColor: context.mdAccentPurple
-                                          .withValues(alpha: 0.16),
-                                      borderColor: context.mdGlassBorder,
-                                      padding: const EdgeInsets.all(10),
-                                      child: Icon(
-                                        Icons.auto_awesome_rounded,
-                                        color: context.mdAccentPurple,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        'Browse curated guides and nearby clinic support.',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                              color: context.mdPrimaryText,
-                                            ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 14),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: [
-                                    _SummaryChip(
-                                      icon: Icons.menu_book_outlined,
-                                      label:
-                                          '${_filteredResources.length} guides',
-                                    ),
-                                    _SummaryChip(
-                                      icon: Icons.local_hospital_outlined,
-                                      label: '${_clinics.length} clinics',
-                                    ),
-                                    _SummaryChip(
-                                      icon: Icons.place_outlined,
-                                      label:
-                                          '${_radiusMeters ~/ 1000} km radius',
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: _buildCategoryChips(),
-                          ),
-                        ),
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              pagePadding,
-                              16,
-                              pagePadding,
-                              0,
-                            ),
-                            child: _SectionTitle(
-                              title: 'Suggested links based on your mood',
-                              subtitle: _analysisScope == 'week'
-                                  ? 'Based on your weekly mood patterns.'
-                                  : 'Based on how today is going.',
-                            ),
-                          ),
-                        ),
-                        SliverToBoxAdapter(child: _buildMoodLinksSection()),
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              pagePadding,
-                              22,
-                              pagePadding,
-                              0,
-                            ),
-                            child: _buildNearbyClinicsSection(),
-                          ),
-                        ),
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              pagePadding,
-                              22,
-                              pagePadding,
-                              0,
-                            ),
-                            child: const _SectionTitle(
-                              title: 'Suggested guides',
-                              subtitle:
-                                  'Updated from your recent mood and journal patterns.',
-                            ),
-                          ),
-                        ),
-                        SliverToBoxAdapter(
-                          child: _buildFeaturedGuidesSection(),
-                        ),
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              pagePadding,
-                              22,
-                              pagePadding,
-                              0,
-                            ),
-                            child: const _SectionTitle(
-                              title: "Today's random picks",
-                              subtitle: 'Three fresh resources each day.',
-                            ),
-                          ),
-                        ),
-                        ..._buildDailyRandomCards().map(
-                          (child) => SliverToBoxAdapter(child: child),
-                        ),
-                        const SliverToBoxAdapter(child: SizedBox(height: 24)),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (_sidebarOpen)
-            GestureDetector(
-              onTap: _closeSidebar,
-              child: Container(color: context.mdOverlayBarrier),
-            ),
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-            left: _sidebarOpen ? 0 : -280,
-            top: 0,
-            bottom: 0,
-            width: 260,
-            child: AppSidebar(
-              userName: widget.userName,
-              activeSection: SidebarSection.resources,
-              onClose: _closeSidebar,
-              onNavigateHome: () => _openShellTab(MoodiaryTab.home),
-              onNavigateUserProfile: () => _openShellTab(MoodiaryTab.profile),
-              onNavigateCalendar: () => _openScreen(
-                CalendarScreen(
-                  userName: widget.userName,
-                  companionId: widget.companionId,
-                  companionName: widget.companionName,
-                ),
-              ),
-              onNavigateJournal: () => _openScreen(
-                JournalScreen(
-                  userName: widget.userName,
-                  companionId: widget.companionId,
-                  companionName: widget.companionName,
-                ),
-              ),
-              onNavigateFriends: () => _openShellTab(MoodiaryTab.buddies),
-              onNavigateForums: () => _openShellTab(MoodiaryTab.forums),
-              onNavigateResources: _closeSidebar,
-              onNavigateSettings: () =>
-                  _openScreen(SettingsScreen(userName: widget.userName)),
-              onChangeCompanion: () =>
-                  _openScreen(CompanionScreen(userName: widget.userName)),
-              onLogout: _logout,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  final String title;
-  final String subtitle;
-
-  const _SectionTitle({required this.title, required this.subtitle});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: context.mdPrimaryText,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          subtitle,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: context.mdSecondaryText,
-            height: 1.3,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SummaryChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool compact;
-
-  const _SummaryChip({
-    required this.icon,
-    required this.label,
-    this.compact = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GlassContainer(
-      blurSigma: context.mdGlassBlurSmall,
-      borderRadius: BorderRadius.circular(999),
-      backgroundColor: context.mdAccentPurple.withValues(alpha: 0.16),
-      borderColor: context.mdGlassBorder,
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 10 : 12,
-        vertical: compact ? 6 : 8,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: compact ? 14 : 16, color: context.mdAccentPurple),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: context.mdPrimaryText,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RecommendationReason extends StatelessWidget {
-  final String text;
-
-  const _RecommendationReason({required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return GlassContainer(
-      blurSigma: context.mdGlassBlurSmall,
-      borderRadius: BorderRadius.circular(14),
-      backgroundColor: context.mdAccentPurple.withValues(alpha: 0.12),
-      borderColor: context.mdGlassBorder,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            Icons.auto_awesome_rounded,
-            size: 14,
-            color: context.mdAccentPurple,
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              text,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: context.mdPrimaryText,
-                fontWeight: FontWeight.w600,
-                height: 1.25,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _GuideCard extends StatelessWidget {
-  final Map<String, dynamic> resource;
-  final VoidCallback onTap;
-
-  const _GuideCard({required this.resource, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final cardWidth = (width * 0.7).clamp(230.0, 340.0);
-
-    return SizedBox(
-      width: cardWidth,
-      child: GlassCard(
-        borderRadius: BorderRadius.circular(20),
-        backgroundColor: context.mdGlassSurface,
-        borderColor: context.mdGlassBorder,
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const _SummaryChip(
-              icon: Icons.star_rounded,
-              label: 'Featured',
-              compact: true,
-            ),
-            const Spacer(),
-            Text(
-              resource['title'] as String? ?? '',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: context.mdPrimaryText,
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              resource['description'] as String? ?? '',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: context.mdSecondaryText,
-                height: 1.35,
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            if ((resource['recommendationReason'] as String? ?? '')
-                .trim()
-                .isNotEmpty) ...[
-              const SizedBox(height: 10),
-              _RecommendationReason(
-                text: resource['recommendationReason'] as String,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _LoadingCard extends StatelessWidget {
-  const _LoadingCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return GlassContainer(
-      blurSigma: context.mdGlassBlurMedium,
-      borderRadius: BorderRadius.circular(20),
-      backgroundColor: context.mdGlassSurface,
-      borderColor: context.mdGlassBorder,
-      child: const Padding(
-        padding: EdgeInsets.all(24),
-        child: Center(child: CircularProgressIndicator()),
-      ),
-    );
-  }
-}
-
-class _EmptyStateCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String message;
-
-  const _EmptyStateCard({
-    required this.icon,
-    required this.title,
-    required this.message,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GlassContainer(
-      blurSigma: context.mdGlassBlurMedium,
-      borderRadius: BorderRadius.circular(20),
-      backgroundColor: context.mdGlassSurface,
-      borderColor: context.mdGlassBorder,
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, size: 28, color: context.mdAccentPurple),
-            const SizedBox(height: 12),
-            Text(
-              title,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: context.mdPrimaryText,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              message,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: context.mdSecondaryText,
-                height: 1.4,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ErrorStateCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String message;
-  final String actionLabel;
-  final VoidCallback onAction;
-
-  const _ErrorStateCard({
-    required this.icon,
-    required this.title,
-    required this.message,
-    required this.actionLabel,
-    required this.onAction,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GlassContainer(
-      blurSigma: context.mdGlassBlurMedium,
-      borderRadius: BorderRadius.circular(20),
-      backgroundColor: context.mdGlassSurface,
-      borderColor: context.mdGlassBorder,
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, size: 28, color: context.mdAccentPurple),
-            const SizedBox(height: 12),
-            Text(
-              title,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: context.mdPrimaryText,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              message,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: context.mdSecondaryText,
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 14),
-            FilledButton(onPressed: onAction, child: Text(actionLabel)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  final IconData icon;
-  final String text;
-
-  const _InfoRow({required this.icon, required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 18),
-          const SizedBox(width: 10),
-          Expanded(child: Text(text)),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _ResourcesLaptop(page: this);
 }
