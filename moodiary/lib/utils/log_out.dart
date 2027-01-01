@@ -10,6 +10,8 @@ import '../services/push_notifications_service.dart';
 import '../services/realtime_notifications.dart';
 import '../services/session_store.dart';
 import '../services/theme_controller.dart';
+import '../widgets/backdrop.dart';
+import '../widgets/glass.dart';
 import 'transitions.dart';
 import 'user_cache.dart';
 
@@ -19,7 +21,7 @@ Future<void> confirmAndLogOut(BuildContext context) async {
     if (Drafts.unsavedJournal) 'your journal page',
     if (Drafts.unsavedMood) 'your mood',
   ].join(' and ');
-  final confirmed = await showDialog<bool>(
+  final confirmed = await showGlassDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: const Text('Log out?'),
@@ -57,6 +59,7 @@ Future<void> confirmAndLogOut(BuildContext context) async {
   await UserCache.clear(prefs);
   await SessionStore.instance.clearSession();
   await prefs.remove('user_name');
+  todayMood.value = null;
   RealtimeNotifications.instance.disconnect();
   await ThemeController.instance.resetToDefault();
   await LocalNotificationsService.instance.cancelAllScheduled();

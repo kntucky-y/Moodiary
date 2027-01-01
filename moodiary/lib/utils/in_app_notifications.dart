@@ -137,14 +137,12 @@ class _InAppBannerState extends State<_InAppBanner>
           child: Material(
             color: Colors.transparent,
             child: GlassContainer(
-              blurSigma: context.mdGlassBlurMedium,
-              borderRadius: BorderRadius.circular(18),
-              backgroundColor: context.mdGlassSurfaceStrong,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+              floating: true,
+              padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
               child: Row(
                 children: [
-                  Icon(widget.payload.icon, color: context.mdAccentPurple),
-                  const SizedBox(width: 14),
+                  Icon(widget.payload.icon, color: context.mdAccentText),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -153,7 +151,7 @@ class _InAppBannerState extends State<_InAppBanner>
                         Text(
                           widget.payload.title,
                           style: TextStyle(
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w600,
                             fontSize: 14,
                             color: context.mdPrimaryText,
                           ),
@@ -162,8 +160,8 @@ class _InAppBannerState extends State<_InAppBanner>
                         Text(
                           widget.payload.message,
                           style: TextStyle(
-                            fontSize: 12,
-                            color: context.mdSecondaryText,
+                            fontSize: 14,
+                            color: context.mdMutedText,
                           ),
                         ),
                       ],
@@ -171,10 +169,11 @@ class _InAppBannerState extends State<_InAppBanner>
                   ),
                   IconButton(
                     onPressed: _close,
+                    tooltip: 'Close',
                     icon: Icon(
                       Icons.close,
                       size: 18,
-                      color: context.mdSecondaryText,
+                      color: context.mdMutedText,
                     ),
                   ),
                 ],
