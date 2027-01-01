@@ -1,9 +1,16 @@
 import 'package:flutter/material.dart';
+
+import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_page.dart';
+import '../../laptop/laptop_split.dart';
 import '../../services/auth_service.dart';
 import '../../services/session_store.dart';
+import '../../theme/moodiary_colors.dart';
 import '../../widgets/motion.dart';
 
-class NotificationsScreen extends StatefulWidget {
+part 'notifications_laptop.dart';
+
+class NotificationsScreen extends StatefulWidget implements LaptopWidePage {
   const NotificationsScreen({super.key});
 
   @override
@@ -183,8 +190,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
+  void _setUnreadOnly(bool value) {
+    setState(() => _showUnreadOnly = value);
+    _load(reset: true);
+  }
+
+  bool _loadMoreNearEnd(ScrollNotification notification) {
+    if (notification.metrics.pixels >=
+        notification.metrics.maxScrollExtent - 120) {
+      _load(reset: false);
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (LaptopScope.of(context)) return _NotificationsLaptop(page: this);
     return Scaffold(
       appBar: AppBar(
         title: Text('Notifications ($_unreadCount unread)'),
@@ -206,10 +227,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           SwitchListTile.adaptive(
             title: const Text('Show unread only'),
             value: _showUnreadOnly,
-            onChanged: (value) {
-              setState(() => _showUnreadOnly = value);
-              _load(reset: true);
-            },
+            onChanged: _setUnreadOnly,
           ),
           const Divider(height: 0),
           Expanded(
@@ -218,13 +236,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 : _items.isEmpty
                 ? const Center(child: Text('No notifications yet.'))
                 : NotificationListener<ScrollNotification>(
-                    onNotification: (notification) {
-                      if (notification.metrics.pixels >=
-                          notification.metrics.maxScrollExtent - 120) {
-                        _load(reset: false);
-                      }
-                      return false;
-                    },
+                    onNotification: _loadMoreNearEnd,
                     child: ListView.separated(
                       itemCount: _items.length + (_loadingMore ? 1 : 0),
                       separatorBuilder: (_, index) => const Divider(height: 0),
