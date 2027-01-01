@@ -14,6 +14,7 @@ class _BuddiesLaptop extends StatelessWidget {
       actions: [
         LaptopButton(
           label: 'Find friends',
+          icon: Icons.person_add_alt_outlined,
           primary: true,
           onPressed: page._openAddFriendSheet,
         ),
@@ -35,12 +36,14 @@ class _BuddiesLaptop extends StatelessWidget {
                     actions: [
                       LaptopButton(
                         label: 'Accept',
+                        icon: Icons.check_rounded,
                         primary: true,
                         onPressed: () => page._acceptRequest(request.id),
                       ),
-                      TextButton(
+                      IconButton(
                         onPressed: () => page._rejectRequest(request.id),
-                        child: const Text('Decline'),
+                        tooltip: 'Decline',
+                        icon: const Icon(Icons.close_rounded, size: 20),
                       ),
                     ],
                   ),
@@ -50,9 +53,10 @@ class _BuddiesLaptop extends StatelessWidget {
                   _RequestRow(
                     name: request.name,
                     actions: [
-                      TextButton(
+                      IconButton(
                         onPressed: () => page._rejectRequest(request.id),
-                        child: const Text('Cancel'),
+                        tooltip: 'Cancel request',
+                        icon: const Icon(Icons.close_rounded, size: 20),
                       ),
                     ],
                   ),
@@ -224,20 +228,36 @@ class _BuddyRow extends StatelessWidget {
             icon: const Icon(Icons.more_horiz),
             onSelected: (action) => page._doFriendAction(friend, action),
             itemBuilder: (_) => [
-              for (final (value, label) in [
-                ('profile', 'View profile'),
+              for (final (value, icon, label) in [
+                ('profile', Icons.person_outline, 'View profile'),
                 if (friend.relationshipRole == 'partner')
-                  ('partner_remove', 'Remove partner role')
+                  (
+                    'partner_remove',
+                    Icons.heart_broken_outlined,
+                    'Remove partner role',
+                  )
                 else if (friend.partnerStatus == 'pendingIncoming') ...[
-                  ('partner_accept', 'Accept partner request'),
-                  ('partner_decline', 'Decline partner request'),
+                  (
+                    'partner_accept',
+                    Icons.check_rounded,
+                    'Accept partner request',
+                  ),
+                  (
+                    'partner_decline',
+                    Icons.close_rounded,
+                    'Decline partner request',
+                  ),
                 ] else if (friend.partnerStatus == 'pendingOutgoing')
-                  ('partner_pending', 'Partner request pending')
+                  ('partner_pending', Icons.schedule, 'Partner request pending')
                 else
-                  ('partner_request', 'Request partner role'),
-                ('unfriend', 'Unfriend'),
+                  (
+                    'partner_request',
+                    Icons.favorite_border_rounded,
+                    'Request partner role',
+                  ),
+                ('unfriend', Icons.person_remove_outlined, 'Unfriend'),
               ])
-                PopupMenuItem(value: value, child: Text(label)),
+                PopupMenuItem(value: value, child: IconLabel(icon, label)),
             ],
           ),
         ],

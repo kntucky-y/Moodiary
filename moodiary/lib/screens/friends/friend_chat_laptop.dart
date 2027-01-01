@@ -59,15 +59,21 @@ class _ChatLaptop extends StatelessWidget {
                   if (friend.friendUserId.isNotEmpty)
                     PopupMenuItem(
                       value: () => _openProfile(context),
-                      child: const Text('View profile'),
+                      child: const IconLabel(
+                        Icons.person_outline,
+                        'View profile',
+                      ),
                     ),
                   PopupMenuItem(
                     value: () => chat._onMenuAction(_ChatMenuAction.search),
-                    child: const Text('Search messages'),
+                    child: const IconLabel(Icons.search, 'Search messages'),
                   ),
                   PopupMenuItem(
                     value: () => chat._onMenuAction(_ChatMenuAction.clearChat),
-                    child: const Text('Clear chat'),
+                    child: const IconLabel(
+                      Icons.delete_sweep_outlined,
+                      'Clear chat',
+                    ),
                   ),
                 ],
               ),
@@ -220,12 +226,12 @@ class _LaptopBubbleState extends State<_LaptopBubble> {
           itemBuilder: (_) => [
             PopupMenuItem(
               value: () => widget.chat._deleteMessage(message),
-              child: const Text('Delete for me'),
+              child: const IconLabel(Icons.delete_outline, 'Delete for me'),
             ),
             if (mine && !message.isUnsent)
               PopupMenuItem(
                 value: () => widget.chat._unsendMessage(message),
-                child: const Text('Unsend'),
+                child: const IconLabel(Icons.undo_rounded, 'Unsend'),
               ),
           ],
         ),

@@ -25,6 +25,7 @@ class _JournalLaptop extends StatelessWidget {
         if (!archived)
           LaptopButton(
             label: 'New entry',
+            icon: Icons.add_rounded,
             primary: true,
             onPressed: page._openEditor,
           ),
@@ -130,14 +131,16 @@ class _EntryRow extends StatelessWidget {
                       children: [
                         LaptopButton(
                           label: 'Recover',
+                          icon: Icons.unarchive_outlined,
                           busy: working,
                           onPressed: () => page._recoverEntry(entry),
                         ),
-                        TextButton(
+                        IconButton(
                           onPressed: working
                               ? null
                               : () => page._hardDeleteEntry(entry),
-                          child: const Text('Delete'),
+                          tooltip: 'Delete',
+                          icon: const Icon(Icons.delete_outline, size: 20),
                         ),
                       ],
                     ),
@@ -266,6 +269,7 @@ class _LinedPage extends StatelessWidget {
                   ),
                   LaptopButton(
                     label: 'Save entry',
+                    icon: Icons.check_rounded,
                     primary: true,
                     busy: page._saving,
                     onPressed: page._saveOpenPage,

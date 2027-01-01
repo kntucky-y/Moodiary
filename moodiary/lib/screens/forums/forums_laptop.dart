@@ -35,6 +35,7 @@ class _ForumsLaptop extends StatelessWidget {
         if (!archived)
           LaptopButton(
             label: 'New post',
+            icon: Icons.add_rounded,
             primary: true,
             onPressed: page._showComposerDialog,
           ),
@@ -77,10 +78,22 @@ class _ForumsLaptop extends StatelessWidget {
                           style: laptopMuted(context),
                         ),
                         const SizedBox(height: 4),
-                        Text(
-                          '${_count(post.likes, 'like')}, '
-                          '${_count(post.commentCount, 'comment')}',
-                          style: laptopMuted(context).copyWith(fontSize: 12),
+                        Row(
+                          spacing: 16,
+                          children: [
+                            IconCount(
+                              icon: post.likedByMe
+                                  ? Icons.favorite_rounded
+                                  : Icons.favorite_border_rounded,
+                              count: post.likes,
+                              label: _count(post.likes, 'like'),
+                            ),
+                            IconCount(
+                              icon: Icons.chat_bubble_outline,
+                              count: post.commentCount,
+                              label: _count(post.commentCount, 'comment'),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -220,42 +233,55 @@ class _PostLaptopState extends State<_PostLaptop> {
                         runSpacing: 8,
                         children: [
                           LaptopButton(
-                            label:
-                                '${post.likedByMe ? 'Liked' : 'Like'}, '
-                                '${post.likes}',
+                            label: post.likedByMe ? 'Unlike' : 'Like',
+                            icon: post.likedByMe
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            count: post.likes,
                             primary: post.likedByMe,
                             onPressed: () => page._toggleLike(post.id),
                           ),
                           if (post.isMine && page._showArchived) ...[
                             LaptopButton(
                               label: 'Restore',
+                              icon: Icons.unarchive_outlined,
                               busy: working,
                               onPressed: () => page._recoverPost(post.id),
                             ),
-                            TextButton(
+                            IconButton(
                               onPressed: working
                                   ? null
                                   : () => page._deletePostPermanently(post.id),
-                              child: const Text('Delete'),
+                              tooltip: 'Delete',
+                              icon: const Icon(Icons.delete_outline, size: 20),
                             ),
                           ] else if (post.isMine)
-                            TextButton(
+                            IconButton(
                               onPressed: () => page._archivePost(post.id),
-                              child: const Text('Archive'),
+                              tooltip: 'Archive',
+                              icon: const Icon(
+                                Icons.archive_outlined,
+                                size: 20,
+                              ),
                             ),
                           if (!page._showArchived)
-                            TextButton(
+                            IconButton(
                               onPressed: () => page._showReportDialog(post.id),
-                              child: const Text('Report'),
+                              tooltip: 'Report',
+                              icon: const Icon(Icons.flag_outlined, size: 20),
                             ),
                         ],
                       ),
                       const SizedBox(height: 24),
                       Divider(height: 1, color: context.mdLine),
                       const SizedBox(height: 24),
-                      Text(
-                        _count(post.commentCount, 'comment'),
-                        style: laptopStrong(context).copyWith(fontSize: 16),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: IconCount(
+                          icon: Icons.chat_bubble_outline,
+                          count: post.commentCount,
+                          label: _count(post.commentCount, 'comment'),
+                        ),
                       ),
                       const SizedBox(height: 16),
                       if (post.comments.isEmpty &&

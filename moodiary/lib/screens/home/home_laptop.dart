@@ -293,6 +293,7 @@ class _TasksCard extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: LaptopButton(
                 label: 'Try again',
+                icon: Icons.refresh_rounded,
                 onPressed: home._fetchAiInsights,
               ),
             ),
@@ -442,6 +443,7 @@ class _JournalCard extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: LaptopButton(
               label: "Write today's entry",
+              icon: Icons.edit_outlined,
               primary: true,
               onPressed: () => LaptopNav.instance.shell?.writeEntry(),
             ),
@@ -705,6 +707,7 @@ class _DockedChat extends StatelessWidget {
                 ),
                 LaptopButton(
                   label: 'Send',
+                  icon: Icons.send_rounded,
                   primary: true,
                   onPressed: chat._loading
                       ? null

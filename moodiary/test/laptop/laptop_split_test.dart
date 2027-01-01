@@ -21,6 +21,11 @@ Future<void> _tap(WidgetTester tester, String text) async {
   await settle(tester);
 }
 
+Future<void> _press(WidgetTester tester, String tooltip) async {
+  await tester.tap(find.byTooltip(tooltip));
+  await settle(tester);
+}
+
 Future<void> _back(WidgetTester tester) async {
   await tester.binding.handlePopRoute();
   await settle(tester);
@@ -45,25 +50,25 @@ void main() {
             MoodiaryTab.buddies,
             'Choose a buddy to start chatting',
             'Priya Nair',
-            'Hello from Priya',
+            find.text('Hello from Priya'),
           ),
           (
             MoodiaryTab.forums,
             'Choose a post to read it',
             'Tiny habit',
-            'Trying this tonight.',
+            find.text('Trying this tonight.'),
           ),
           (
             MoodiaryTab.journal,
             'Choose an entry, or start a new one',
             'A quiet evening',
-            'Save entry',
+            find.byTooltip('Save entry'),
           ),
         ]) {
           await _open(tester, tab);
           expect(find.text(hint), findsOneWidget);
           await _tap(tester, item);
-          expect(find.text(opened), findsOneWidget);
+          expect(opened, findsOneWidget);
           expect(find.text(hint), findsNothing);
         }
         expect(tester.takeException(), isNull);
@@ -108,7 +113,7 @@ void main() {
     expect(_text(tester, hint), 'For Priya');
 
     sendingFails = false;
-    await _tap(tester, 'Send');
+    await _press(tester, 'Send');
     expect(_text(tester, hint), isEmpty);
     expect(Drafts.texts, isEmpty);
   });
@@ -161,9 +166,21 @@ void main() {
     await _tap(tester, 'Tiny habit');
     sendingFails = true;
     await tester.enterText(_field('Add a kind comment'), 'Well done');
-    await _tap(tester, 'Comment');
+    await _press(tester, 'Comment');
     expect(sent.last, contains('Well done'));
     expect(_text(tester, 'Add a kind comment'), 'Well done');
+  });
+
+  testLaptop('icon buttons say what they do', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpApp(tester, size: _laptop);
+    await _open(tester, MoodiaryTab.forums);
+    await _tap(tester, 'Tiny habit');
+    final like = tester.getSemantics(find.byTooltip('Like')).getSemanticsData();
+    expect(like.tooltip, 'Like');
+    expect(like.label, '1');
+    expect(like.flagsCollection.isButton, isTrue);
+    semantics.dispose();
   });
 
   testLaptop('refreshing keeps the comments of the open post', (tester) async {
@@ -186,7 +203,7 @@ void main() {
   testLaptop('an unsaved page asks before another entry opens', (tester) async {
     await pumpApp(tester, size: _laptop);
     await _open(tester, MoodiaryTab.journal);
-    await _tap(tester, 'New entry');
+    await _press(tester, 'New entry');
     await tester.enterText(_field('Title'), 'Today');
     await tester.enterText(_field('Write about your day'), 'It rained.');
     await settle(tester);
@@ -209,7 +226,7 @@ void main() {
     expect(Drafts.unsavedJournal, isFalse);
 
     await tester.enterText(_field('Title'), 'Changed');
-    await _tap(tester, 'New entry');
+    await _press(tester, 'New entry');
     await _tap(tester, 'Discard');
     expect(_text(tester, 'Title'), isEmpty);
   });
@@ -219,7 +236,7 @@ void main() {
   ) async {
     await pumpApp(tester, size: _laptop);
     await _open(tester, MoodiaryTab.journal);
-    await _tap(tester, 'New entry');
+    await _press(tester, 'New entry');
     await tester.enterText(_field('Title'), 'Today');
     await tester.enterText(_field('Write about your day'), 'It rained.');
     sendingFails = true;
@@ -232,7 +249,7 @@ void main() {
   testLaptop('resizing keeps the open page and its text', (tester) async {
     await pumpApp(tester, size: _laptop);
     await _open(tester, MoodiaryTab.journal);
-    await _tap(tester, 'New entry');
+    await _press(tester, 'New entry');
     await tester.enterText(_field('Title'), 'Today');
     await resize(tester, _phone);
     expect(_text(tester, 'Title...'), 'Today');
@@ -244,7 +261,7 @@ void main() {
   testLaptop('unsent text is gone once the app closes', (tester) async {
     await pumpApp(tester, size: _laptop);
     await _open(tester, MoodiaryTab.journal);
-    await _tap(tester, 'New entry');
+    await _press(tester, 'New entry');
     await tester.enterText(_field('Title'), 'Private');
     Drafts.texts['buddy-1'] = 'Private';
     await tester.pumpWidget(const SizedBox.shrink());

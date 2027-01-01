@@ -317,12 +317,23 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
                                     ),
                                   );
                                 },
-                          trailing: TextButton(
-                            onPressed: userId.isEmpty
-                                ? null
-                                : () => _sendFriendRequest(userId),
-                            child: const Text('Request'),
-                          ),
+                          trailing: laptop
+                              ? IconButton(
+                                  onPressed: userId.isEmpty
+                                      ? null
+                                      : () => _sendFriendRequest(userId),
+                                  tooltip: 'Send a request',
+                                  icon: const Icon(
+                                    Icons.person_add_alt_outlined,
+                                    size: 20,
+                                  ),
+                                )
+                              : TextButton(
+                                  onPressed: userId.isEmpty
+                                      ? null
+                                      : () => _sendFriendRequest(userId),
+                                  child: const Text('Request'),
+                                ),
                         ),
                       );
                     },
