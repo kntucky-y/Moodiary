@@ -1,19 +1,25 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../demo/demo_config.dart';
 import '../../demo/demo_widgets.dart';
+import '../../laptop/laptop_nav.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
+import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
 import '../../services/theme_controller.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/transitions.dart';
+import '../../utils/user_cache.dart';
 import '../../widgets/glass.dart';
 import '../account/account_management_screen.dart';
 import '../companion/companion_screen.dart';
 import '../legal/legal_screens.dart';
 import '../notifications/notifications_screen.dart';
+import '../onboarding/onboarding_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   final String userName;
@@ -33,7 +39,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static const _weeklyKey = 'settings_weekly_summary';
   static const _dataSaverKey = 'settings_data_saver';
 
-  ThemeMode _themeMode = ThemeController.instance.mode;
   bool _dailyReminders = true;
   bool _weeklySummary = false;
   bool _dataSaver = false;
@@ -55,7 +60,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _dailyReminders = daily;
       _weeklySummary = weekly;
       _dataSaver = dataSaver;
-      _themeMode = ThemeController.instance.mode;
       _loading = false;
     });
     await DataSaverMode.setEnabled(dataSaver);
@@ -100,8 +104,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _updateTheme(ThemeMode mode) async {
-    setState(() => _themeMode = mode);
-    await ThemeController.instance.setMode(mode);
+    final saved = ThemeController.instance.setMode(mode);
+    setState(() {});
+    await saved;
+  }
+
+  // On phones, the slide-out menu has its own Log out.
+  Future<void> _confirmAndLogOut() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text(
+          'Are you sure you want to log out? You can sign in again anytime.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Log out'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    await UserCache.clear(prefs);
+    await SessionStore.instance.clearSession();
+    await prefs.remove('user_name');
+    RealtimeNotifications.instance.disconnect();
+    await ThemeController.instance.resetToDefault();
+    await LocalNotificationsService.instance.cancelAllScheduled();
+    if (!mounted) return;
+    unawaited(
+      Navigator.of(context).pushAndRemoveUntil(
+        FadeSlideRoute(page: const OnboardingScreen()),
+        (_) => false,
+      ),
+    );
   }
 
   Future<void> _updateNotificationSchedule(
@@ -293,7 +337,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             label: const Text('Dark'),
                           ),
                         ],
-                        selected: <ThemeMode>{_themeMode},
+                        selected: <ThemeMode>{ThemeController.instance.mode},
                         onSelectionChanged: (selection) =>
                             _updateTheme(selection.first),
                       );
@@ -406,6 +450,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     );
                   },
                 ),
+                if (LaptopScope.of(context)) ...[
+                  const Divider(height: 0),
+                  ListTile(
+                    leading: const Icon(Icons.logout_rounded),
+                    title: const Text('Log out'),
+                    onTap: _confirmAndLogOut,
+                  ),
+                ],
                 const Divider(height: 0),
                 SwitchListTile.adaptive(
                   title: const Text('Data saver mode'),

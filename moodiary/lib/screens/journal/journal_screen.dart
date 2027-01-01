@@ -6,6 +6,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../laptop/laptop_frame.dart';
+import '../../laptop/laptop_nav.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
@@ -73,12 +75,16 @@ class JournalScreen extends StatefulWidget {
   final String companionName;
   final bool showTopNav;
 
+  /// Opens a blank page straight away.
+  final bool startWriting;
+
   const JournalScreen({
     super.key,
     required this.userName,
     required this.companionId,
     required this.companionName,
     this.showTopNav = true,
+    this.startWriting = false,
   });
 
   @override
@@ -125,6 +131,7 @@ class _JournalScreenState extends State<JournalScreen> with RouteAware {
 
   Future<void> _init() async {
     _token = await SessionStore.instance.readToken();
+    if (widget.startWriting && mounted) unawaited(_openEditor());
     await _fetchEntries(archived: false, force: true);
   }
 
@@ -480,12 +487,14 @@ class _JournalScreenState extends State<JournalScreen> with RouteAware {
                       children: [
                         Row(
                           children: [
-                            GestureDetector(
-                              onTap: _openSidebar,
-                              child: Icon(
-                                Icons.menu,
-                                size: 26,
-                                color: primaryText,
+                            PhoneOnly(
+                              child: GestureDetector(
+                                onTap: _openSidebar,
+                                child: Icon(
+                                  Icons.menu,
+                                  size: 26,
+                                  color: primaryText,
+                                ),
                               ),
                             ),
                             const Spacer(),
@@ -997,7 +1006,7 @@ class _EntryCard extends StatelessWidget {
 }
 
 // ─── Journal Editor Screen ────────────────────────────────────────────────────
-class _JournalEditorScreen extends StatefulWidget {
+class _JournalEditorScreen extends StatefulWidget implements LaptopFullPage {
   final String? token;
   final int companionId;
   final _JournalEntry? existing;

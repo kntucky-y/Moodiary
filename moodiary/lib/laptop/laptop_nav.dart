@@ -1,0 +1,133 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+
+import '../demo/demo_config.dart';
+import '../screens/app_shell.dart';
+import '../utils/transitions.dart';
+
+/// Window width where the laptop layout starts.
+const double kLaptopWidth = 1024;
+
+/// The demo keeps its phone frame and phone apps keep the phone layout.
+/// Not a constant, so tests can turn it on.
+bool laptopLayoutEnabled = kIsWeb && !kDemoMode;
+
+/// Window width where the menu and side panels get their full width.
+const double kRoomyWidth = 1280;
+
+/// Tells the pages below it whether the laptop layout is showing.
+class LaptopScope extends InheritedWidget {
+  const LaptopScope({
+    super.key,
+    required this.active,
+    required this.roomy,
+    required super.child,
+  });
+
+  final bool active;
+  final bool roomy;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LaptopScope>()?.active ??
+      false;
+
+  static bool roomyOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LaptopScope>()?.roomy ?? false;
+
+  @override
+  bool updateShouldNotify(LaptopScope oldWidget) =>
+      active != oldWidget.active || roomy != oldWidget.roomy;
+}
+
+/// A page with its own laptop design, which uses all the space it gets.
+abstract interface class LaptopWidePage {}
+
+/// A page that covers the menu, such as the quiz.
+abstract interface class LaptopFullPage {}
+
+/// Follows what is on screen, so the menu can sit outside the pages and stay
+/// put while they change.
+class LaptopNav extends NavigatorObserver with ChangeNotifier {
+  LaptopNav._();
+
+  static final LaptopNav instance = LaptopNav._();
+
+  /// Friend requests waiting for an answer.
+  final ValueNotifier<int> buddyRequests = ValueNotifier<int>(0);
+
+  final List<Route<dynamic>> _routes = [];
+  MoodiaryShellState? _shell;
+
+  MoodiaryShellState? get shell => _shell;
+
+  void attach(MoodiaryShellState shell) {
+    _shell = shell;
+    _changed();
+  }
+
+  void detach(MoodiaryShellState shell) {
+    if (_shell != shell) return;
+    _shell = null;
+    buddyRequests.value = 0;
+    _changed();
+  }
+
+  void shellChanged() => _changed();
+
+  /// The page on top, when it was opened over the shell.
+  Widget? get openPage {
+    final route = _routes.whereType<PageRoute<dynamic>>().lastOrNull;
+    return route is FadeSlideRoute<dynamic> ? route.page : null;
+  }
+
+  bool get showsMenu => _shell != null && openPage is! LaptopFullPage;
+
+  /// The shade of the dialog on top, or null when there is none.
+  Color? get dialogShade {
+    final route = _routes.lastOrNull;
+    return route is PopupRoute<dynamic> ? route.barrierColor : null;
+  }
+
+  /// Opens a section, closing any page above the menu's sections first.
+  void open(MoodiaryTab tab) {
+    navigator?.popUntil((route) => route.isFirst);
+    _shell?.selectTab(tab);
+  }
+
+  // Routes and shells change while widgets build, when listeners cannot.
+  void _changed() {
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.schedulerPhase == SchedulerPhase.idle) {
+      notifyListeners();
+    } else {
+      scheduler.addPostFrameCallback((_) => notifyListeners());
+      scheduler.ensureVisualUpdate();
+    }
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.add(route);
+    _changed();
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.remove(route);
+    _changed();
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.remove(route);
+    _changed();
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final index = oldRoute == null ? -1 : _routes.indexOf(oldRoute);
+    if (newRoute != null && index >= 0) _routes[index] = newRoute;
+    _changed();
+  }
+}

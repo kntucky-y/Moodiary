@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../laptop/laptop_frame.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
@@ -508,9 +509,11 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                GestureDetector(
-                  onTap: _openSidebar,
-                  child: Icon(Icons.menu, color: primaryText, size: 24),
+                PhoneOnly(
+                  child: GestureDetector(
+                    onTap: _openSidebar,
+                    child: Icon(Icons.menu, color: primaryText, size: 24),
+                  ),
                 ),
                 Text(
                   _formattedDate,

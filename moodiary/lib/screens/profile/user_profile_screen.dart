@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../laptop/laptop_frame.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
@@ -478,10 +479,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               children: [
                 Row(
                   children: [
-                    IconButton(
-                      onPressed: () => _setSidebarOpen(true),
-                      icon: Icon(Icons.menu, color: primaryText, size: 26),
-                      tooltip: 'Open menu',
+                    PhoneOnly(
+                      child: IconButton(
+                        onPressed: () => _setSidebarOpen(true),
+                        icon: Icon(Icons.menu, color: primaryText, size: 26),
+                        tooltip: 'Open menu',
+                      ),
                     ),
                     Expanded(
                       child: Center(

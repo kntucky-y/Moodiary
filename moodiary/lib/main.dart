@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'demo/demo_backend.dart';
 import 'demo/demo_config.dart';
 import 'demo/web_bridge.dart';
+import 'laptop/laptop_frame.dart';
+import 'laptop/laptop_nav.dart';
 import 'screens/app_shell.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/reset_password_screen.dart';
@@ -109,11 +111,11 @@ class MoodiaryApp extends StatelessWidget {
           navigatorKey: _rootNavigatorKey,
           title: 'Moodiary',
           debugShowCheckedModeBanner: false,
-          navigatorObservers: [routeObserver],
+          navigatorObservers: [routeObserver, LaptopNav.instance],
           themeMode: mode,
           theme: _buildLightTheme(),
           darkTheme: _buildDarkTheme(),
-          builder: (context, child) => _AdaptiveAppFrame(child: child),
+          builder: (context, child) => AppFrame(child: child),
           home: showResetPasswordScreen
               ? ResetPasswordScreen(initialToken: initialResetToken)
               : const StartupGate(),
@@ -476,61 +478,8 @@ class _StartupGateState extends State<StartupGate> {
           );
         }
 
-        return snapshot.data ?? const OnboardingScreen();
+        return LaptopColumn(child: snapshot.data ?? const OnboardingScreen());
       },
-    );
-  }
-}
-
-class _AdaptiveAppFrame extends StatelessWidget {
-  final Widget? child;
-
-  const _AdaptiveAppFrame({required this.child});
-
-  double _resolveMaxWidth(double width) {
-    if (width >= 1400) return 900;
-    if (width >= 1000) return 820;
-    if (width >= 700) return 720;
-    return width;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final content = child;
-    if (content == null) {
-      return const SizedBox.shrink();
-    }
-
-    final media = MediaQuery.of(context);
-    final width = media.size.width;
-    final maxWidth = _resolveMaxWidth(width);
-    final sideInset = width >= 1000
-        ? 24.0
-        : width >= 700
-        ? 16.0
-        : 0.0;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            context.mdScaffold,
-            context.mdSecondarySurface.withValues(alpha: 0.28),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: sideInset),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: maxWidth),
-            child: content,
-          ),
-        ),
-      ),
     );
   }
 }

@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../laptop/laptop_frame.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
@@ -1233,14 +1234,16 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                         children: [
                           Row(
                             children: [
-                              IconButton(
-                                onPressed: _openSidebar,
-                                icon: Icon(
-                                  Icons.menu,
-                                  color: primaryText,
-                                  size: 26,
+                              PhoneOnly(
+                                child: IconButton(
+                                  onPressed: _openSidebar,
+                                  icon: Icon(
+                                    Icons.menu,
+                                    color: primaryText,
+                                    size: 26,
+                                  ),
+                                  tooltip: 'Open menu',
                                 ),
-                                tooltip: 'Open menu',
                               ),
                               Expanded(
                                 child: Center(

@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../laptop/laptop_frame.dart';
+import '../../laptop/laptop_nav.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
@@ -154,6 +156,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   }
 
   Future<void> _saveFriendsCache() async {
+    LaptopNav.instance.buddyRequests.value = _incoming.length;
     final prefs = await SharedPreferences.getInstance();
     final cache = {
       'friends': _friends
@@ -984,10 +987,12 @@ class _FriendsHeader extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    IconButton(
-                      onPressed: onOpenSidebar,
-                      icon: Icon(Icons.menu, color: primaryText, size: 26),
-                      tooltip: 'Open menu',
+                    PhoneOnly(
+                      child: IconButton(
+                        onPressed: onOpenSidebar,
+                        icon: Icon(Icons.menu, color: primaryText, size: 26),
+                        tooltip: 'Open menu',
+                      ),
                     ),
                     Expanded(
                       child: Center(

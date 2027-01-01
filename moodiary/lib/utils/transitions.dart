@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../laptop/laptop_frame.dart';
+
 class DataSaverMode {
   static const _prefsKey = 'settings_data_saver';
   static bool _enabled = false;
@@ -28,9 +30,12 @@ class DataSaverMode {
 
 /// Smooth fade + slight upward-slide page transition for all screen pushes.
 class FadeSlideRoute<T> extends PageRouteBuilder<T> {
-  FadeSlideRoute({required Widget page})
+  final Widget page;
+
+  FadeSlideRoute({required this.page, super.settings})
     : super(
-        pageBuilder: (context, animation, secondaryAnimation) => page,
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            LaptopColumn(child: page),
         transitionDuration: DataSaverMode.enabled
             ? Duration.zero
             : const Duration(milliseconds: 350),
