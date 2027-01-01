@@ -192,13 +192,19 @@ void main() {
     expect(find.byTooltip('Archive entry'), findsNothing);
     await _tap(tester, find.text('A quiet evening'));
     await _tap(tester, find.byTooltip('Archive entry'));
-    await _tap(tester, find.text('Cancel'));
-    expect(find.byTooltip('Archive entry'), findsOneWidget);
-    await _tap(tester, find.byTooltip('Archive entry'));
-    await _tap(tester, find.text('Archive'));
     expect(sent.last, startsWith('DELETE /api/journal/j1'));
     expect(find.byTooltip('Archive entry'), findsNothing);
+    expect(find.text('A quiet evening'), findsNothing);
     expect(_tab, MoodiaryTab.journal);
+
+    // Undo still works from another page.
+    await _go(tester, 'Calendar');
+    await tester.tap(find.text('Undo'));
+    await settle(tester);
+    expect(sent.last, startsWith('POST /api/journal/j1/recover'));
+    expect(find.text('Entry restored.'), findsOneWidget);
+    await _go(tester, 'Journal');
+    expect(find.text('A quiet evening'), findsOneWidget);
   });
 
   testLaptop('a mood from Calendar shows on Profile', (tester) async {

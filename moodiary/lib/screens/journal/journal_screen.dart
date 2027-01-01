@@ -14,6 +14,7 @@ import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
 import '../../services/session_store.dart';
 import '../../theme/moodiary_colors.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../utils/route_observer.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/motion.dart';
@@ -92,13 +93,13 @@ Future<String?> _savePage(JournalPage page, String? token) async {
             body: body,
           );
     if (resp.statusCode != 200 && resp.statusCode != 201) {
-      return 'Failed to save: ${resp.body}';
+      return 'Could not save the page. Please try again.';
     }
     page.entryId = (jsonDecode(resp.body) as Map)['_id'] as String?;
     page.markSaved(written);
     return null;
-  } catch (e) {
-    return 'Error: $e';
+  } catch (_) {
+    return 'Could not save the page. Check your connection and try again.';
   }
 }
 
@@ -315,13 +316,6 @@ class _JournalScreenState extends State<JournalScreen>
     if (_token == null) return;
     final open = Drafts.journal?.entryId == entry.id;
     if (open && !await _leavePage()) return;
-    final shouldArchive = await _confirmAction(
-      title: 'Archive journal?',
-      message: 'This will move it to Archive and you can recover it later.',
-      confirmText: 'Archive',
-    );
-    if (!shouldArchive) return;
-
     setState(() => _workingIds.add(entry.id));
     try {
       final resp = await http.delete(
@@ -330,6 +324,7 @@ class _JournalScreenState extends State<JournalScreen>
       );
       if (!mounted) return;
       if (resp.statusCode == 200) {
+        final index = _activeEntries.indexWhere((e) => e.id == entry.id);
         final payload = jsonDecode(resp.body) as Map<String, dynamic>;
         final archivedJson = payload['entry'];
         setState(() {
@@ -342,26 +337,30 @@ class _JournalScreenState extends State<JournalScreen>
             _archivedLoaded = true;
           }
         });
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Journal archived.')));
+        showDone(
+          'Entry archived.',
+          undo: () => _recoverEntry(entry, at: index),
+        );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to archive: ${resp.body}')),
+        showProblem(
+          'Could not archive the entry.',
+          retry: () => _archiveEntry(entry),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Archive failed: $e')));
+        showProblem(
+          'Could not archive the entry.',
+          retry: () => _archiveEntry(entry),
+        );
       }
     } finally {
       if (mounted) setState(() => _workingIds.remove(entry.id));
     }
   }
 
-  Future<void> _recoverEntry(_JournalEntry entry) async {
+  /// Brings an entry back. [at] is where it was, when Undo asks for it.
+  Future<void> _recoverEntry(_JournalEntry entry, {int? at}) async {
     if (_token == null) return;
     setState(() => _workingIds.add(entry.id));
     try {
@@ -378,23 +377,26 @@ class _JournalScreenState extends State<JournalScreen>
           if (recoveredJson is Map<String, dynamic>) {
             final recoveredEntry = _JournalEntry.fromJson(recoveredJson);
             _activeEntries.removeWhere((e) => e.id == recoveredEntry.id);
-            _activeEntries.insert(0, recoveredEntry);
+            _activeEntries.insert(
+              (at ?? 0).clamp(0, _activeEntries.length),
+              recoveredEntry,
+            );
             _activeLoaded = true;
           }
         });
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Journal recovered.')));
+        showDone('Entry restored.');
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to recover: ${resp.body}')),
+        showProblem(
+          'Could not restore the entry.',
+          retry: () => _recoverEntry(entry, at: at),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Recover failed: $e')));
+        showProblem(
+          'Could not restore the entry.',
+          retry: () => _recoverEntry(entry, at: at),
+        );
       }
     } finally {
       if (mounted) setState(() => _workingIds.remove(entry.id));
@@ -423,19 +425,15 @@ class _JournalScreenState extends State<JournalScreen>
         setState(() {
           _archivedEntries.removeWhere((e) => e.id == entry.id);
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Journal permanently deleted.')),
-        );
+        showDone('Entry deleted.');
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to delete permanently: ${resp.body}')),
-        );
+        showProblem('Could not delete the entry. Please try again.');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Delete failed: $e')));
+        showProblem(
+          'Could not delete the entry. Check your connection and try again.',
+        );
       }
     } finally {
       if (mounted) setState(() => _workingIds.remove(entry.id));
@@ -476,9 +474,7 @@ class _JournalScreenState extends State<JournalScreen>
     final problem = await _savePage(page, _token);
     if (!mounted) return problem == null;
     setState(() => _saving = false);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(problem ?? 'Page saved.')));
+    problem == null ? showDone('Page saved.') : showProblem(problem);
     if (problem == null) await _refreshEntries();
     return problem == null;
   }
@@ -550,9 +546,7 @@ class _JournalEditorScreenState extends State<_JournalEditorScreen> {
       return;
     }
     setState(() => _saving = false);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(problem)));
+    showProblem(problem);
   }
 
   @override
