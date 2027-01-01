@@ -16,8 +16,11 @@ import '../../services/auth_service.dart';
 import '../../services/realtime_notifications.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/avatar_utils.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../utils/transitions.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/loading_shapes.dart';
+import '../../widgets/motion.dart';
 import '../../widgets/phone_header.dart';
 import '../../widgets/user_profile_popup.dart';
 import '../forums/forums_screen.dart';
@@ -66,6 +69,12 @@ class FriendChatScreen extends StatefulWidget {
 class _FriendChatScreenState extends State<FriendChatScreen>
     with WidgetsBindingObserver {
   final List<_FriendMessage> _messages = [];
+
+  /// Messages that have not slid in yet.
+  final Set<String> _arriving = {};
+
+  /// A sent message gets a new id from the server, but stays the same row.
+  final Map<String, String> _rowOf = {};
   late final DraftController _input = DraftController(
     'buddy-${widget.friendshipId}',
   );
@@ -184,9 +193,11 @@ class _FriendChatScreenState extends State<FriendChatScreen>
                       const Duration(seconds: 15)),
             );
             if (pendingIndex != -1) {
+              _rowOf[incoming.id] = _messages[pendingIndex].id;
               _messages[pendingIndex] = incoming;
             } else {
               _messages.add(incoming);
+              _arriving.add(incoming.id);
             }
           });
           RealtimeNotifications.instance.emitLocal({
@@ -232,11 +243,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       'friends:removed': (data) {
         if (data is Map && data['friendshipId'] == widget.friendshipId) {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('${widget.friendName} is no longer connected.'),
-            ),
-          );
+          showProblem('You and ${widget.friendName} are not buddies anymore.');
           final close = widget.onClose ?? Navigator.of(context).pop;
           close();
         }
@@ -255,9 +262,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
         final copy = (message == null || message.isEmpty)
             ? 'Chat connection issue. Please try again.'
             : message;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(copy)));
+        showProblem(copy);
       },
     };
 
@@ -332,12 +337,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
     final text = _input.text.trim();
     if (text.isEmpty || _token == null) return;
     if (text.length > _kMaxMessageLength) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Message is too long (max $_kMaxMessageLength characters).',
-          ),
-        ),
+      showProblem(
+        'That message is too long. The limit is $_kMaxMessageLength characters.',
       );
       return;
     }
@@ -353,6 +354,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       pending: true,
     );
 
+    _arriving.add(optimistic.id);
     setState(() => _messages.add(optimistic));
     _scrollToBottom();
 
@@ -383,6 +385,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
             (m) => m.id == optimistic.id,
           );
           if (pendingIndex != -1) {
+            _rowOf[created.id] = optimistic.id;
             _messages[pendingIndex] = created;
           } else if (_messages.every((m) => m.id != created.id)) {
             _messages.add(created);
@@ -404,9 +407,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       setState(() {
         _messages.removeWhere((m) => m.id == optimistic.id);
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to send message. Please retry.')),
-      );
+      showProblem('Could not send your message. It is still in the box below.');
       _input.text = text;
       _input.selection = TextSelection.fromPosition(
         TextPosition(offset: _input.text.length),
@@ -437,8 +438,9 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not delete message.')),
+      showProblem(
+        'Could not delete the message.',
+        retry: () => _deleteMessage(message),
       );
     }
   }
@@ -468,8 +470,9 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not unsend message.')),
+      showProblem(
+        'Could not unsend the message.',
+        retry: () => _unsendMessage(message),
       );
     }
   }
@@ -493,9 +496,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Could not clear chat.')));
+      showProblem('Could not clear the chat.', retry: _clearChat);
     }
   }
 
@@ -570,10 +571,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
                   ),
                   const SizedBox(height: 12),
                   if (loading)
-                    const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: CircularProgressIndicator(),
-                    )
+                    const LoadingShapes(rows: 2)
                   else if (results.isEmpty)
                     Text(
                       'No matches yet.',

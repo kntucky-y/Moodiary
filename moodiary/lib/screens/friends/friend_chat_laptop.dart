@@ -81,7 +81,15 @@ class _ChatLaptop extends StatelessWidget {
         ],
         Expanded(
           child: chat._loading
-              ? const Center(child: CircularProgressIndicator())
+              ? LoadingShapes(
+                  rows: 3,
+                  padding: EdgeInsets.fromLTRB(
+                    laptop ? 32 : 16,
+                    MediaQuery.paddingOf(context).top + 24,
+                    laptop ? 32 : 16,
+                    12,
+                  ),
+                )
               : chat._messages.isEmpty && !chat._friendTyping
               ? Center(
                   child: Text(
@@ -110,9 +118,11 @@ class _ChatLaptop extends StatelessWidget {
                           if (index == items.length) {
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 12),
-                              child: Text(
-                                '${friend.friendName} is writing',
-                                style: laptopMuted(context),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: TypingDots(
+                                  label: '${friend.friendName} is writing',
+                                ),
                               ),
                             );
                           }
@@ -132,13 +142,19 @@ class _ChatLaptop extends StatelessWidget {
                               ),
                             );
                           }
-                          return _LaptopBubble(
-                            key: ValueKey(item.message!.id),
-                            chat: chat,
-                            message: item.message!,
-                            maxWidth: math.min(
-                              panel.maxWidth * (laptop ? 0.68 : 0.8),
-                              560,
+                          return SlideIn(
+                            key: ValueKey(
+                              chat._rowOf[item.message!.id] ?? item.message!.id,
+                            ),
+                            active: chat._arriving.remove(item.message!.id),
+                            mine: item.message!.isMine,
+                            child: _LaptopBubble(
+                              chat: chat,
+                              message: item.message!,
+                              maxWidth: math.min(
+                                panel.maxWidth * (laptop ? 0.68 : 0.8),
+                                560,
+                              ),
                             ),
                           );
                         },
@@ -181,7 +197,6 @@ class _ChatLaptop extends StatelessWidget {
 /// phones after a long press.
 class _LaptopBubble extends StatefulWidget {
   const _LaptopBubble({
-    super.key,
     required this.chat,
     required this.message,
     required this.maxWidth,
