@@ -50,21 +50,3 @@ extension MoodiaryColors on BuildContext {
   double get mdRadiusLg => 20;
   double get mdRadiusXl => 24;
 }
-
-/// Names that pages without the new look still use.
-extension OldMoodiaryColors on BuildContext {
-  Color get mdSecondarySurface => mdSoftSurface;
-  Color get mdCardGlow => mdLine;
-  Color get mdSecondaryText => mdMutedText;
-  Color get mdInputFill => mdSurface;
-  Color get mdInputBorder => mdMutedText;
-  Color get mdAccentPurple => mdAccentText;
-  Color get mdGlassSurface => mdGlass;
-  Color get mdGlassSurfaceStrong => mdGlass;
-  Color get mdGlassBorder => mdLine;
-  double get mdGlassBlurSmall => 8;
-  double get mdGlassBlurMedium => 18;
-  double get mdGlassBlurLarge => 24;
-  Gradient get mdGlassHeroGradient =>
-      LinearGradient(colors: [mdSoftSurface, mdGlass]);
-}

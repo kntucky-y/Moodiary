@@ -19,13 +19,6 @@ class GlassContainer extends StatelessWidget {
     this.borderRadius,
     this.tint,
     this.floating = false,
-    // Pages without the new look still pass these.
-    double? blurSigma,
-    Color? backgroundColor,
-    Color? borderColor,
-    Gradient? gradient,
-    List<BoxShadow>? shadows,
-    bool? showTintOverlay,
   });
 
   final Widget child;
@@ -83,42 +76,6 @@ class GlassContainer extends StatelessWidget {
     }
     return margin == null ? glass : Padding(padding: margin!, child: glass);
   }
-}
-
-/// A card that pages without the new look still use.
-class GlassCard extends StatelessWidget {
-  const GlassCard({
-    super.key,
-    required this.child,
-    this.onTap,
-    this.padding,
-    this.borderRadius,
-    // Pages without the new look still pass these.
-    double? blurSigma,
-    Color? backgroundColor,
-    Color? borderColor,
-    Gradient? gradient,
-    List<BoxShadow>? shadows,
-    bool? showTintOverlay,
-  });
-
-  final Widget child;
-  final VoidCallback? onTap;
-  final EdgeInsetsGeometry? padding;
-  final BorderRadius? borderRadius;
-
-  @override
-  Widget build(BuildContext context) => GlassContainer(
-    padding: EdgeInsets.zero,
-    borderRadius: borderRadius,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: padding ?? const EdgeInsets.all(16),
-        child: child,
-      ),
-    ),
-  );
 }
 
 class _OnGlass extends InheritedWidget {
