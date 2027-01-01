@@ -173,7 +173,11 @@ class _JournalScreenState extends State<JournalScreen>
 
   @override
   bool backFromDetail() {
-    if (Drafts.journal == null) return false;
+    if (Drafts.journal == null) {
+      if (!_showArchived || LaptopScope.of(context)) return false;
+      _toggleArchived();
+      return true;
+    }
     _leavePage().then((left) {
       if (left && mounted) _open(null);
     });

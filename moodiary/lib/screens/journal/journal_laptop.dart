@@ -376,20 +376,21 @@ class _JournalPhone extends StatelessWidget {
       extendBodyBehindAppBar: true,
       appBar: PhoneHeader(
         title: archived ? 'Archived entries' : 'Journal',
+        back: archived,
+        onBack: archived ? page._toggleArchived : null,
         actions: [
-          IconButton(
-            tooltip: archived ? 'Show active entries' : 'Show archived entries',
-            onPressed: page._toggleArchived,
-            icon: Icon(
-              archived ? Icons.unarchive_outlined : Icons.archive_outlined,
+          if (!archived) ...[
+            IconButton(
+              tooltip: 'Show archived entries',
+              onPressed: page._toggleArchived,
+              icon: const Icon(Icons.archive_outlined),
             ),
-          ),
-          if (!archived)
             IconButton(
               tooltip: 'New entry',
               onPressed: page._openEditor,
               icon: const Icon(Icons.add_rounded),
             ),
+          ],
         ],
       ),
       body: Builder(
