@@ -45,6 +45,7 @@ class FadeSlideRoute<T> extends PageRouteBuilder<T> {
             ? Duration.zero
             : const Duration(milliseconds: 250),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          if (MediaQuery.disableAnimationsOf(context)) return child;
           final fade = CurvedAnimation(
             parent: animation,
             curve: Curves.easeOut,
