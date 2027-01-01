@@ -22,6 +22,7 @@ import '../../utils/user_cache.dart';
 import '../../widgets/app_sidebar.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/streak_flame.dart';
 import '../app_shell.dart';
 import '../calendar/calendar_screen.dart';
 import '../companion/companion_screen.dart';
@@ -386,6 +387,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   int _todayActivityScore = 0; // activity score from calendar log (today)
   int _moodScore = 0; // combined: taskPoints + moodLevelScore + activityScore
   int _streakCount = 0;
+  bool _streakLit = false;
 
   _MoodInsights? _insights;
   bool _insightsLoading = true;
@@ -459,10 +461,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   Future<void> _refreshOnReturn() async {
     String moods() => _miniCalendarDays.map((day) => day.score).join(',');
     final before = moods();
+    final wasLit = _streakLit;
     unawaited(_fetchJournalPreview());
     await _loadMiniCalendarFromCache();
     if (!mounted || moods() == before) return;
     await _loadTodayTasks();
+    _celebrateIfLit(wasLit);
     if (mounted) await _fetchAiInsights();
   }
 
@@ -676,7 +680,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         if (cachedMoodLevel != null) _selectedMood = cachedMoodLevel - 1;
       });
       await _refreshStreak();
-      unawaited(_entranceCtrl.forward(from: 0));
+      if (_entranceCtrl.isDismissed) unawaited(_entranceCtrl.forward());
     }
   }
 
@@ -975,6 +979,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (raw == null) {
       if (mounted) setState(() => _miniCalendarDays = _buildMiniCalendar([]));
       await _fetchMiniCalendarFromBackend();
+      // First visit after a login: today may already have a mood.
+      if (mounted) await _loadTodayTasks();
       return;
     }
     try {
@@ -1010,6 +1016,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         );
         if (mounted) {
           setState(() => _miniCalendarDays = _buildMiniCalendar(entries));
+          // After a login the streak starts empty and is only known now.
+          await _refreshStreak();
         }
       }
     } catch (_) {
@@ -1069,11 +1077,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   Future<void> _refreshStreak({bool showFeedback = false}) async {
     final previous = _streakCount;
+    final wasLit = _streakLit;
     final prefs = await SharedPreferences.getInstance();
     final streak = await StreakUtils.refreshFromMoodCache(prefs);
     if (!mounted) return;
     setState(() {
       _streakCount = streak;
+      _streakLit = streak > 0 && StreakUtils.keptToday(prefs);
     });
 
     if (!showFeedback || !mounted) return;
@@ -1085,17 +1095,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       );
       return;
     }
-    if (streak > previous && streak == 1) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Streak started: Day 1!')));
-      return;
-    }
-    if (streak > previous) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Streak updated: $streak days!')));
-    }
+    _celebrateIfLit(wasLit);
+  }
+
+  void _celebrateIfLit(bool wasLit) {
+    if (wasLit || !_streakLit || !mounted) return;
+    unawaited(showStreakCelebration(context, _streakCount));
   }
 
   Future<void> _upsertTaskProgressInMoodCache(
@@ -1317,6 +1322,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   Future<void> _openCalendarScreen() async {
+    final wasLit = _streakLit;
     await Navigator.of(context).push(
       FadeSlideRoute(
         page: CalendarScreen(
@@ -1327,6 +1333,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       ),
     );
     await _refreshAfterMoodUpdate();
+    _celebrateIfLit(wasLit);
   }
 
   Future<void> _openJournalScreen() async {
@@ -1591,6 +1598,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           child: _MoodScoreCard(
                             score: _moodScore,
                             streakCount: _streakCount,
+                            streakLit: _streakLit,
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -2750,7 +2758,12 @@ class _AiTasksEmptyState extends StatelessWidget {
 class _MoodScoreCard extends StatelessWidget {
   final int score;
   final int streakCount;
-  const _MoodScoreCard({required this.score, required this.streakCount});
+  final bool streakLit;
+  const _MoodScoreCard({
+    required this.score,
+    required this.streakCount,
+    required this.streakLit,
+  });
 
   String get _statusLabel {
     if (score >= 100) return 'Thriving 🌟';
@@ -2786,6 +2799,9 @@ class _MoodScoreCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final primaryText = context.mdPrimaryText;
     final subtleText = context.mdSecondaryText;
+    final streakColor = streakLit
+        ? const Color(0xFFFB923C)
+        : context.mdSecondaryText;
     final gradientColors = context.isDarkMode
         ? [const Color(0xFF1E2234), const Color(0xFF121424)]
         : [const Color(0xFFF3F0FB), const Color(0xFFEDE9FE)];
@@ -2858,18 +2874,23 @@ class _MoodScoreCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: const Color(0xFFFB923C).withValues(alpha: 0.14),
+              color: streakColor.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: const Color(0xFFFB923C).withValues(alpha: 0.45),
-              ),
+              border: Border.all(color: streakColor.withValues(alpha: 0.45)),
             ),
-            child: Text(
-              '🔥 Streak: $streakCount ${streakCount == 1 ? 'day' : 'days'}',
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                color: Color(0xFFEA580C),
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: [
+                StreakFlame(lit: streakLit, size: 22),
+                Text(
+                  streakLabel(streakCount),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: streakLit ? primaryText : subtleText,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

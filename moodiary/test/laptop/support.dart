@@ -24,6 +24,9 @@ String dayKey(int daysAgo) {
 // The app keeps some clients between tests, so this is not a parameter.
 bool _newPerson = false;
 
+/// Adds a mood for today, as if logged on another device.
+bool moodLoggedToday = false;
+
 /// Answers the app's requests with a made-up person's data.
 MockClient fakeServer() => MockClient((request) async {
   final body = switch (request.url.path) {
@@ -38,6 +41,13 @@ MockClient fakeServer() => MockClient((request) async {
                 'score': 35,
               },
               {'dateKey': dayKey(1), 'taskScore': 10, 'score': 10},
+              if (moodLoggedToday)
+                {
+                  'dateKey': dayKey(0),
+                  'moodLevel': 5,
+                  'moodScore': 50,
+                  'score': 50,
+                },
             ],
     '/api/friends' => {
       'friends': <Object>[],

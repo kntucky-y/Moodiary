@@ -130,19 +130,31 @@ class _DayHeader extends StatelessWidget {
           children: [
             Wrap(
               spacing: 16,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 CountUp(
                   value: home._moodScore,
                   suffix: ' points today',
                   style: strong,
                 ),
-                Text('$streak-day streak', style: strong),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
+                  children: [
+                    StreakFlame(lit: home._streakLit, size: 24),
+                    Text(
+                      streakLabel(streak),
+                      style: home._streakLit ? strong : _muted(context),
+                    ),
+                  ],
+                ),
               ],
             ),
             Text(
               _MoodScoreCard(
                 score: home._moodScore,
                 streakCount: streak,
+                streakLit: home._streakLit,
               )._message,
               style: _muted(context),
             ),

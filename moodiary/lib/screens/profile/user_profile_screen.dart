@@ -18,6 +18,7 @@ import '../../utils/transitions.dart';
 import '../../utils/user_cache.dart';
 import '../../widgets/app_sidebar.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/streak_flame.dart';
 import '../../widgets/user_profile_popup.dart';
 import '../app_shell.dart';
 import '../calendar/calendar_screen.dart';
@@ -57,6 +58,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   int _companionId = 1;
   String _companionName = 'Companion';
   int _streakCount = 0;
+  bool _streakLit = false;
   String? _selectedAvatarDataUrl;
   String? _currentAvatarUrl;
   int _todayMoodScore = 0;
@@ -100,6 +102,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     _companionId = prefs.getInt('companion_id') ?? 1;
     _companionName = prefs.getString('companion_name') ?? 'Companion';
     _streakCount = await StreakUtils.refreshFromMoodCache(prefs);
+    _streakLit = _streakCount > 0 && StreakUtils.keptToday(prefs);
 
     final now = DateTime.now();
     final dateKey =
@@ -926,10 +929,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                     padding: const EdgeInsets.all(12),
                                     child: Row(
                                       children: [
-                                        const Icon(
-                                          Icons.local_fire_department_rounded,
-                                          color: Color(0xFFEA580C),
-                                        ),
+                                        StreakFlame(lit: _streakLit, size: 24),
                                         const SizedBox(width: 10),
                                         Expanded(
                                           child: Text(

@@ -75,6 +75,10 @@ class StreakUtils {
     return instance.getInt(streakCountKey) ?? 0;
   }
 
+  /// Whether today already counts toward the streak, as of the last refresh.
+  static bool keptToday(SharedPreferences prefs) =>
+      prefs.getString(streakLastDateKey) == _dateKey(_todayDate());
+
   static bool _hasProgress(Map<String, dynamic> entry) {
     final moodLevel = entry['moodLevel'];
     if (moodLevel is int && moodLevel >= 1 && moodLevel <= 5) {
