@@ -51,7 +51,7 @@ fallback. Changes stay in your browser, and **Settings › Reset demo data** sta
 
 ## Screenshots
 
-<img src=".github/readme/screens.webp" width="100%" alt="Moodiary onboarding, home, mood calendar and companion match screens" />
+<img src=".github/readme/screens.webp" width="100%" alt="Moodiary on a laptop and on phones: home in light and dark, the mood calendar, journal, forums and a buddy chat" />
 
 ## Features
 
