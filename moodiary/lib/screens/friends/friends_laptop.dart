@@ -21,7 +21,7 @@ class _BuddiesLaptop extends StatelessWidget with _Requests {
         ),
       ],
       list: page._loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const LoadingShapes(padding: EdgeInsets.fromLTRB(16, 0, 16, 24))
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               children: [
@@ -31,10 +31,10 @@ class _BuddiesLaptop extends StatelessWidget with _Requests {
                         ? '1 request'
                         : '${page._incoming.length} requests',
                   ),
-                ...page._incoming.map(_received),
+                Folding(children: [...page._incoming.map(_received)]),
                 if (page._outgoing.isNotEmpty)
                   const _ListHeading('Waiting for an answer'),
-                ...page._outgoing.map(_sent),
+                Folding(children: [...page._outgoing.map(_sent)]),
                 if (page._incoming.isNotEmpty || page._outgoing.isNotEmpty)
                   const SizedBox(height: 16),
                 if (page._friends.isEmpty)
@@ -45,15 +45,20 @@ class _BuddiesLaptop extends StatelessWidget with _Requests {
                       style: laptopMuted(context),
                     ),
                   ),
-                for (final friend in page._friends)
-                  Reveal(
-                    id: 'friend-${friend.id}',
-                    child: _BuddyRow(
-                      page: page,
-                      friend: friend,
-                      selected: !page._findingFriends && friend == buddy,
-                    ),
-                  ),
+                Folding(
+                  children: [
+                    for (final friend in page._friends)
+                      Reveal(
+                        key: ValueKey(friend.id),
+                        id: 'friend-${friend.id}',
+                        child: _BuddyRow(
+                          page: page,
+                          friend: friend,
+                          selected: !page._findingFriends && friend == buddy,
+                        ),
+                      ),
+                  ],
+                ),
               ],
             ),
       hint: 'Choose a buddy to start chatting',
@@ -75,6 +80,7 @@ mixin _Requests {
   _FriendsScreenState get page;
 
   Widget _received(_FriendRequest request) => _RequestRow(
+    key: ValueKey(request.id),
     name: request.name,
     actions: [
       LaptopButton(
@@ -92,6 +98,7 @@ mixin _Requests {
   );
 
   Widget _sent(_FriendRequest request) => _RequestRow(
+    key: ValueKey(request.id),
     name: request.name,
     actions: [
       IconButton(
@@ -121,13 +128,10 @@ class _BuddiesPhone extends StatelessWidget with _Requests {
         ),
       GlassContainer(
         padding: EdgeInsets.zero,
-        child: Column(
+        child: Folding(
           children: [
-            for (final (index, row) in rows.indexed) ...[
-              if (index > 0)
-                const Divider(height: 1, indent: 16, endIndent: 16),
-              row,
-            ],
+            for (final (index, row) in rows.indexed)
+              LinedItem(key: row.key, first: index == 0, child: row),
           ],
         ),
       ),
@@ -150,7 +154,7 @@ class _BuddiesPhone extends StatelessWidget with _Requests {
     ),
     body: Builder(
       builder: (context) => page._loading
-          ? const Center(child: CircularProgressIndicator())
+          ? LoadingShapes(padding: phonePagePadding(context))
           : RefreshIndicator(
               edgeOffset: MediaQuery.paddingOf(context).top,
               onRefresh: page._loadFriends,
@@ -197,6 +201,7 @@ class _BuddiesPhone extends StatelessWidget with _Requests {
                         [
                           for (final friend in page._friends)
                             Reveal(
+                              key: ValueKey(friend.id),
                               id: 'friend-${friend.id}',
                               child: _BuddyRow(
                                 page: page,
@@ -230,7 +235,7 @@ class _ListHeading extends StatelessWidget {
 }
 
 class _RequestRow extends StatelessWidget {
-  const _RequestRow({required this.name, required this.actions});
+  const _RequestRow({super.key, required this.name, required this.actions});
 
   final String name;
   final List<Widget> actions;
