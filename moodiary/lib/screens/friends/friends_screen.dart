@@ -361,34 +361,28 @@ class _FriendsScreenState extends State<FriendsScreen>
     _loadFriends();
   }
 
-  Future<void> _acceptRequest(String id) async {
-    if (_token == null) return;
-    final resp = await http.post(
-      Uri.parse('$_kBaseUrl/api/friends/$id/accept'),
-      headers: {'Authorization': 'Bearer $_token'},
-    );
-    if (resp.statusCode == 200) {
-      if (!mounted) return;
-      setState(() {
-        _incoming.removeWhere((request) => request.id == id);
-      });
-      unawaited(Inbox.instance.refresh());
-      await _loadFriends();
-    } else {
-      final message = _responseErrorMessage(resp, fallback: 'Unable to accept');
-      if (!mounted) return;
-      showProblem(message);
-    }
-  }
+  Future<void> _acceptRequest(String id) =>
+      _answerRequest(id, 'accept', failure: 'Could not accept this request.');
 
-  Future<void> _rejectRequest(String id) async {
+  Future<void> _rejectRequest(String id) =>
+      _answerRequest(id, 'reject', failure: 'Could not remove this request.');
+
+  Future<void> _answerRequest(
+    String id,
+    String answer, {
+    required String failure,
+  }) async {
     if (_token == null) return;
-    final resp = await http.post(
-      Uri.parse('$_kBaseUrl/api/friends/$id/reject'),
-      headers: {'Authorization': 'Bearer $_token'},
-    );
-    if (resp.statusCode == 200) {
+    try {
+      final resp = await http.post(
+        Uri.parse('$_kBaseUrl/api/friends/$id/$answer'),
+        headers: {'Authorization': 'Bearer $_token'},
+      );
       if (!mounted) return;
+      if (resp.statusCode != 200) {
+        showProblem(_responseErrorMessage(resp, fallback: failure));
+        return;
+      }
       setState(() {
         _incoming.removeWhere((request) => request.id == id);
         _outgoing.removeWhere((request) => request.id == id);
@@ -396,13 +390,12 @@ class _FriendsScreenState extends State<FriendsScreen>
       unawaited(Inbox.instance.refresh());
       await _saveFriendsCache();
       await _loadFriends();
-    } else {
-      final message = _responseErrorMessage(
-        resp,
-        fallback: 'Unable to update request',
-      );
+    } catch (_) {
       if (!mounted) return;
-      showProblem(message);
+      showProblem(
+        failure,
+        retry: () => _answerRequest(id, answer, failure: failure),
+      );
     }
   }
 
