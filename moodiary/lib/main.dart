@@ -252,7 +252,7 @@ class _StartupGateState extends State<StartupGate> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Please log in again.',
+                      'Log in again to go on.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),

@@ -114,7 +114,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final userId = await SessionStore.instance.readUserId() ?? '';
       final token = await SessionStore.instance.readToken() ?? '';
       if (userId.isEmpty || token.isEmpty) {
-        throw AuthException('Please log in again.');
+        throw AuthException('Log in again first.');
       }
       await AuthService.instance.sendWeeklyReportEmail(
         userId: userId,
