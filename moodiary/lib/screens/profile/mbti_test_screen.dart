@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_page.dart';
+import '../../laptop/laptop_split.dart';
 import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
 import '../../services/session_store.dart';
@@ -83,7 +85,7 @@ class _MbtiTestScreenState extends State<MbtiTestScreen> {
   Map<String, dynamic>? _selectedCompanion;
 
   void _showReferencesDialog() {
-    showDialog<void>(
+    showGlassDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Methodology & References'),
@@ -222,56 +224,39 @@ class _MbtiTestScreenState extends State<MbtiTestScreen> {
   }
 
   void _showMbtiPicker() {
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (ctx) {
-        final cs = Theme.of(ctx).colorScheme;
-        return GlassContainer(
-          blurSigma: context.mdGlassBlurMedium,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          backgroundColor: context.mdGlassSurfaceStrong,
-          borderColor: context.mdGlassBorder,
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Select your MBTI type',
-                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'We will use this to tailor your companion match.',
-                  style: Theme.of(
-                    ctx,
-                  ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _mbtiTypes.map((type) {
-                    return OutlinedButton(
+      builder: (sheet) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const LaptopHeading('Your MBTI type'),
+              Text(
+                'It helps match you with a companion.',
+                style: laptopMuted(sheet),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final type in _mbtiTypes)
+                    OutlinedButton(
                       onPressed: () {
-                        Navigator.of(ctx).pop();
+                        Navigator.of(sheet).pop();
                         _setKnownMbti(type);
                       },
                       child: Text(type),
-                    );
-                  }).toList(),
-                ),
-              ],
-            ),
+                    ),
+                ],
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -376,312 +361,211 @@ class _MbtiTestScreenState extends State<MbtiTestScreen> {
     return _buildQuestions(context);
   }
 
-  Widget _buildIntro(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final width = MediaQuery.of(context).size.width;
-    final isWide = width >= 700;
-    final gridCount = width >= 900
-        ? 6
-        : width >= 700
-        ? 4
-        : 3;
-    const previewColors = [
-      Color(0xFFE9D5FF),
-      Color(0xFFBFDBFE),
-      Color(0xFFBBF7D0),
-      Color(0xFFFEF08A),
-      Color(0xFFFECACA),
-      Color(0xFFDDD6FE),
-    ];
+  Widget get _referencesButton => IconButton(
+    onPressed: _showReferencesDialog,
+    tooltip: 'About this test',
+    icon: const Icon(Icons.info_outline_rounded),
+  );
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('MBTI Companion Test')),
-      body: SingleChildScrollView(
-        padding: EdgeInsets.all(isWide ? 24 : 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Find your companion match',
-              style: Theme.of(
-                context,
-              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Answer 30 short statements across four personality dimensions. We\'ll match you with companions that fit your result.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 6),
-            TextButton.icon(
-              onPressed: _showReferencesDialog,
-              icon: const Icon(Icons.menu_book_outlined, size: 18),
-              label: const Text('Methodology & references'),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Companion preview',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'These are visual previews only. Names appear after you get your result.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 12),
-            GridView.builder(
-              itemCount: 12,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: gridCount,
-                crossAxisSpacing: isWide ? 12 : 10,
-                mainAxisSpacing: isWide ? 12 : 10,
-              ),
-              itemBuilder: (context, i) => GlassContainer(
-                blurSigma: 0,
-                borderRadius: BorderRadius.circular(14),
-                backgroundColor: previewColors[i % previewColors.length]
-                    .withValues(alpha: context.isDarkMode ? 0.18 : 0.44),
-                borderColor: context.mdGlassBorder,
-                padding: EdgeInsets.zero,
-                child: Center(
-                  child: LaptopScope.of(context)
-                      ? Drawing(
-                          asset: 'assets/doodle${i + 1}.png',
-                          size: 60,
-                          ink: true,
-                        )
-                      : Image.asset(
-                          'assets/doodle${i + 1}.png',
-                          width: 60,
-                          height: 60,
-                          fit: BoxFit.contain,
-                          filterQuality: FilterQuality.high,
-                          errorBuilder: (context, error, stackTrace) =>
-                              const Icon(Icons.sentiment_satisfied_alt_rounded),
-                        ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 96),
-          ],
-        ),
+  Widget _buildError(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 16),
+    child: Semantics(
+      liveRegion: true,
+      child: Text(
+        _error!,
+        style: laptopMuted(context).copyWith(color: context.mdDanger),
       ),
-      bottomNavigationBar: SafeArea(
-        minimum: EdgeInsets.fromLTRB(
-          isWide ? 24 : 20,
-          10,
-          isWide ? 24 : 20,
-          MediaQuery.of(context).padding.bottom > 0 ? 14 : 18,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () => setState(() => _started = true),
-                style: LaptopScope.of(context)
+    ),
+  );
+
+  Widget _buildIntro(BuildContext context) {
+    return LaptopPage(
+      title: 'Personality test',
+      actions: [_referencesButton],
+      children: [
+        LaptopCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const LaptopHeading('Find your companion match'),
+              const SizedBox(height: 8),
+              Text(
+                'Answer 30 short statements and we will match you with '
+                'companions that fit your result.',
+                style: laptopMuted(context),
+              ),
+              if (_error != null) _buildError(context),
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: _submitting
                     ? null
-                    : ElevatedButton.styleFrom(
-                        backgroundColor: cs.primary,
-                        foregroundColor: cs.onPrimary,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
-                child: const Text('Start MBTI Test'),
+                    : () => setState(() => _started = true),
+                child: const Text('Start the test'),
               ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton(
+              const SizedBox(height: 8),
+              OutlinedButton(
                 onPressed: _submitting ? null : _showMbtiPicker,
-                child: const Text('I already know my MBTI'),
+                child: const Text('I already know my type'),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
+        const SizedBox(height: 24),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 8, 4, 12),
+          child: LaptopHeading('Who you could meet'),
+        ),
+        ExcludeSemantics(
+          child: GridView.extent(
+            maxCrossAxisExtent: 140,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            shrinkWrap: true,
+            padding: EdgeInsets.zero,
+            physics: const NeverScrollableScrollPhysics(),
+            children: [
+              for (var id = 1; id <= 12; id++)
+                GlassContainer(
+                  tint: context.mdMoodLight(id % 5),
+                  child: Center(
+                    child: Drawing(
+                      asset: 'assets/doodle$id.png',
+                      size: 60,
+                      ink: true,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
+  void _next() {
+    if (_answers[_index] == 0) {
+      setState(() => _error = 'Choose an answer to continue.');
+    } else if (_index < _questions.length - 1) {
+      setState(() {
+        _index += 1;
+        _error = null;
+      });
+    } else {
+      _submit();
+    }
+  }
+
   Widget _buildQuestions(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final done = _answers.where((a) => a != 0).length;
     final question = _questions[_index];
-    final answeredValue = _answers[_index];
+    final last = _index == _questions.length - 1;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('MBTI Questions')),
-      body: Padding(
-        padding: EdgeInsets.all(
-          MediaQuery.of(context).size.width >= 700 ? 20 : 16,
+    return LaptopPage(
+      title: 'Question ${_index + 1} of ${_questions.length}',
+      children: [
+        LinearProgressIndicator(
+          value: done / _questions.length,
+          minHeight: 8,
+          borderRadius: BorderRadius.circular(4),
+          color: context.mdAccentText,
+          semanticsLabel: 'Questions answered',
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            LinearProgressIndicator(value: done / _questions.length),
-            const SizedBox(height: 8),
-            Text(
-              'Question ${_index + 1} of ${_questions.length}',
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: GlassContainer(
-                blurSigma: context.mdGlassBlurMedium,
-                borderRadius: BorderRadius.circular(14),
-                backgroundColor: context.mdGlassSurfaceStrong,
-                borderColor: context.mdGlassBorder,
-                padding: const EdgeInsets.all(16),
+        const SizedBox(height: 16),
+        LaptopCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              Semantics(
+                liveRegion: true,
                 child: Text(
                   question.title,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              question.subtitle,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: cs.onSurfaceVariant,
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Dimension: ${question.dimension}',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-            ),
-            const SizedBox(height: 14),
-            ...List.generate(5, (i) {
-              final value = i + 1;
-              final isSelected = answeredValue == value;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => setState(() => _answers[_index] = value),
-                  child: GlassContainer(
-                    blurSigma: context.mdGlassBlurMedium,
-                    borderRadius: BorderRadius.circular(12),
-                    backgroundColor: isSelected
-                        ? cs.primaryContainer.withValues(
-                            alpha: context.isDarkMode ? 0.34 : 0.48,
-                          )
-                        : context.mdGlassSurfaceStrong,
-                    borderColor: isSelected
-                        ? cs.primary
-                        : context.mdGlassBorder,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          isSelected
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_off,
-                          color: isSelected ? cs.primary : cs.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [Text(_scaleLabels[i])],
-                          ),
-                        ),
-                      ],
-                    ),
+                  style: TextStyle(
+                    fontSize: 20,
+                    height: 1.4,
+                    fontWeight: FontWeight.w600,
+                    color: context.mdPrimaryText,
                   ),
                 ),
-              );
+              ),
+              Text(question.subtitle, style: laptopMuted(context)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        GlassContainer(
+          padding: EdgeInsets.zero,
+          child: RadioGroup<int>(
+            groupValue: _answers[_index],
+            onChanged: (value) => setState(() {
+              _answers[_index] = value!;
+              _error = null;
             }),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(_error!, style: TextStyle(color: cs.error)),
-              ),
-            const Spacer(),
-            Row(
+            child: Column(
               children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _index == 0
-                        ? null
-                        : () => setState(() => _index -= 1),
-                    child: const Text('Back'),
+                for (final (i, label) in _scaleLabels.indexed) ...[
+                  if (i > 0) const Divider(height: 1),
+                  RadioListTile<int>(
+                    value: i + 1,
+                    selected: _answers[_index] == i + 1,
+                    selectedTileColor: context.mdSelected,
+                    activeColor: context.mdPrimaryText,
+                    title: Text(label),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: _submitting
-                        ? null
-                        : () {
-                            if (_answers[_index] == 0) {
-                              setState(() {
-                                _error =
-                                    'Please select an answer before continuing.';
-                              });
-                              return;
-                            }
-                            if (_index < _questions.length - 1) {
-                              setState(() {
-                                _index += 1;
-                                _error = null;
-                              });
-                            } else {
-                              _submit();
-                            }
-                          },
-                    child: _submitting
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(
-                            _index == _questions.length - 1 ? 'Submit' : 'Next',
-                          ),
-                  ),
-                ),
+                ],
               ],
+            ),
+          ),
+        ),
+        if (_error != null) _buildError(context),
+        const SizedBox(height: 24),
+        Row(
+          spacing: 12,
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _index == 0 || _submitting
+                    ? null
+                    : () => setState(() {
+                        _index -= 1;
+                        _error = null;
+                      }),
+                child: const Text('Previous'),
+              ),
+            ),
+            Expanded(
+              child: FilledButton(
+                onPressed: _submitting ? null : _next,
+                child: _submitting
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(last ? 'See my result' : 'Next'),
+              ),
             ),
           ],
         ),
-      ),
+      ],
     );
   }
 
   Widget _buildMatching(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Matching Companions')),
       body: Center(
-        child: GlassContainer(
-          blurSigma: context.mdGlassBlurSmall,
-          borderRadius: BorderRadius.circular(20),
-          backgroundColor: context.mdGlassSurfaceStrong,
-          borderColor: context.mdGlassBorder,
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: LaptopCard(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 16),
-                Text('Finding the companion who understands you...'),
+                const CircularProgressIndicator(),
+                const SizedBox(height: 16),
+                Text(
+                  'Finding companions that suit you...',
+                  textAlign: TextAlign.center,
+                  style: laptopMuted(context),
+                ),
               ],
             ),
           ),
@@ -691,188 +575,103 @@ class _MbtiTestScreenState extends State<MbtiTestScreen> {
   }
 
   Widget _buildResult(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final type = (_result!['type'] ?? 'Unknown').toString();
+    final type = '${_result!['type'] ?? 'Unknown'}';
     final suggested =
         (_result!['suggestedCompanions'] as List<dynamic>? ?? const [])
             .cast<Map<String, dynamic>>();
+    final choosing = widget.requireCompanionSelection;
 
-    int companionIdOf(Map<String, dynamic> companion) {
-      final raw = companion['id'];
-      if (raw is num) return raw.toInt();
-      return int.tryParse(raw?.toString() ?? '') ?? 0;
-    }
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('You\'re Matched')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
+    return LaptopPage(
+      title: 'Your result',
+      actions: [_referencesButton],
+      children: [
+        LaptopCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Your MBTI type', style: laptopMuted(context)),
+              Text(
+                type,
+                style: TextStyle(
+                  fontSize: 44,
+                  height: 1.3,
+                  fontWeight: FontWeight.w600,
+                  color: context.mdPrimaryText,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (suggested.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
+            child: LaptopHeading(
+              choosing ? 'Choose your companion' : 'Companions that suit you',
+            ),
+          ),
           GlassContainer(
-            blurSigma: context.mdGlassBlurMedium,
-            borderRadius: BorderRadius.circular(16),
-            backgroundColor: context.mdGlassSurfaceStrong,
-            borderColor: context.mdGlassBorder,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.zero,
+            child: RadioGroup<Map<String, dynamic>>(
+              groupValue: _selectedCompanion,
+              onChanged: (value) => setState(() => _selectedCompanion = value),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Your MBTI Type',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    type,
-                    style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: cs.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Suggested companions for your personality:',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  if (suggested.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      'Choose 1 of the ${suggested.length} companions to proceed.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
+                  for (final (i, companion) in suggested.indexed) ...[
+                    if (i > 0) const Divider(height: 1),
+                    _buildCompanion(context, companion, choosing),
                   ],
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 10),
-          ...suggested.map((companion) {
-            final companionId = companionIdOf(companion);
-            final isSelected = _selectedCompanion?['id'] == companion['id'];
-            return GlassContainer(
-              blurSigma: 1,
-              borderRadius: BorderRadius.circular(12),
-              backgroundColor: isSelected
-                  ? cs.primaryContainer.withValues(
-                      alpha: context.isDarkMode ? 0.34 : 0.48,
-                    )
-                  : context.mdGlassSurfaceStrong,
-              borderColor: isSelected ? cs.primary : context.mdGlassBorder,
-              padding: EdgeInsets.zero,
-              child: ListTile(
-                selected: isSelected,
-                leading: CircleAvatar(
-                  backgroundColor: Colors.white,
-                  child: Image.asset(
-                    'assets/doodle$companionId.png',
-                    width: 34,
-                    height: 34,
-                    fit: BoxFit.contain,
-                    filterQuality: FilterQuality.high,
-                    errorBuilder: (context, error, stackTrace) => const Icon(
-                      Icons.sentiment_satisfied_alt_rounded,
-                      size: 20,
-                    ),
-                  ),
-                ),
-                trailing: Icon(
-                  isSelected
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_off,
-                  color: isSelected ? cs.primary : cs.onSurfaceVariant,
-                ),
-                title: Text(
-                  (companion['name'] ?? 'Companion').toString(),
-                  style: TextStyle(color: context.mdPrimaryText),
-                ),
-                subtitle: Text(
-                  (companion['description'] ?? '').toString(),
-                  style: TextStyle(color: context.mdSecondaryText),
-                ),
-                onTap: () => setState(() => _selectedCompanion = companion),
-              ),
-            );
-          }),
-          const SizedBox(height: 8),
-          if (_selectedCompanion != null)
-            GlassContainer(
-              blurSigma: 1,
-              borderRadius: BorderRadius.circular(12),
-              backgroundColor: cs.primaryContainer.withValues(
-                alpha: context.isDarkMode ? 0.36 : 0.5,
-              ),
-              borderColor: context.mdGlassBorder,
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 16,
-                          backgroundColor: Colors.white,
-                          child: Image.asset(
-                            'assets/doodle${companionIdOf(_selectedCompanion!)}.png',
-                            width: 24,
-                            height: 24,
-                            fit: BoxFit.contain,
-                            filterQuality: FilterQuality.high,
-                            errorBuilder: (context, error, stackTrace) =>
-                                const Icon(
-                                  Icons.sentiment_satisfied_alt_rounded,
-                                  size: 14,
-                                ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            "You're matched with ${_selectedCompanion!['name']}!",
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text((_selectedCompanion!['description'] ?? '').toString()),
-                  ],
-                ),
-              ),
-            ),
-          const SizedBox(height: 12),
-          TextButton.icon(
-            onPressed: _showReferencesDialog,
-            icon: const Icon(Icons.menu_book_outlined, size: 18),
-            label: const Text('View methodology & references'),
-          ),
-          const SizedBox(height: 6),
-          if (widget.requireCompanionSelection) ...[
-            ElevatedButton(
-              onPressed: _selectedCompanion == null
-                  ? null
-                  : () => _chooseCompanion(_selectedCompanion!),
-              child: const Text('Get Started'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed: _takeLater,
-              child: const Text('Take later'),
-            ),
-          ] else
-            ElevatedButton(
-              onPressed: _finishWithoutSelection,
-              child: Text(
-                widget.forceHomeOnComplete ? 'Continue to Home' : 'Done',
-              ),
-            ),
         ],
-      ),
+        const SizedBox(height: 24),
+        if (choosing) ...[
+          FilledButton(
+            onPressed: _selectedCompanion == null
+                ? null
+                : () => _chooseCompanion(_selectedCompanion!),
+            child: const Text('Get started'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: _takeLater,
+            child: const Text('Choose later'),
+          ),
+        ] else
+          FilledButton(
+            onPressed: _finishWithoutSelection,
+            child: Text(widget.forceHomeOnComplete ? 'Go to Home' : 'Done'),
+          ),
+      ],
     );
+  }
+
+  Widget _buildCompanion(
+    BuildContext context,
+    Map<String, dynamic> companion,
+    bool choosing,
+  ) {
+    final drawing = Drawing(
+      asset: 'assets/doodle${companion['id']}.png',
+      size: 44,
+      ink: true,
+    );
+    final name = Text('${companion['name'] ?? 'Companion'}');
+    final text = Text('${companion['description'] ?? ''}');
+    return choosing
+        ? RadioListTile<Map<String, dynamic>>(
+            value: companion,
+            selected: _selectedCompanion == companion,
+            selectedTileColor: context.mdSelected,
+            activeColor: context.mdPrimaryText,
+            controlAffinity: ListTileControlAffinity.trailing,
+            secondary: drawing,
+            title: name,
+            subtitle: text,
+          )
+        : ListTile(leading: drawing, title: name, subtitle: text);
   }
 }
 
