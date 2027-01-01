@@ -41,6 +41,11 @@ const moodLogSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    // The finished tasks behind taskScore, so every device shows the same ones
+    completedTasks: {
+      type: [{ _id: false, title: String, points: Number }],
+      default: [],
+    },
     // score = moodScore + taskScore (combined total, computed by server)
     score: {
       type: Number,

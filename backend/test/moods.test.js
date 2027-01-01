@@ -52,6 +52,22 @@ test('a day with only finished tasks has no mood', async () => {
   assert.equal(withMood.score, 45);
 });
 
+test('a task needs a name, fair points and a state', async () => {
+  const good = { title: 'Walk', points: 10, done: true };
+  for (const bad of [
+    { title: '' },
+    { title: { $ne: null } },
+    { title: 'x'.repeat(201) },
+    { points: 21 },
+    { points: -5 },
+    { points: '10' },
+    { done: 'yes' },
+  ]) {
+    assert.deepEqual(await post({ task: { ...good, ...bad } }), { error: 'Invalid task' });
+  }
+  assert.deepEqual(await post({ task: null }), { error: 'Invalid task' });
+});
+
 test('a row saved without a mood stays without one', () => {
   assert.equal(new MoodLog({ userId, dateKey: '2026-01-17' }).moodLevel ?? null, null);
 });
