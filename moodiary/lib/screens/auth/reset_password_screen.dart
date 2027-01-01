@@ -96,7 +96,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
     final email = _emailController.text.trim();
     if (email.isEmpty) {
-      showProblem('Please enter your email to resend the code');
+      showProblem('Enter your email to get a new code.');
       return;
     }
 
@@ -111,7 +111,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     } on AuthException catch (err) {
       showProblem(err.message);
     } catch (_) {
-      showProblem('Unable to resend the code right now');
+      showProblem('Could not send a new code. Please try again.');
     } finally {
       if (mounted) {
         setState(() => _isResending = false);
@@ -126,27 +126,27 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     final confirm = _confirmController.text.trim();
 
     if (token.isEmpty || password.isEmpty || confirm.isEmpty) {
-      showProblem('Please fill in all fields');
+      showProblem('Enter the code and your new password twice.');
       return;
     }
 
     if (token.length != 6) {
-      showProblem('Enter the 6-digit verification code');
+      showProblem('Enter all 6 digits of the code.');
       return;
     }
 
     if (token.length == 6 && email.isEmpty) {
-      showProblem('Email is required for the verification code flow');
+      showProblem('Enter the email that received the code.');
       return;
     }
 
     if (password != confirm) {
-      showProblem('Passwords do not match');
+      showProblem('The two passwords are not the same.');
       return;
     }
 
     if (password.length < 8) {
-      showProblem('Password must be at least 8 characters long');
+      showProblem('Use at least 8 characters for your password.');
       return;
     }
 
@@ -164,7 +164,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     } on AuthException catch (err) {
       showProblem(err.message);
     } catch (_) {
-      showProblem('Unable to reset password right now');
+      showProblem('Could not change your password. Please try again.');
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
@@ -214,13 +214,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Text('Resend code'),
+                : const Text('Send a new code'),
           ),
           if (_resendSecondsLeft > 0)
-            Text(
-              'Resend in ${_resendSecondsLeft}s',
-              style: theme.textTheme.bodySmall,
-            ),
+            Text('in ${_resendSecondsLeft}s', style: theme.textTheme.bodySmall),
         ],
       ),
       const SizedBox(height: 24),
@@ -236,6 +233,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     obscureText: _obscureNewPassword,
                     decoration: InputDecoration(
                       labelText: 'New password',
+                      helperText: 'At least 8 characters',
                       suffixIcon: IconButton(
                         icon: Icon(
                           _obscureNewPassword
@@ -256,7 +254,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     controller: _confirmController,
                     obscureText: _obscureConfirmPassword,
                     decoration: InputDecoration(
-                      labelText: 'Confirm password',
+                      labelText: 'Repeat the new password',
                       suffixIcon: IconButton(
                         icon: Icon(
                           _obscureConfirmPassword
@@ -288,7 +286,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                   height: 22,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text('Update password'),
+              : const Text('Change password'),
         ),
       ),
     ];
