@@ -11,14 +11,29 @@ import '../../services/push_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
 import '../../services/theme_controller.dart';
+import '../../theme/moodiary_colors.dart';
 import '../../utils/transitions.dart';
 import '../../utils/user_cache.dart';
 import '../../widgets/google_button.dart';
+import '../../widgets/phone_header.dart';
 import '../app_shell.dart';
 import '../onboarding/onboarding_screen.dart';
 
+enum AccountSection {
+  password('Password and security'),
+  people('Blocked and muted people'),
+  delete('Delete account');
+
+  const AccountSection(this.title);
+
+  final String title;
+}
+
+/// One part of the account at a time, opened from Settings.
 class AccountManagementScreen extends StatefulWidget implements LaptopWidePage {
-  const AccountManagementScreen({super.key});
+  const AccountManagementScreen({super.key, required this.section});
+
+  final AccountSection section;
 
   @override
   State<AccountManagementScreen> createState() =>
@@ -53,7 +68,7 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
     _authToken = await SessionStore.instance.readToken() ?? '';
     if (!mounted) return;
     setState(() => _isReady = true);
-    await _loadSafetyLists();
+    if (widget.section == AccountSection.people) await _loadSafetyLists();
   }
 
   Future<void> _loadSafetyLists() async {
@@ -292,9 +307,6 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
   @override
   Widget build(BuildContext context) {
     final password = [
-      // Change Password Section
-      Text('Change Password', style: Theme.of(context).textTheme.titleLarge),
-      const SizedBox(height: 16),
       Card(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -399,8 +411,6 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
       ),
     ];
     final safety = [
-      Text('Safety Controls', style: Theme.of(context).textTheme.titleLarge),
-      const SizedBox(height: 16),
       Card(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -458,15 +468,6 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
       ),
     ];
     final danger = [
-      // Danger Zone
-      Text(
-        'Danger Zone',
-        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-          color: Theme.of(context).colorScheme.error,
-        ),
-      ),
-      const SizedBox(height: 16),
-
       // Delete Account
       Card(
         color: Theme.of(context).colorScheme.errorContainer,
@@ -507,35 +508,31 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
       ),
     ];
 
+    final body = switch (widget.section) {
+      AccountSection.password => password,
+      AccountSection.people => safety,
+      AccountSection.delete => danger,
+    };
     if (LaptopScope.of(context)) {
-      Widget section(List<Widget> parts) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: parts,
-      );
-      return LaptopPage(
-        title: 'Account management',
-        children: [
-          LaptopColumns(
-            left: [section(password)],
-            right: [section(safety), section(danger)],
-          ),
-        ],
-      );
+      return LaptopPage(title: widget.section.title, children: body);
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Account Management'), elevation: 0),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ...password,
-            const SizedBox(height: 32),
-            ...safety,
-            const SizedBox(height: 32),
-            ...danger,
-          ],
-        ),
+      backgroundColor: context.mdScaffold,
+      body: Column(
+        children: [
+          PhoneHeader(title: widget.section.title),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                8,
+                20,
+                MediaQuery.paddingOf(context).bottom + 24,
+              ),
+              children: body,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -5,32 +5,22 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../demo/demo_config.dart';
 import '../../demo/demo_widgets.dart';
-import '../../laptop/drafts.dart';
 import '../../laptop/laptop_nav.dart';
 import '../../laptop/laptop_page.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
-import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
 import '../../services/theme_controller.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/transitions.dart';
-import '../../utils/user_cache.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/phone_header.dart';
 import '../account/account_management_screen.dart';
-import '../companion/companion_screen.dart';
 import '../legal/legal_screens.dart';
-import '../notifications/notifications_screen.dart';
-import '../onboarding/onboarding_screen.dart';
 
 class SettingsScreen extends StatefulWidget implements LaptopWidePage {
   final String userName;
-  final bool showAppBar;
-  const SettingsScreen({
-    super.key,
-    required this.userName,
-    this.showAppBar = true,
-  });
+  const SettingsScreen({super.key, required this.userName});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -38,14 +28,12 @@ class SettingsScreen extends StatefulWidget implements LaptopWidePage {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   static const _dailyKey = 'settings_daily_reminders';
-  static const _weeklyKey = 'settings_weekly_summary';
   static const _dataSaverKey = 'settings_data_saver';
 
   bool _dailyReminders = true;
-  bool _weeklySummary = false;
   bool _dataSaver = false;
   bool _loading = true;
-  bool _sendingWeeklyTest = false;
+  bool _sendingWeek = false;
 
   @override
   void initState() {
@@ -56,17 +44,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _loadPrefs() async {
     final prefs = await SharedPreferences.getInstance();
     final daily = prefs.getBool(_dailyKey) ?? true;
-    final weekly = prefs.getBool(_weeklyKey) ?? false;
     final dataSaver = prefs.getBool(_dataSaverKey) ?? false;
     setState(() {
       _dailyReminders = daily;
-      _weeklySummary = weekly;
       _dataSaver = dataSaver;
       _loading = false;
     });
     await DataSaverMode.setEnabled(dataSaver);
-    await _updateNotificationSchedule(_dailyKey, daily, silent: true);
-    await _updateNotificationSchedule(_weeklyKey, weekly, silent: true);
+    await _scheduleDaily(daily, silent: true);
+    // Older versions could repeat a weekly reminder, which nothing turns off now.
+    if (await prefs.remove('settings_weekly_summary')) {
+      await LocalNotificationsService.instance.cancelWeeklySummary();
+    }
   }
 
   Future<void> _updateBool(String key, bool value) async {
@@ -74,9 +63,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       switch (key) {
         case _dailyKey:
           _dailyReminders = value;
-          break;
-        case _weeklyKey:
-          _weeklySummary = value;
           break;
         case _dataSaverKey:
           _dataSaver = value;
@@ -87,22 +73,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await prefs.setBool(key, value);
     if (key == _dataSaverKey) {
       await DataSaverMode.setEnabled(value);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              value
-                  ? 'Data Saver enabled: reduced motion and lighter transitions.'
-                  : 'Data Saver disabled: full animations restored.',
-            ),
-          ),
-        );
-      }
       return;
     }
-    if (key == _dailyKey || key == _weeklyKey) {
-      await _updateNotificationSchedule(key, value);
-    }
+    await _scheduleDaily(value);
   }
 
   Future<void> _updateTheme(ThemeMode mode) async {
@@ -111,122 +84,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await saved;
   }
 
-  // On phones, the slide-out menu has its own Log out.
-  Future<void> _confirmAndLogOut() async {
-    final unsaved = [
-      if (Drafts.unsavedJournal) 'your journal page',
-      if (Drafts.unsavedMood) 'your mood',
-    ].join(' and ');
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Log out?'),
-        content: Text(
-          unsaved.isNotEmpty
-              ? 'Not saved yet: $unsaved. Logging out deletes what you changed.'
-              : 'Are you sure you want to log out? You can sign in again anytime.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Log out'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-
-    final prefs = await SharedPreferences.getInstance();
-    await UserCache.clear(prefs);
-    await SessionStore.instance.clearSession();
-    await prefs.remove('user_name');
-    RealtimeNotifications.instance.disconnect();
-    await ThemeController.instance.resetToDefault();
-    await LocalNotificationsService.instance.cancelAllScheduled();
-    if (!mounted) return;
-    unawaited(
-      Navigator.of(context).pushAndRemoveUntil(
-        FadeSlideRoute(page: const OnboardingScreen()),
-        (_) => false,
-      ),
-    );
-  }
-
-  Future<void> _updateNotificationSchedule(
-    String key,
-    bool enabled, {
-    bool silent = false,
-  }) async {
-    if (key == _dailyKey) {
-      if (!enabled) {
-        await LocalNotificationsService.instance.cancelDailyReminder();
-        return;
-      }
-      final granted = await LocalNotificationsService.instance
-          .ensurePermissions();
-      if (!granted) {
-        await _disableNotificationKey(_dailyKey);
-        if (!silent) _showPermissionSnack();
-        return;
-      }
-      await LocalNotificationsService.instance.scheduleDailyReminder();
+  Future<void> _scheduleDaily(bool enabled, {bool silent = false}) async {
+    final notifications = LocalNotificationsService.instance;
+    if (!enabled) {
+      await notifications.cancelDailyReminder();
       return;
     }
-    if (key == _weeklyKey) {
-      if (!enabled) {
-        await LocalNotificationsService.instance.cancelWeeklySummary();
-        return;
-      }
-      final granted = await LocalNotificationsService.instance
-          .ensurePermissions();
-      if (!granted) {
-        await _disableNotificationKey(_weeklyKey);
-        if (!silent) _showPermissionSnack();
-        return;
-      }
-      await LocalNotificationsService.instance.scheduleWeeklySummary();
-      final userId = await SessionStore.instance.readUserId() ?? '';
-      final token = await SessionStore.instance.readToken() ?? '';
-      if (userId.isNotEmpty && token.isNotEmpty) {
-        try {
-          await AuthService.instance.sendWeeklyReportEmail(
-            userId: userId,
-            authToken: token,
-          );
-          if (!silent && mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  kDemoMode
-                      ? 'Demo mode sends no email, so no report went out.'
-                      : 'Weekly report email sent.',
-                ),
-              ),
-            );
-          }
-        } catch (e) {
-          if (!silent && mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Could not send weekly report: $e')),
-            );
-          }
-        }
-      }
+    if (await notifications.ensurePermissions()) {
+      await notifications.scheduleDailyReminder();
+      return;
     }
-  }
-
-  Future<void> _disableNotificationKey(String key) async {
+    if (mounted) setState(() => _dailyReminders = false);
     final prefs = await SharedPreferences.getInstance();
-    if (key == _dailyKey) {
-      setState(() => _dailyReminders = false);
-    } else if (key == _weeklyKey) {
-      setState(() => _weeklySummary = false);
-    }
-    await prefs.setBool(key, false);
+    await prefs.setBool(_dailyKey, false);
+    if (!silent) _showPermissionSnack();
   }
 
   void _showPermissionSnack() {
@@ -240,14 +111,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Future<void> _sendWeeklyReportTest() async {
-    if (_sendingWeeklyTest) return;
-    setState(() => _sendingWeeklyTest = true);
+  Future<void> _emailMyWeek() async {
+    if (_sendingWeek) return;
+    setState(() => _sendingWeek = true);
     try {
       final userId = await SessionStore.instance.readUserId() ?? '';
       final token = await SessionStore.instance.readToken() ?? '';
       if (userId.isEmpty || token.isEmpty) {
-        throw AuthException('Please log in again to send test email.');
+        throw AuthException('Please log in again.');
       }
       await AuthService.instance.sendWeeklyReportEmail(
         userId: userId,
@@ -258,8 +129,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SnackBar(
           content: Text(
             kDemoMode
-                ? 'Demo mode sends no email, so no test report went out.'
-                : 'Test weekly report email sent.',
+                ? 'Demo mode sends no email, so no report went out.'
+                : 'Your week is on its way to your email.',
           ),
         ),
       );
@@ -267,9 +138,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Could not send test email: $e')));
+      ).showSnackBar(SnackBar(content: Text('Could not send the email: $e')));
     } finally {
-      if (mounted) setState(() => _sendingWeeklyTest = false);
+      if (mounted) setState(() => _sendingWeek = false);
     }
   }
 
@@ -279,11 +150,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (_loading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-
-    final topInset = MediaQuery.of(context).padding.top;
-    final listPadding = widget.showAppBar
-        ? const EdgeInsets.fromLTRB(20, 16, 20, 32)
-        : EdgeInsets.fromLTRB(20, topInset + 12, 20, 32);
 
     final appearance = _Group(
       label: 'Appearance',
@@ -344,6 +210,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 );
               },
             ),
+            const SizedBox(height: 8),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Less motion'),
+              subtitle: const Text('Shows pages without animations'),
+              value: _dataSaver,
+              onChanged: (value) => _updateBool(_dataSaverKey, value),
+            ),
           ],
         ),
       ),
@@ -359,91 +233,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onChanged: (value) => _updateBool(_dailyKey, value),
           ),
           const Divider(height: 0),
-          SwitchListTile.adaptive(
-            title: const Text('Weekly summary email'),
-            subtitle: const Text('Get a recap of your moods and activities'),
-            value: _weeklySummary,
-            onChanged: (value) => _updateBool(_weeklyKey, value),
-          ),
-          const Divider(height: 0),
           ListTile(
-            leading: _sendingWeeklyTest
+            leading: _sendingWeek
                 ? const SizedBox(
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.mark_email_read_outlined),
-            title: const Text('Send test weekly report now'),
-            subtitle: const Text('Verify your email delivery instantly'),
-            enabled: !_sendingWeeklyTest,
-            onTap: _sendingWeeklyTest ? null : _sendWeeklyReportTest,
+                : const Icon(Icons.mail_outline_rounded),
+            title: const Text('Email me my week'),
+            subtitle: const Text(
+              'Sends one recap of your moods and activities',
+            ),
+            enabled: !_sendingWeek,
+            onTap: _sendingWeek ? null : _emailMyWeek,
           ),
         ],
+      ),
+    );
+    ListTile accountRow(IconData icon, AccountSection section) => ListTile(
+      leading: Icon(icon),
+      title: Text(section.title),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () => Navigator.of(context).push(
+        FadeSlideRoute<void>(page: AccountManagementScreen(section: section)),
       ),
     );
     final account = _Group(
       label: 'Account',
       child: Column(
         children: [
-          ListTile(
-            leading: const Icon(Icons.lock_outline),
-            title: const Text('Account management'),
-            subtitle: const Text('Change password and account settings'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () {
-              Navigator.of(
-                context,
-              ).push(FadeSlideRoute(page: const AccountManagementScreen()));
-            },
-          ),
+          accountRow(Icons.lock_outline, AccountSection.password),
           const Divider(height: 0),
-          ListTile(
-            leading: const Icon(Icons.notifications_none),
-            title: const Text('Notification history'),
-            subtitle: const Text('Review previous notifications'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () {
-              Navigator.of(
-                context,
-              ).push(FadeSlideRoute(page: const NotificationsScreen()));
-            },
-          ),
-        ],
-      ),
-    );
-    final companion = _Group(
-      label: 'Companion & Data',
-      child: Column(
-        children: [
-          ListTile(
-            leading: const Icon(Icons.pets_rounded),
-            title: const Text('Choose companion'),
-            subtitle: const Text('Switch who guides you through the journey'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () {
-              Navigator.of(context).push(
-                FadeSlideRoute(
-                  page: CompanionScreen(userName: widget.userName),
-                ),
-              );
-            },
-          ),
-          if (LaptopScope.of(context)) ...[
-            const Divider(height: 0),
-            ListTile(
-              leading: const Icon(Icons.logout_rounded),
-              title: const Text('Log out'),
-              onTap: _confirmAndLogOut,
-            ),
-          ],
-          const Divider(height: 0),
-          SwitchListTile.adaptive(
-            title: const Text('Data saver mode'),
-            subtitle: const Text('Reduce animation and network usage'),
-            value: _dataSaver,
-            onChanged: (value) => _updateBool(_dataSaverKey, value),
-          ),
+          accountRow(Icons.block_rounded, AccountSection.people),
         ],
       ),
     );
@@ -482,56 +304,70 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
 
+    final delete = _Group(
+      child: accountRow(Icons.delete_outline, AccountSection.delete),
+    );
+
     if (LaptopScope.of(context)) {
       return LaptopPage(
         title: 'Settings',
         children: [
           LaptopColumns(
             left: [appearance, notifications],
-            right: [account, companion, about],
+            right: [account, about, delete],
           ),
         ],
       );
     }
     return Scaffold(
-      appBar: widget.showAppBar
-          ? AppBar(title: const Text('Settings'), centerTitle: true)
-          : null,
-      body: ListView(
-        padding: listPadding,
+      backgroundColor: context.mdScaffold,
+      body: Column(
         children: [
-          appearance,
-          const SizedBox(height: 24),
-          notifications,
-          const SizedBox(height: 24),
-          account,
-          const SizedBox(height: 24),
-          companion,
-          const SizedBox(height: 24),
-          if (kDemoMode) ...[
-            const _SectionHeader(label: 'Demo'),
-            const DemoSettingsCard(),
-            const SizedBox(height: 24),
-          ],
-          about,
+          const PhoneHeader(title: 'Settings', back: true),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                8,
+                20,
+                MediaQuery.paddingOf(context).bottom + 24,
+              ),
+              children: [
+                appearance,
+                const SizedBox(height: 24),
+                notifications,
+                const SizedBox(height: 24),
+                account,
+                const SizedBox(height: 24),
+                about,
+                const SizedBox(height: 24),
+                if (kDemoMode) ...[
+                  const _SectionHeader(label: 'Demo'),
+                  const DemoSettingsCard(),
+                  const SizedBox(height: 24),
+                ],
+                delete,
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-/// A titled card of settings.
+/// A card of settings, with a title when it needs one.
 class _Group extends StatelessWidget {
-  const _Group({required this.label, required this.child});
+  const _Group({this.label, required this.child});
 
-  final String label;
+  final String? label;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _SectionHeader(label: label),
+      if (label != null) _SectionHeader(label: label!),
       if (LaptopScope.of(context))
         Card(clipBehavior: Clip.antiAlias, child: child)
       else
@@ -541,7 +377,7 @@ class _Group extends StatelessWidget {
           backgroundColor: context.mdGlassSurface,
           borderColor: context.mdGlassBorder,
           padding: EdgeInsets.zero,
-          child: child,
+          child: Material(type: MaterialType.transparency, child: child),
         ),
     ],
   );
