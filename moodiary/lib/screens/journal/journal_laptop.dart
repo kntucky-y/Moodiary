@@ -31,7 +31,7 @@ class _JournalLaptop extends StatelessWidget {
           ),
       ],
       list: page._loading && entries.isEmpty
-          ? const Center(child: CircularProgressIndicator())
+          ? const LoadingShapes(padding: EdgeInsets.fromLTRB(16, 0, 16, 24))
           : entries.isEmpty
           ? Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -42,17 +42,24 @@ class _JournalLaptop extends StatelessWidget {
                 style: laptopMuted(context),
               ),
             )
-          : ListView.builder(
+          : ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              itemCount: entries.length,
-              itemBuilder: (context, index) => Reveal(
-                id: 'journal-${entries[index].id}',
-                child: _EntryRow(
-                  page: page,
-                  entry: entries[index],
-                  selected: entries[index].id == open?.entryId,
+              children: [
+                Folding(
+                  children: [
+                    for (final entry in entries)
+                      Reveal(
+                        key: ValueKey(entry.id),
+                        id: 'journal-${entry.id}',
+                        child: _EntryRow(
+                          page: page,
+                          entry: entry,
+                          selected: entry.id == open?.entryId,
+                        ),
+                      ),
+                  ],
                 ),
-              ),
+              ],
             ),
       hint: 'Choose an entry, or start a new one',
       detailKey: open,
@@ -370,8 +377,8 @@ class _JournalPhone extends StatelessWidget {
             if (!archived) _WriteCard(page: page),
             if (page._loading && entries.isEmpty)
               const Padding(
-                padding: EdgeInsets.all(48),
-                child: Center(child: CircularProgressIndicator()),
+                padding: EdgeInsets.only(top: 24),
+                child: LoadingShapes(),
               )
             else if (entries.isEmpty)
               Padding(
@@ -397,20 +404,21 @@ class _JournalPhone extends StatelessWidget {
                   ),
                   GlassContainer(
                     padding: EdgeInsets.zero,
-                    child: Column(
+                    child: Folding(
                       children: [
-                        for (final (index, entry) in entries.indexed) ...[
-                          if (index > 0)
-                            const Divider(height: 1, indent: 16, endIndent: 16),
-                          Reveal(
-                            id: 'journal-${entry.id}',
-                            child: _EntryRow(
-                              page: page,
-                              entry: entry,
-                              selected: false,
+                        for (final (index, entry) in entries.indexed)
+                          LinedItem(
+                            key: ValueKey(entry.id),
+                            first: index == 0,
+                            child: Reveal(
+                              id: 'journal-${entry.id}',
+                              child: _EntryRow(
+                                page: page,
+                                entry: entry,
+                                selected: false,
+                              ),
                             ),
                           ),
-                        ],
                       ],
                     ),
                   ),
