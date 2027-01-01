@@ -16,7 +16,8 @@ Future<void> _open(WidgetTester tester, MoodiaryTab tab) async {
 }
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
-  await tester.ensureVisible(finder.first);
+  // In the middle, clear of the glass header and the bar.
+  await Scrollable.ensureVisible(tester.element(finder.first), alignment: 0.5);
   await tester.pump();
   await tester.tap(finder.first);
   await settle(tester);
@@ -73,9 +74,9 @@ void main() {
           expect(tester.takeException(), isNull);
         }
         for (final (row, text) in [
-          ('Password and security', 'Current Password'),
+          ('Password and security', 'Current password'),
           ('Blocked and muted people', 'Blocked Person'),
-          ('Delete account', 'Delete My Account'),
+          ('Delete account', 'Delete my account'),
         ]) {
           await _tap(tester, find.text(row));
           expect(find.text(text), findsOneWidget);
@@ -152,10 +153,10 @@ void main() {
     await _open(tester, MoodiaryTab.calendar);
     await _press(tester, 'Bad');
     await resize(tester, _phone);
-    expect(find.textContaining('Log for'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
     await _tap(tester, find.text('Rest'));
     await resize(tester, _laptop);
-    expect(find.textContaining('Log for'), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
     expect(Drafts.mood!.chosen.$1, 2);
     expect(Drafts.mood!.activities, {'Rest'});
     expect(tester.takeException(), isNull);
@@ -165,14 +166,15 @@ void main() {
     await pumpApp(tester, size: _phone);
     await _open(tester, MoodiaryTab.calendar);
     await _tap(tester, find.text('${DateTime.now().day}'));
-    await _tap(tester, find.text('Okay'));
+    await _press(tester, 'Okay');
     expect(Drafts.unsavedMood, isTrue);
-    await _tap(tester, find.text('Cancel'));
-    expect(find.textContaining('Log for'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byType(BottomSheet), findsNothing);
     expect(Drafts.mood, isNull);
     await _tap(tester, find.text('${DateTime.now().day}'));
-    await _tap(tester, find.text('Okay'));
-    await _tap(tester, find.text('Save'));
+    await _press(tester, 'Okay');
+    await _press(tester, 'Save mood');
     expect(sent.last, contains('"moodLevel":3'));
   });
 

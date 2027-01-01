@@ -19,7 +19,8 @@ final _bar = find.byType(PhoneBar);
 MoodiaryTab get _tab => LaptopNav.instance.shell!.tab;
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
-  await tester.ensureVisible(finder.first);
+  // In the middle, clear of the glass header and the bar.
+  await Scrollable.ensureVisible(tester.element(finder.first), alignment: 0.5);
   await tester.pump();
   await tester.tap(finder.first);
   await settle(tester);
@@ -76,7 +77,6 @@ void main() {
         await _go(tester, 'Profile');
         await _expectEndAboveBar(tester, find.text('Log out'));
         await _tap(tester, find.text('Settings'));
-        // This list builds its rows as they come into view.
         await tester.scrollUntilVisible(
           find.text('Delete account'),
           200,
@@ -207,10 +207,10 @@ void main() {
     expect(find.text('Excellent'), findsNothing);
     await _go(tester, 'Calendar');
     await _tap(tester, find.text('${DateTime.now().day}'));
-    await _tap(tester, find.text('Excellent'));
+    await _tap(tester, find.byTooltip('Excellent'));
     moodLoggedToday = true;
     addTearDown(() => moodLoggedToday = false);
-    await _tap(tester, find.text('Save'));
+    await _tap(tester, find.byTooltip('Save mood'));
     await settle(tester);
     await _go(tester, 'Profile');
     expect(find.text('Excellent'), findsOneWidget);
@@ -219,7 +219,7 @@ void main() {
   testLaptop('the buttons on a buddy do what they say', (tester) async {
     await pumpApp(tester, size: _phone);
     await _go(tester, 'Community');
-    await _tap(tester, find.byTooltip('More about Priya Nair'));
+    await _tap(tester, find.byTooltip('More for Priya Nair'));
     expect(find.text('Unfriend'), findsOneWidget);
     await _back(tester);
     unreadMessages = 1;

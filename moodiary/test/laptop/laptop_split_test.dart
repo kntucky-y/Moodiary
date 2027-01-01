@@ -160,7 +160,7 @@ void main() {
     final chats = find.byType(FriendChatScreen, skipOffstage: false);
     await resize(tester, _phone);
     expect(chats, findsOneWidget);
-    expect(_text(tester, 'Send some support...'), 'Half a thought');
+    expect(_text(tester, 'Send some support'), 'Half a thought');
 
     await resize(tester, _laptop);
     expect(chats, findsOneWidget);
@@ -284,7 +284,7 @@ void main() {
     await _press(tester, 'New entry');
     await tester.enterText(_field('Title'), 'Today');
     await resize(tester, _phone);
-    expect(_text(tester, 'Title...'), 'Today');
+    expect(_text(tester, 'Title'), 'Today');
     await resize(tester, _laptop);
     expect(_text(tester, 'Title'), 'Today');
     expect(tester.takeException(), isNull);
