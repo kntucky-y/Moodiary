@@ -11,10 +11,8 @@ import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/session_store.dart';
 import '../../services/theme_controller.dart';
-import '../../theme/moodiary_colors.dart';
 import '../../utils/transitions.dart';
 import '../../widgets/glass.dart';
-import '../../widgets/phone_header.dart';
 import '../account/account_management_screen.dart';
 import '../legal/legal_screens.dart';
 
@@ -161,46 +159,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Text('Theme', style: theme.textTheme.titleMedium),
             const SizedBox(height: 12),
             LayoutBuilder(
-              builder: (context, constraints) {
-                final isCompact =
-                    constraints.maxWidth < 360 && !LaptopScope.of(context);
-                final labelStyle = TextStyle(
-                  fontSize: isCompact ? 12 : 14,
-                  fontWeight: FontWeight.w600,
-                );
-                final iconSize = isCompact ? 18.0 : 20.0;
+              builder: (context, space) {
+                // Phones have room for the words only.
+                Icon? icon(IconData icon) =>
+                    space.maxWidth < 340 ? null : Icon(icon, size: 20);
                 return SegmentedButton<ThemeMode>(
                   showSelectedIcon: false,
-                  style: ButtonStyle(
-                    padding: WidgetStateProperty.all(
-                      EdgeInsets.symmetric(
-                        horizontal: isCompact ? 8 : 12,
-                        vertical: isCompact ? 6 : 10,
-                      ),
-                    ),
-                    textStyle: LaptopScope.of(context)
-                        ? null
-                        : WidgetStateProperty.all(labelStyle),
-                  ),
+                  expandedInsets: EdgeInsets.zero,
+                  style: LaptopScope.of(context)
+                      ? null
+                      : const ButtonStyle(
+                          padding: WidgetStatePropertyAll(
+                            EdgeInsets.symmetric(horizontal: 4),
+                          ),
+                        ),
                   segments: [
                     ButtonSegment(
                       value: ThemeMode.system,
-                      icon: Icon(
+                      icon: icon(
                         LaptopScope.of(context)
                             ? Icons.laptop_outlined
                             : Icons.phone_iphone_outlined,
-                        size: iconSize,
                       ),
-                      label: Text(isCompact ? 'Sys' : 'System'),
+                      label: const Text('System'),
                     ),
                     ButtonSegment(
                       value: ThemeMode.light,
-                      icon: Icon(Icons.wb_sunny_outlined, size: iconSize),
+                      icon: icon(Icons.wb_sunny_outlined),
                       label: const Text('Light'),
                     ),
                     ButtonSegment(
                       value: ThemeMode.dark,
-                      icon: Icon(Icons.nightlight_round, size: iconSize),
+                      icon: icon(Icons.nightlight_round),
                       label: const Text('Dark'),
                     ),
                   ],
@@ -211,7 +201,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
             const SizedBox(height: 8),
-            SwitchListTile.adaptive(
+            SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Less motion'),
               subtitle: const Text('Shows pages without animations'),
@@ -226,13 +216,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       label: 'Notifications',
       child: Column(
         children: [
-          SwitchListTile.adaptive(
+          SwitchListTile(
             title: const Text('Daily reminders'),
             subtitle: const Text('Receive gentle pings to finish tasks'),
             value: _dailyReminders,
             onChanged: (value) => _updateBool(_dailyKey, value),
           ),
-          const Divider(height: 0),
+          const Divider(height: 1),
           ListTile(
             leading: _sendingWeek
                 ? const SizedBox(
@@ -264,7 +254,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Column(
         children: [
           accountRow(Icons.lock_outline, AccountSection.password),
-          const Divider(height: 0),
+          const Divider(height: 1),
           accountRow(Icons.block_rounded, AccountSection.people),
         ],
       ),
@@ -278,22 +268,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: Text('Version'),
             subtitle: Text('v1.0.0'),
           ),
-          const Divider(height: 0),
+          const Divider(height: 1),
           ListTile(
             leading: const Icon(Icons.privacy_tip_outlined),
             title: const Text('Privacy policy'),
-            trailing: const Icon(Icons.open_in_new),
+            trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () {
               Navigator.of(
                 context,
               ).push(FadeSlideRoute(page: const PrivacyPolicyScreen()));
             },
           ),
-          const Divider(height: 0),
+          const Divider(height: 1),
           ListTile(
             leading: const Icon(Icons.description_outlined),
             title: const Text('Terms of service'),
-            trailing: const Icon(Icons.open_in_new),
+            trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () {
               Navigator.of(
                 context,
@@ -308,50 +298,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: accountRow(Icons.delete_outline, AccountSection.delete),
     );
 
-    if (LaptopScope.of(context)) {
-      return LaptopPage(
-        title: 'Settings',
-        children: [
-          LaptopColumns(
-            left: [appearance, notifications],
-            right: [account, about, delete],
-          ),
-        ],
-      );
-    }
-    return Scaffold(
-      backgroundColor: context.mdScaffold,
-      body: Column(
-        children: [
-          const PhoneHeader(title: 'Settings', back: true),
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                8,
-                20,
-                MediaQuery.paddingOf(context).bottom + 24,
-              ),
-              children: [
-                appearance,
-                const SizedBox(height: 24),
-                notifications,
-                const SizedBox(height: 24),
-                account,
-                const SizedBox(height: 24),
-                about,
-                const SizedBox(height: 24),
-                if (kDemoMode) ...[
-                  const _SectionHeader(label: 'Demo'),
-                  const DemoSettingsCard(),
-                  const SizedBox(height: 24),
-                ],
-                delete,
-              ],
-            ),
-          ),
-        ],
-      ),
+    return LaptopPage(
+      title: 'Settings',
+      back: true,
+      children: [
+        LaptopColumns(
+          left: [appearance, notifications],
+          right: [
+            account,
+            about,
+            if (kDemoMode && !LaptopScope.of(context))
+              const _Group(label: 'Demo', child: DemoSettingsCard()),
+            delete,
+          ],
+        ),
+      ],
     );
   }
 }
@@ -367,38 +328,12 @@ class _Group extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (label != null) _SectionHeader(label: label!),
-      if (LaptopScope.of(context))
-        Card(clipBehavior: Clip.antiAlias, child: child)
-      else
-        GlassContainer(
-          blurSigma: context.mdGlassBlurMedium,
-          borderRadius: BorderRadius.circular(20),
-          backgroundColor: context.mdGlassSurface,
-          borderColor: context.mdGlassBorder,
-          padding: EdgeInsets.zero,
-          child: Material(type: MaterialType.transparency, child: child),
+      if (label != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
+          child: LaptopHeading(label!),
         ),
+      GlassContainer(padding: EdgeInsets.zero, child: child),
     ],
   );
-}
-
-class _SectionHeader extends StatelessWidget {
-  final String label;
-  const _SectionHeader({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        label,
-        style: theme.textTheme.titleSmall?.copyWith(
-          letterSpacing: 0.6,
-          color: theme.textTheme.bodySmall?.color?.withValues(alpha: 0.8),
-        ),
-      ),
-    );
-  }
 }
