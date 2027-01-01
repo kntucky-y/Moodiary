@@ -33,14 +33,9 @@ class _JournalLaptop extends StatelessWidget {
       list: page._loading && entries.isEmpty
           ? const LoadingShapes(padding: EdgeInsets.fromLTRB(16, 0, 16, 24))
           : entries.isEmpty
-          ? Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
-              child: Text(
-                archived
-                    ? 'Your archive is empty.'
-                    : 'No entries yet. Start with a few words about today.',
-                style: laptopMuted(context),
-              ),
+          ? ListView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              children: [_JournalNote(page: page)],
             )
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -72,6 +67,33 @@ class _JournalLaptop extends StatelessWidget {
               onSave: page._saveOpenPage,
             ),
     );
+  }
+}
+
+/// Shown in place of the entries when there are none.
+class _JournalNote extends StatelessWidget {
+  const _JournalNote({required this.page});
+
+  final _JournalScreenState page;
+
+  @override
+  Widget build(BuildContext context) {
+    final archived = page._showArchived;
+    if (page._failed) {
+      return LoadFailed(
+        what: archived ? 'your archive' : 'your entries',
+        onRetry: () => page._fetchEntries(archived: archived),
+      );
+    }
+    return archived
+        ? const PageNote(
+            asset: 'assets/neutral.png',
+            text: 'Your archive is empty.',
+          )
+        : const PageNote(
+            asset: 'assets/okay.png',
+            text: 'No entries yet. Start with a few words about today.',
+          );
   }
 }
 
@@ -382,14 +404,8 @@ class _JournalPhone extends StatelessWidget {
               )
             else if (entries.isEmpty)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-                child: Text(
-                  archived
-                      ? 'Your archive is empty.'
-                      : 'Your entries will show here.',
-                  textAlign: TextAlign.center,
-                  style: laptopMuted(context),
-                ),
+                padding: EdgeInsets.only(top: archived ? 0 : 16),
+                child: _JournalNote(page: page),
               ),
             for (final MapEntry(key: month, value: entries) in months.entries)
               Column(

@@ -20,6 +20,7 @@ import '../../widgets/folding.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/loading_shapes.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/page_note.dart';
 import '../../widgets/phone_header.dart';
 import '../app_shell.dart';
 
@@ -131,6 +132,7 @@ class _JournalScreenState extends State<JournalScreen>
   List<_JournalEntry> _activeEntries = [];
   List<_JournalEntry> _archivedEntries = [];
   bool _loading = true;
+  bool _failed = false;
   String? _token;
   bool _wasVisible = true;
   bool _showArchived = false;
@@ -246,7 +248,12 @@ class _JournalScreenState extends State<JournalScreen>
     try {
       if (mounted) {
         final currentList = archived ? _archivedEntries : _activeEntries;
-        if (currentList.isEmpty) setState(() => _loading = true);
+        if (currentList.isEmpty) {
+          setState(() {
+            _loading = true;
+            _failed = false;
+          });
+        }
       }
       final resp = await http.get(
         Uri.parse('$_kBaseUrl/api/journal?archived=$archived'),
@@ -267,14 +274,23 @@ class _JournalScreenState extends State<JournalScreen>
               _activeLoaded = true;
             }
             _loading = false;
+            _failed = false;
           });
         }
       } else {
-        if (mounted) setState(() => _loading = false);
+        _loadFailed();
       }
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      _loadFailed();
     }
+  }
+
+  void _loadFailed() {
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _failed = true;
+    });
   }
 
   Future<void> _toggleArchived() async {
