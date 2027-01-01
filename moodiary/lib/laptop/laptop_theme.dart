@@ -172,6 +172,8 @@ ThemeData moodiaryTheme(BuildContext context) {
             : BorderSide(color: context.mdLine),
       ),
       shape: RoundedRectangleBorder(borderRadius: small),
+      // At least 44 tall with the label.
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: button(fill: context.mdAccentSoft),
