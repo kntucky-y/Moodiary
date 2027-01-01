@@ -27,14 +27,14 @@
 
   <script>
     // Match the app's saved theme before the first paint so nothing flashes.
-    // The app defaults to light, so the page does too.
+    // The app follows the device until someone picks a theme, so the page does too.
     (function () {
       var saved = null;
       try { saved = JSON.parse(localStorage.getItem('flutter.app_theme_mode')); } catch (e) {}
       var dark = saved === 'dark' ||
-        (saved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      document.documentElement.dataset.appTheme = saved || 'light';
+      document.documentElement.dataset.appTheme = saved || 'system';
     })();
   </script>
 

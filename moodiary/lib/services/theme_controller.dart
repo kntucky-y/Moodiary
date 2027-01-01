@@ -7,7 +7,7 @@ class ThemeController {
 
   static final ThemeController instance = ThemeController._();
   static const _prefKey = 'app_theme_mode';
-  static const _defaultMode = ThemeMode.light;
+  static const _defaultMode = ThemeMode.system;
 
   final ValueNotifier<ThemeMode> _modeNotifier = ValueNotifier<ThemeMode>(
     _defaultMode,
