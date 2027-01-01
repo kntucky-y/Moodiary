@@ -4,9 +4,9 @@
   var root = document.documentElement;
   var saved = null;
   try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-  // The app defaults to light, so these pages do too.
+  // The app follows the device until someone picks a theme, so these pages do too.
   var dark = saved === 'dark' ||
-    (saved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   function apply() { root.dataset.theme = dark ? 'dark' : 'light'; }
   apply();
   document.addEventListener('DOMContentLoaded', function () {
