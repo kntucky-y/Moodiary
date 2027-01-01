@@ -66,7 +66,15 @@ Kent built Moodiary without a background in interface design, and actions ended 
 
 ## Part 2: one look
 
-- Phones use the laptop's flat cards, thin lines and spacing instead of gray glass, in light and dark.
+- Real glass, in light and dark (changed at Kent's request; the first version had flat cards). Today's
+  glass looks gray because nothing colorful is behind it and every card uses it.
+  - A soft, still background in the app's lavender, pink and blue sits behind each page, so there is
+    something for the glass to blur.
+  - Layers that float use clear glass: the bottom bar, headers once the page scrolls, pop-ups, sheets
+    and dialogs. Strong blur, a light see-through fill and a thin bright edge; no gray and no glow.
+  - Cards that hold reading text use a more solid glass, so text keeps WCAG AA contrast.
+  - Glass never sits on glass. Less motion and weak devices get a solid fill with the same shape.
+  - Phones and laptops share the spacing, lines and corners.
 - Headers are a title and its actions. The date stays only on Home.
 - Icons for clear actions, with a name for screen readers; words where no icon is obvious.
 - Corners: 12 on controls, 20 on cards, 24 on sheets and dialogs.

@@ -13,7 +13,7 @@ without subagents.
 ## Constraints
 
 - No new packages. New widgets use the theme's colors, in light and dark.
-- Motion and the new pop-ups come in part 3; the flat look of old cards comes in part 2. Parts that are
+- Motion and the new pop-ups come in part 3; the glass look of old cards comes in part 2. Parts that are
   written new here (the bar, page headers, the switch) get the final look at once.
 - The demo's built-in server answers like the real one.
 
