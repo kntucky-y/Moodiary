@@ -27,8 +27,33 @@ bool _newPerson = false;
 /// Adds a mood for today, as if logged on another device.
 bool moodLoggedToday = false;
 
+/// Makes every message, comment and entry fail to send.
+bool sendingFails = false;
+
+/// What the app sent, as "METHOD path body".
+final List<String> sent = [];
+
+Map<String, Object?> _post(String id, String title, {bool details = false}) => {
+  'id': id,
+  'title': title,
+  'content': 'I leave my phone in the kitchen overnight.',
+  'isAnonymous': true,
+  'authorName': 'Anonymous',
+  'likes': 1,
+  'commentCount': 1,
+  'createdAt': DateTime.now().toIso8601String(),
+  if (details)
+    'comments': [
+      {'id': 'c1', 'text': 'Trying this tonight.', 'isAnonymous': true},
+    ],
+};
+
 /// Answers the app's requests with a made-up person's data.
 MockClient fakeServer() => MockClient((request) async {
+  if (request.method != 'GET') {
+    sent.add('${request.method} ${request.url.path} ${request.body}');
+    if (sendingFails) return http.Response('{}', 500);
+  }
   final body = switch (request.url.path) {
     '/api/moods' when request.method == 'GET' =>
       _newPerson
@@ -50,7 +75,19 @@ MockClient fakeServer() => MockClient((request) async {
                 },
             ],
     '/api/friends' => {
-      'friends': <Object>[],
+      'friends': [
+        if (!_newPerson)
+          for (final name in ['Priya', 'Jordan'])
+            {
+              'id': name,
+              'friend': {'id': 'user-$name', 'name': '$name Nair'},
+              'currentMood': {'label': 'Bad', 'asset': 'assets/bad.png'},
+              'lastMessage': {
+                'text': 'Last words of $name',
+                'createdAt': DateTime.now().toIso8601String(),
+              },
+            },
+      ],
       'pending': {
         'incoming': [
           if (!_newPerson)
@@ -96,12 +133,35 @@ MockClient fakeServer() => MockClient((request) async {
                 'createdAt': DateTime.now().toIso8601String(),
               },
             ],
+    '/api/forums' =>
+      _newPerson
+          ? <Object>[]
+          : [_post('p1', 'Tiny habit'), _post('p2', 'Winding down')],
+    '/api/forums/p1' => _post('p1', 'Tiny habit', details: true),
+    '/api/forums/p2' => _post('p2', 'Winding down', details: true),
+    '/api/journal' when request.method == 'POST' => {'_id': 'j2'},
+    final path when path.endsWith('/messages') && request.method == 'POST' => {
+      'id': 'm2',
+      'text': (jsonDecode(request.body) as Map)['text'],
+      'createdAt': DateTime.now().toIso8601String(),
+      'sender': 'me',
+    },
+    final path when path.endsWith('/messages') => [
+      {
+        'id': 'm1',
+        'text': 'Hello from ${path.split('/')[3]}',
+        'createdAt': DateTime.now().toIso8601String(),
+        'sender': 'them',
+      },
+    ],
     final path when path.startsWith('/api/chat/') => {'messages': <Object>[]},
     _ => <String, Object>{},
   };
   return http.Response(
     jsonEncode(body),
-    200,
+    request.method == 'POST' && request.url.path.endsWith('/messages')
+        ? 201
+        : 200,
     headers: {'content-type': 'application/json; charset=utf-8'},
   );
 });
@@ -193,6 +253,8 @@ void testLaptop(
   testWidgets(name, (tester) async {
     _mockDevice(tester);
     _newPerson = newPerson;
+    sendingFails = false;
+    sent.clear();
     // Settings' phone cards set off this debug-only note, today as well.
     final report = FlutterError.onError;
     FlutterError.onError = (details) {
