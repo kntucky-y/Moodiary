@@ -67,6 +67,39 @@ void main() {
     expect(find.text('1 of 3 done'), findsOneWidget);
   });
 
+  testLaptop('tasks finished on another device count here too', (tester) async {
+    finishedToday.add({'title': 'Finished on my phone', 'points': 20});
+    await pumpApp(tester, size: const Size(1440, 900));
+    expect(find.text('Finished on my phone'), findsOneWidget);
+    expect(find.text('1 of 3 done'), findsOneWidget);
+    expect(find.text('20 points today'), findsOneWidget);
+
+    await tester.tap(find.text('Drink water'));
+    await settle(tester);
+    await tester.tap(find.text('Mark as done'));
+    await settle(tester);
+    expect(find.text('2 of 3 done'), findsOneWidget);
+    expect(find.text('30 points today'), findsOneWidget);
+
+    await tester.tap(find.text('Finished on my phone'));
+    await settle(tester);
+    await tester.tap(find.text('Mark as not done'));
+    await settle(tester);
+    expect(find.text('1 of 3 done'), findsOneWidget);
+    expect(find.text('10 points today'), findsOneWidget);
+  });
+
+  testLaptop('a task that fails to save is not shown as done', (tester) async {
+    await pumpApp(tester, size: const Size(1440, 900));
+    sendingFails = true;
+    await tester.tap(find.text('Drink water'));
+    await settle(tester);
+    await tester.tap(find.text('Mark as done'));
+    await settle(tester);
+    expect(find.text('0 of 3 done'), findsOneWidget);
+    expect(find.textContaining('Could not save the task'), findsOneWidget);
+  });
+
   testLaptop('writing an entry opens a blank page in Journal', (tester) async {
     await pumpApp(tester, size: const Size(1440, 900));
     await tester.tap(find.byTooltip("Write today's entry"));

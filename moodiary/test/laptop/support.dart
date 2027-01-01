@@ -28,6 +28,30 @@ bool _newPerson = false;
 /// Adds a mood for today, as if logged on another device.
 bool moodLoggedToday = false;
 
+/// What was finished today, as saved on the server.
+final List<Map<String, Object?>> finishedToday = [];
+
+Map<String, Object?> _today() {
+  final points = finishedToday.fold(0, (sum, t) => sum + (t['points']! as int));
+  final moodScore = moodLoggedToday ? 50 : 0;
+  return {
+    'dateKey': dayKey(0),
+    'moodLevel': moodLoggedToday ? 5 : null,
+    'moodScore': moodScore,
+    'taskScore': points,
+    'completedTasks': finishedToday,
+    'score': moodScore + points,
+  };
+}
+
+Map<String, Object?> _saveTask(Map<String, dynamic> task) {
+  finishedToday.removeWhere((t) => t['title'] == task['title']);
+  if (task['done'] == true) {
+    finishedToday.add({'title': task['title'], 'points': task['points']});
+  }
+  return _today();
+}
+
 /// Makes every message, comment and entry fail to send.
 bool sendingFails = false;
 
@@ -67,15 +91,12 @@ MockClient fakeServer() => MockClient((request) async {
                 'score': 35,
               },
               {'dateKey': dayKey(1), 'taskScore': 10, 'score': 10},
-              if (moodLoggedToday)
-                {
-                  'dateKey': dayKey(0),
-                  'moodLevel': 5,
-                  'moodScore': 50,
-                  'score': 50,
-                },
+              if (moodLoggedToday || finishedToday.isNotEmpty) _today(),
             ],
-    '/api/moods' => {'moodScore': 50, 'score': 60},
+    '/api/moods' => switch (jsonDecode(request.body)) {
+      {'task': final Map<String, dynamic> task} => _saveTask(task),
+      _ => {'moodScore': 50, 'score': 60},
+    },
     '/api/resources' => {
       'analysisScope': 'day',
       'moodLinks': [
@@ -333,6 +354,7 @@ void testLaptop(
     _mockDevice(tester);
     _newPerson = newPerson;
     sendingFails = false;
+    finishedToday.clear();
     sent.clear();
     // Settings' phone cards set off this debug-only note, today as well.
     final report = FlutterError.onError;

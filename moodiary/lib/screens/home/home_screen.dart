@@ -382,6 +382,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   List<_MoodTask> _todayTasks = [];
   List<bool> _completedStates = [false, false, false];
+  // Today's finished tasks, as saved on the server.
+  List<_MoodTask> _finishedTasks = [];
   bool _tasksLoading = true; // true until AI tasks arrive or fallback used
   int _taskPoints = 0; // points from task completions only
   int _todayActivityScore = 0; // activity score from calendar log (today)
@@ -549,30 +551,29 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     return pool.take(3).toList();
   }
 
-  Future<void> _applyAiTasks(
-    List<_MoodTask> tasks, {
-    required bool resetProgress,
-  }) async {
+  /// Keeps what was finished today on the list when it gets new tasks.
+  List<_MoodTask> _withFinished(List<_MoodTask> tasks) {
+    final list = [...tasks];
+    for (final done in _finishedTasks) {
+      if (list.any((task) => task.title == done.title)) continue;
+      final open = list.lastIndexWhere((task) => !_isFinished(task));
+      open < 0 ? list.add(done) : list[open] = done;
+    }
+    return list;
+  }
+
+  bool _isFinished(_MoodTask task) =>
+      _finishedTasks.any((done) => done.title == task.title);
+
+  void _showTasks(List<_MoodTask> tasks) {
+    _todayTasks = _withFinished(tasks);
+    _completedStates = _todayTasks.map(_isFinished).toList();
+    _tasksLoading = false;
+  }
+
+  Future<void> _applyAiTasks(List<_MoodTask> tasks) async {
     if (tasks.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
-    final today = _dateKey();
-
-    if (resetProgress) {
-      await prefs.setString('tasks_completed', 'false,false,false');
-      await prefs.setInt('mood_score_$today', 0);
-      await _upsertTaskProgressInMoodCache(today, 0);
-      unawaited(_syncScoreToDb(today, 0));
-    }
-
-    List<bool> completedStates = List<bool>.filled(tasks.length, false);
-    if (!resetProgress) {
-      final cStr = prefs.getString('tasks_completed') ?? 'false,false,false';
-      final parsed = cStr.split(',').map((s) => s == 'true').toList();
-      if (parsed.length == tasks.length) {
-        completedStates = parsed;
-      }
-    }
-
     await prefs.setString(
       _kAiTasksCacheKey,
       jsonEncode(
@@ -589,17 +590,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
 
     if (!mounted) return;
-    setState(() {
-      _todayTasks = tasks;
-      _completedStates = completedStates;
-      _tasksLoading = false;
-      if (resetProgress) {
-        _taskPoints = 0;
-        _moodScore =
-            _todayActivityScore +
-            (_selectedMood == null ? 0 : _homeMoodLevelPoints[_selectedMood!]);
-      }
-    });
+    setState(() => _showTasks(tasks));
   }
 
   Future<void> _refreshAfterMoodUpdate() async {
@@ -613,20 +604,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   Future<void> _loadTodayTasks() async {
     final prefs = await SharedPreferences.getInstance();
     final today = _dateKey();
-    final savedDate = prefs.getString('tasks_date');
-
-    List<bool> completed;
-
-    if (savedDate != today) {
-      await prefs.setString('tasks_date', today);
-      await prefs.setString('tasks_completed', 'false,false,false');
-      await prefs.setInt('mood_score_$today', 0);
-      completed = [false, false, false];
-    } else {
-      final cStr = prefs.getString('tasks_completed') ?? 'false,false,false';
-      completed = cStr.split(',').map((s) => s == 'true').toList();
-    }
-
     List<_MoodTask> tasks = [];
     final rawTasks = prefs.getString(_kAiTasksCacheKey);
     if (rawTasks != null) {
@@ -641,12 +618,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       tasks = _fallbackTasks();
     }
 
-    if (completed.length != tasks.length) {
-      completed = List<bool>.filled(tasks.length, false);
-    }
-
-    final taskPoints = prefs.getInt('mood_score_$today') ?? 0;
-    // Read today's mood/activity score from the shared calendar cache
+    var taskPoints = 0;
+    var finished = <_MoodTask>[];
+    // Read today's scores and finished tasks from the shared calendar cache
     int moodActivityScore = 0;
     int activityScore = 0;
     int? cachedMoodLevel;
@@ -663,6 +637,21 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         if (entry != null) {
           moodActivityScore = (entry['moodScore'] ?? 0) as int;
           activityScore = (entry['activityScore'] ?? 0) as int;
+          taskPoints = (entry['taskScore'] ?? 0) as int;
+          finished = [
+            for (final task
+                in (entry['completedTasks'] as List? ?? const [])
+                    .whereType<Map<String, dynamic>>())
+              _MoodTask(
+                id: '${task['title']}',
+                title: '${task['title']}',
+                description: '',
+                points: (task['points'] as num).toInt(),
+                icon: Icons.auto_awesome_rounded,
+                iconColor: const Color(0xFF6366F1),
+                iconBackground: const Color(0xFFE0E7FF),
+              ),
+          ];
           final ml = entry['moodLevel'];
           if (ml != null && (ml as int) >= 1 && ml <= 5) cachedMoodLevel = ml;
         }
@@ -670,9 +659,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     }
     if (mounted) {
       setState(() {
-        _todayTasks = tasks;
-        _completedStates = completed;
-        _tasksLoading = false;
+        _finishedTasks = finished;
+        _showTasks(tasks);
         _taskPoints = taskPoints;
         _todayActivityScore = activityScore;
         _moodScore = taskPoints + moodActivityScore;
@@ -692,8 +680,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       try {
         final decoded = jsonDecode(raw) as Map<String, dynamic>;
         final cachedTasks = _decodeAiTasks(decoded['tasks'] as List<dynamic>?);
-        if (cachedTasks.isNotEmpty && !_tasksMatch(_todayTasks, cachedTasks)) {
-          await _applyAiTasks(cachedTasks, resetProgress: false);
+        if (cachedTasks.isNotEmpty &&
+            !_tasksMatch(_todayTasks, _withFinished(cachedTasks))) {
+          await _applyAiTasks(cachedTasks);
         }
         if (mounted) {
           setState(() {
@@ -710,7 +699,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (isFresh) {
       // Ensure tasks are never empty — apply fallback if needed
       if (_todayTasks.isEmpty && mounted) {
-        await _applyAiTasks(_fallbackTasks(), resetProgress: false);
+        await _applyAiTasks(_fallbackTasks());
       }
       return;
     }
@@ -722,7 +711,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final token = await SessionStore.instance.readToken();
     if (token == null) {
       if (_todayTasks.isEmpty) {
-        await _applyAiTasks(_fallbackTasks(), resetProgress: false);
+        await _applyAiTasks(_fallbackTasks());
       }
       if (mounted) {
         setState(() {
@@ -753,7 +742,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       final aiTasks = _decodeAiTasks(payload['tasks'] as List<dynamic>?);
       // Use AI tasks if available, otherwise fall back to mood-lifting defaults
       final tasksToApply = aiTasks.isNotEmpty ? aiTasks : _fallbackTasks();
-      await _applyAiTasks(tasksToApply, resetProgress: false);
+      await _applyAiTasks(tasksToApply);
       if (!mounted) return;
       setState(() {
         _insights = insights;
@@ -763,7 +752,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       if (!mounted) return;
       // On error, ensure tasks are never empty — apply fallback if needed
       if (_todayTasks.isEmpty) {
-        await _applyAiTasks(_fallbackTasks(), resetProgress: false);
+        await _applyAiTasks(_fallbackTasks());
       }
       setState(() {
         _insightsError = e.toString();
@@ -979,8 +968,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (raw == null) {
       if (mounted) setState(() => _miniCalendarDays = _buildMiniCalendar([]));
       await _fetchMiniCalendarFromBackend();
-      // First visit after a login: today may already have a mood.
-      if (mounted) await _loadTodayTasks();
       return;
     }
     try {
@@ -1016,8 +1003,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         );
         if (mounted) {
           setState(() => _miniCalendarDays = _buildMiniCalendar(entries));
-          // After a login the streak starts empty and is only known now.
-          await _refreshStreak();
+          // After a login, or a change on another device, the streak and
+          // today's mood and tasks are only known now.
+          await _loadTodayTasks();
         }
       }
     } catch (_) {
@@ -1103,63 +1091,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     unawaited(showStreakCelebration(context, _streakCount));
   }
 
-  Future<void> _upsertTaskProgressInMoodCache(
-    String dateKey,
-    int taskPoints,
-  ) async {
+  /// Puts the saved day back into the cache shared with Calendar and Profile.
+  Future<void> _cacheDay(Map<String, dynamic> day) async {
     final prefs = await SharedPreferences.getInstance();
-    final rawCache = prefs.getString('mood_logs_cache');
-    List<dynamic> cacheData = [];
-    if (rawCache != null) {
-      try {
-        cacheData = jsonDecode(rawCache) as List<dynamic>;
-      } catch (_) {
-        cacheData = [];
-      }
-    }
-
-    final idx = cacheData.indexWhere(
-      (d) => d is Map<String, dynamic> && d['dateKey'] == dateKey,
-    );
-
-    if (idx >= 0) {
-      final entry = Map<String, dynamic>.from(
-        cacheData[idx] as Map<String, dynamic>,
-      );
-      final moodScore = (entry['moodScore'] as num?)?.toInt() ?? 0;
-      final activityScore = (entry['activityScore'] as num?)?.toInt() ?? 0;
-      final activities = (entry['activities'] as List?) ?? const [];
-      final hasMood = (entry['moodLevel'] as int?) != null;
-
-      if (taskPoints > 0) {
-        entry['taskScore'] = taskPoints;
-      } else {
-        entry.remove('taskScore');
-      }
-      entry['score'] = taskPoints + moodScore;
-
-      final hasProgress =
-          hasMood ||
-          activityScore > 0 ||
-          activities.isNotEmpty ||
-          taskPoints > 0;
-      if (hasProgress) {
-        cacheData[idx] = entry;
-      } else {
-        cacheData.removeAt(idx);
-      }
-    } else if (taskPoints > 0) {
-      cacheData.add({
-        'dateKey': dateKey,
-        'activities': <String>[],
-        'activityScore': 0,
-        'moodScore': 0,
-        'taskScore': taskPoints,
-        'score': taskPoints,
-      });
-    }
-
-    await prefs.setString('mood_logs_cache', jsonEncode(cacheData));
+    var days = <dynamic>[];
+    try {
+      days = jsonDecode(prefs.getString('mood_logs_cache') ?? '[]') as List;
+    } catch (_) {}
+    days
+      ..removeWhere((d) => d is Map && d['dateKey'] == day['dateKey'])
+      ..add(day);
+    await prefs.setString('mood_logs_cache', jsonEncode(days));
   }
 
   /// Called when user taps a mood icon on the home screen.
@@ -1222,66 +1164,53 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     await _refreshAfterMoodUpdate();
   }
 
-  Future<void> _completeTask(int index) async {
-    if (_completedStates[index]) return;
-    final prefs = await SharedPreferences.getInstance();
-    final today = _dateKey();
-    final newTaskPoints = _taskPoints + _todayTasks[index].points;
-    setState(() {
-      _completedStates[index] = true;
-      _taskPoints = newTaskPoints;
-      _moodScore = _moodScore + _todayTasks[index].points;
-    });
-    await prefs.setString(
-      'tasks_completed',
-      _completedStates.map((b) => '$b').join(','),
-    );
-    await prefs.setInt('mood_score_$today', newTaskPoints);
-    await _upsertTaskProgressInMoodCache(today, newTaskPoints);
+  Future<void> _completeTask(int index) => _setTaskDone(index, true);
+
+  Future<void> _undoTask(int index) => _setTaskDone(index, false);
+
+  Future<void> _setTaskDone(int index, bool done) async {
+    if (_completedStates[index] == done) return;
+    final task = _todayTasks[index];
+    setState(() => _completedStates[index] = done);
+    final day = await _saveTask(task, done);
+    if (day == null) {
+      if (!mounted) return;
+      // The list may have changed while this was being saved.
+      setState(() => _showTasks(_todayTasks));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save the task. Please try again.'),
+        ),
+      );
+      return;
+    }
+    await _cacheDay(day);
+    if (!mounted) return;
     await _refreshStreak(showFeedback: true);
-    unawaited(_syncScoreToDb(today, newTaskPoints));
+    if (mounted) await _loadTodayTasks();
   }
 
-  Future<void> _undoTask(int index) async {
-    if (!_completedStates[index]) return;
-    final prefs = await SharedPreferences.getInstance();
-    final today = _dateKey();
-    final newTaskPoints = (_taskPoints - _todayTasks[index].points).clamp(
-      0,
-      9999,
-    );
-    final newMoodScore = (_moodScore - _todayTasks[index].points).clamp(
-      0,
-      9999,
-    );
-    setState(() {
-      _completedStates[index] = false;
-      _taskPoints = newTaskPoints;
-      _moodScore = newMoodScore;
-    });
-    await prefs.setString(
-      'tasks_completed',
-      _completedStates.map((b) => '$b').join(','),
-    );
-    await prefs.setInt('mood_score_$today', newTaskPoints);
-    await _upsertTaskProgressInMoodCache(today, newTaskPoints);
-    await _refreshStreak(showFeedback: true);
-    unawaited(_syncScoreToDb(today, newTaskPoints));
-  }
-
-  Future<void> _syncScoreToDb(String dateKey, int taskScore) async {
+  /// The day as the server saved it, or null when that failed.
+  Future<Map<String, dynamic>?> _saveTask(_MoodTask task, bool done) async {
     final token = await SessionStore.instance.readToken();
-    if (token == null) return;
+    if (token == null) return null;
     try {
-      await http.post(
+      final resp = await http.post(
         Uri.parse('$kBackendBaseUrl/api/moods'),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $token',
         },
-        body: jsonEncode({'dateKey': dateKey, 'taskScore': taskScore}),
+        body: jsonEncode({
+          'dateKey': _dateKey(),
+          'task': {'title': task.title, 'points': task.points, 'done': done},
+        }),
       );
-    } catch (_) {}
+      if (resp.statusCode != 200) return null;
+      return jsonDecode(resp.body) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
   }
 
   int get _pendingCount => _completedStates.where((c) => !c).length;
@@ -1386,7 +1315,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           title: Text(task.title),
           content: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 400),
-            child: Text('${task.description}\n\n${task.points} points'),
+            child: Text(
+              [
+                if (task.description.isNotEmpty) task.description,
+                '${task.points} points',
+              ].join('\n\n'),
+            ),
           ),
           actions: [
             TextButton(

@@ -123,8 +123,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     final now = DateTime.now();
     final dateKey =
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    final scoreKey = 'mood_score_$dateKey';
-    _todayMoodScore = prefs.getInt(scoreKey) ?? 0;
+    _todayMoodScore = 0;
 
     final rawCache = prefs.getString('mood_logs_cache');
     if (rawCache != null) {
