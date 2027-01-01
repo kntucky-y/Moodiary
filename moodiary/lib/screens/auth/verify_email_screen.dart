@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../laptop/laptop_nav.dart';
+import '../../laptop/welcome_frame.dart';
 import '../../services/auth_service.dart';
 import '../../theme/moodiary_colors.dart';
 
 /// Asks for the code emailed at sign-up. Pops with the login response once the
 /// account is created.
-class VerifyEmailScreen extends StatefulWidget {
+class VerifyEmailScreen extends StatefulWidget
+    implements LaptopFullPage, LaptopWidePage {
   const VerifyEmailScreen({
     super.key,
     required this.signupId,
@@ -110,6 +113,84 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final laptop = LaptopScope.of(context);
+    final form = [
+      Text(
+        'We sent a 6-digit code to ${widget.email}. '
+        'Check your spam folder if you can\'t find it.',
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: context.mdSecondaryText,
+        ),
+      ),
+      const SizedBox(height: 24),
+      TextField(
+        controller: _codeController,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        textInputAction: TextInputAction.done,
+        autofillHints: const [AutofillHints.oneTimeCode],
+        maxLength: 6,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        style: TextStyle(
+          fontSize: 24,
+          letterSpacing: 8,
+          color: context.mdPrimaryText,
+        ),
+        decoration: InputDecoration(
+          labelText: 'Code',
+          counterText: '',
+          errorText: _error,
+          errorMaxLines: 3,
+          filled: true,
+          fillColor: context.mdInputFill,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+        ),
+        onChanged: (_) => setState(() => _error = null),
+        onSubmitted: (_) => _submit(),
+      ),
+      const SizedBox(height: 24),
+      SizedBox(
+        height: 54,
+        child: FilledButton(
+          onPressed: _isBusy || _codeController.text.length != 6
+              ? null
+              : _submit,
+          style: laptop
+              ? null
+              : FilledButton.styleFrom(
+                  backgroundColor: theme.colorScheme.primary,
+                  foregroundColor: theme.colorScheme.onPrimary,
+                ),
+          child: _isSubmitting
+              ? const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                )
+              : const Text('Create account'),
+        ),
+      ),
+      const SizedBox(height: 12),
+      TextButton(
+        onPressed: _isBusy || _resendSecondsLeft > 0 ? null : _resend,
+        child: Text(
+          _isResending
+              ? 'Sending…'
+              : _resendSecondsLeft > 0
+              ? 'Send a new code in ${_resendSecondsLeft}s'
+              : 'Send a new code',
+        ),
+      ),
+    ];
+
+    if (laptop) {
+      return WelcomeFrame(
+        title: 'Confirm your email',
+        onBack: () => Navigator.of(context).pop(),
+        children: form,
+      );
+    }
+
     return Scaffold(
       backgroundColor: context.mdScaffold,
       appBar: AppBar(title: const Text('Confirm your email')),
@@ -118,77 +199,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                Text(
-                  'We sent a 6-digit code to ${widget.email}. '
-                  'Check your spam folder if you can\'t find it.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: context.mdSecondaryText,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                TextField(
-                  controller: _codeController,
-                  autofocus: true,
-                  keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.done,
-                  autofillHints: const [AutofillHints.oneTimeCode],
-                  maxLength: 6,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  style: TextStyle(
-                    fontSize: 24,
-                    letterSpacing: 8,
-                    color: context.mdPrimaryText,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: 'Code',
-                    counterText: '',
-                    errorText: _error,
-                    errorMaxLines: 3,
-                    filled: true,
-                    fillColor: context.mdInputFill,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  onChanged: (_) => setState(() => _error = null),
-                  onSubmitted: (_) => _submit(),
-                ),
-                const SizedBox(height: 24),
-                SizedBox(
-                  height: 54,
-                  child: FilledButton(
-                    onPressed: _isBusy || _codeController.text.length != 6
-                        ? null
-                        : _submit,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: theme.colorScheme.primary,
-                      foregroundColor: theme.colorScheme.onPrimary,
-                    ),
-                    child: _isSubmitting
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2.5),
-                          )
-                        : const Text('Create account'),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextButton(
-                  onPressed: _isBusy || _resendSecondsLeft > 0 ? null : _resend,
-                  child: Text(
-                    _isResending
-                        ? 'Sending…'
-                        : _resendSecondsLeft > 0
-                        ? 'Send a new code in ${_resendSecondsLeft}s'
-                        : 'Send a new code',
-                  ),
-                ),
-              ],
-            ),
+            child: ListView(padding: const EdgeInsets.all(24), children: form),
           ),
         ),
       ),

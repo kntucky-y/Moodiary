@@ -7,6 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../demo/demo_config.dart';
 import '../../demo/demo_widgets.dart';
+import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_widgets.dart';
+import '../../laptop/welcome_frame.dart';
 import '../../services/auth_service.dart';
 import '../../services/push_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
@@ -22,9 +25,12 @@ import '../profile/mbti_test_screen.dart';
 import 'reset_password_screen.dart';
 import 'verify_email_screen.dart';
 
+part 'login_laptop.dart';
+
 const _kPurple = Color(0xFF9B7FDB);
 
-class LoginScreen extends StatefulWidget {
+class LoginScreen extends StatefulWidget
+    implements LaptopFullPage, LaptopWidePage {
   const LoginScreen({super.key, this.startDemo = false});
 
   /// Signs in to the demo account as soon as the screen opens.
@@ -39,6 +45,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLogin = true;
   bool _obscurePasswordSignup = true;
   bool _isLoading = false;
+  String? _error; // Shown in the form on laptops, in a snack bar on phones.
 
   final _emailController = TextEditingController();
   final _nameController = TextEditingController();
@@ -180,6 +187,19 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  void _switchForm() => setState(() {
+    _isLogin = !_isLogin;
+    _error = null;
+  });
+
+  void _togglePassword() => setState(() {
+    if (_isLogin) {
+      _obscurePassword = !_obscurePassword;
+    } else {
+      _obscurePasswordSignup = !_obscurePasswordSignup;
+    }
+  });
+
   Future<void> _submit() async {
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
@@ -190,7 +210,10 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
 
     try {
       var data = _isLogin
@@ -245,6 +268,10 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _showError(String message) {
+    if (LaptopScope.of(context)) {
+      setState(() => _error = message);
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), backgroundColor: Colors.redAccent),
     );
@@ -329,6 +356,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (LaptopScope.of(context)) return _LoginLaptop(login: this);
+
     final primaryText = context.mdPrimaryText;
     final subtleText = context.mdSecondaryText;
     final viewPadding = MediaQuery.of(context).padding;
@@ -527,14 +556,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                       color: subtleText,
                                       size: 20,
                                     ),
-                                    onPressed: () => setState(() {
-                                      if (_isLogin) {
-                                        _obscurePassword = !_obscurePassword;
-                                      } else {
-                                        _obscurePasswordSignup =
-                                            !_obscurePasswordSignup;
-                                      }
-                                    }),
+                                    onPressed: _togglePassword,
                                   ),
                                 ),
                           ),
@@ -617,8 +639,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 style: TextStyle(color: subtleText),
                               ),
                               GestureDetector(
-                                onTap: () =>
-                                    setState(() => _isLogin = !_isLogin),
+                                onTap: _switchForm,
                                 child: Text(
                                   _isLogin ? 'Sign up' : 'Log in',
                                   style: const TextStyle(
@@ -657,7 +678,14 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _buildLegalNotice(Color? color) {
-    final style = TextStyle(color: color, fontSize: 13);
+    final style = TextStyle(
+      // Buttons ignore the app's font unless it is named; phones are as is.
+      fontFamily: LaptopScope.of(context)
+          ? Theme.of(context).textTheme.bodySmall?.fontFamily
+          : null,
+      color: color,
+      fontSize: 13,
+    );
     Widget link(String label, Widget page) => TextButton(
       onPressed: () => Navigator.of(context).push(FadeSlideRoute(page: page)),
       style: TextButton.styleFrom(

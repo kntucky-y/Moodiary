@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../demo/demo_config.dart';
+import '../../laptop/laptop_nav.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../widgets/glass.dart';
 import '../auth/login_screen.dart';
@@ -25,7 +26,8 @@ extension _OnboardingColors on BuildContext {
 }
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
-class OnboardingScreen extends StatefulWidget {
+class OnboardingScreen extends StatefulWidget
+    implements LaptopFullPage, LaptopWidePage {
   const OnboardingScreen({super.key});
 
   @override
@@ -35,6 +37,16 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   final _controller = PageController();
   int _page = 0;
+
+  // Laptops go straight to the form. It stays after a resize, which would
+  // otherwise lose what was typed.
+  bool _skipSlides = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _skipSlides = _skipSlides || LaptopScope.of(context);
+  }
 
   void _next() {
     if (_page < 2) {
@@ -70,6 +82,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_skipSlides) return const LoginScreen();
+
     final width = MediaQuery.of(context).size.width;
     final sideInset = width >= 700 ? 16.0 : 0.0;
 
