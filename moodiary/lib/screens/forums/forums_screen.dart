@@ -14,6 +14,7 @@ import '../../services/auth_service.dart';
 import '../../services/session_store.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/avatar_utils.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/phone_header.dart';
@@ -117,9 +118,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
     if (listed()) {
       _openPostDetail(postId);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('That post is no longer available.')),
-      );
+      showProblem('That post is no longer available.');
     }
   }
 
@@ -262,30 +261,20 @@ class _ForumsScreenState extends State<ForumsScreen> {
       } else {
         setState(() => _loading = false);
         if (!silent || _posts.isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Failed to load forums. Please try again.'),
-            ),
-          );
+          showProblem('Could not load the forums.', retry: _fetchPosts);
         }
       }
     } on TimeoutException {
       if (!mounted) return;
       setState(() => _loading = false);
       if (!silent || _posts.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Forums timed out. Please try again.')),
-        );
+        showProblem('The forums took too long to load.', retry: _fetchPosts);
       }
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
       if (!silent || _posts.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to load forums. Please try again.'),
-          ),
-        );
+        showProblem('Could not load the forums.', retry: _fetchPosts);
       }
     }
   }
@@ -351,19 +340,21 @@ class _ForumsScreenState extends State<ForumsScreen> {
         });
         await _savePostsCache();
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Your post has been published.')),
-        );
+        showDone('Post published.');
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to publish post: ${resp.body}')),
+        showProblem(
+          'Could not publish your post.',
+          retry: () =>
+              _createPost(title: title, content: content, anonymous: anonymous),
         );
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to publish post: $e')));
+      showProblem(
+        'Could not publish your post.',
+        retry: () =>
+            _createPost(title: title, content: content, anonymous: anonymous),
+      );
     }
   }
 
@@ -407,13 +398,6 @@ class _ForumsScreenState extends State<ForumsScreen> {
 
   Future<void> _archivePost(String postId) async {
     if (_token == null) return;
-    final shouldArchive = await _confirmAction(
-      title: 'Archive post?',
-      message: 'This will move it to Archive and you can recover it later.',
-      confirmText: 'Archive',
-    );
-    if (!shouldArchive) return;
-
     final removedIndex = _posts.indexWhere((p) => p.id == postId);
     final removedPost = removedIndex >= 0 ? _posts[removedIndex] : null;
     setState(() => _workingPostIds.add(postId));
@@ -431,9 +415,10 @@ class _ForumsScreenState extends State<ForumsScreen> {
       );
       if (!mounted) return;
       if (resp.statusCode == 200) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Post archived.')));
+        showDone(
+          'Post archived.',
+          undo: () => _recoverPost(postId, to: (removedIndex, removedPost)),
+        );
       } else {
         if (removedPost != null && removedIndex >= 0) {
           setState(() {
@@ -442,8 +427,9 @@ class _ForumsScreenState extends State<ForumsScreen> {
           await _savePostsCache();
           if (!mounted) return;
         }
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to archive post: ${resp.body}')),
+        showProblem(
+          'Could not archive the post.',
+          retry: () => _archivePost(postId),
         );
       }
     } catch (e) {
@@ -455,9 +441,10 @@ class _ForumsScreenState extends State<ForumsScreen> {
           await _savePostsCache();
           if (!mounted) return;
         }
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Archive failed: $e')));
+        showProblem(
+          'Could not archive the post.',
+          retry: () => _archivePost(postId),
+        );
       }
     } finally {
       if (mounted) {
@@ -466,7 +453,8 @@ class _ForumsScreenState extends State<ForumsScreen> {
     }
   }
 
-  Future<void> _recoverPost(String postId) async {
+  /// Brings a post back. [to] is where it was, when Undo asks for it.
+  Future<void> _recoverPost(String postId, {(int, _ForumPost?)? to}) async {
     if (_token == null) return;
     setState(() => _workingPostIds.add(postId));
     try {
@@ -477,24 +465,31 @@ class _ForumsScreenState extends State<ForumsScreen> {
       if (!mounted) return;
       if (resp.statusCode == 200) {
         setState(() {
+          final post = to?.$2;
+          if (post != null && !_showArchived) {
+            _posts
+              ..removeWhere((p) => p.id == postId)
+              ..insert(to!.$1.clamp(0, _posts.length), post);
+            return;
+          }
           _posts.removeWhere((p) => p.id == postId);
           if (_activePostId == postId) _activePostId = null;
         });
         await _savePostsCache();
         if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Post restored.')));
+        showDone('Post restored.');
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to restore post: ${resp.body}')),
+        showProblem(
+          'Could not restore the post.',
+          retry: () => _recoverPost(postId, to: to),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Restore failed: $e')));
+        showProblem(
+          'Could not restore the post.',
+          retry: () => _recoverPost(postId, to: to),
+        );
       }
     } finally {
       if (mounted) {
@@ -531,9 +526,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
       );
       if (!mounted) return;
       if (resp.statusCode == 200) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Post permanently deleted.')),
-        );
+        showDone('Post deleted.');
       } else {
         if (removedPost != null && removedIndex >= 0) {
           setState(() {
@@ -542,9 +535,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
           await _savePostsCache();
           if (!mounted) return;
         }
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to delete post: ${resp.body}')),
-        );
+        showProblem('Could not delete the post. Please try again.');
       }
     } catch (e) {
       if (mounted) {
@@ -555,9 +546,9 @@ class _ForumsScreenState extends State<ForumsScreen> {
           await _savePostsCache();
           if (!mounted) return;
         }
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Delete failed: $e')));
+        showProblem(
+          'Could not delete the post. Check your connection and try again.',
+        );
       }
     } finally {
       if (mounted) {
@@ -601,9 +592,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
           post.likes = previousLikes;
           post.likedByMe = previousLikedByMe;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to update like: ${resp.body}')),
-        );
+        showProblem('Could not save your like. Please try again.');
       }
     } catch (e) {
       if (mounted) {
@@ -611,9 +600,9 @@ class _ForumsScreenState extends State<ForumsScreen> {
           post.likes = previousLikes;
           post.likedByMe = previousLikedByMe;
         });
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Failed to update like: $e')));
+        showProblem(
+          'Could not save your like. Check your connection and try again.',
+        );
       }
     } finally {
       if (mounted) {
@@ -856,21 +845,15 @@ class _ForumsScreenState extends State<ForumsScreen> {
       );
       if (!mounted) return;
       if (resp.statusCode == 200) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Thanks. "${post.title}" was flagged for review.'),
-          ),
-        );
+        showDone('Report sent. Thank you.');
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to submit report: ${resp.body}')),
-        );
+        showProblem('Could not send the report. Please try again.');
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to submit report: $e')));
+      showProblem(
+        'Could not send the report. Check your connection and try again.',
+      );
     }
   }
 
@@ -904,15 +887,13 @@ class _ForumsScreenState extends State<ForumsScreen> {
         await _savePostsCache();
         return true;
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to add comment: ${resp.body}')),
-        );
+        showProblem('Could not add your comment. Please try again.');
       }
     } catch (e) {
       if (!mounted) return false;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to add comment: $e')));
+      showProblem(
+        'Could not add your comment. Check your connection and try again.',
+      );
     }
     return false;
   }
