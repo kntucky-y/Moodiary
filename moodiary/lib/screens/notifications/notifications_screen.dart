@@ -10,7 +10,9 @@ import '../../services/inbox.dart';
 import '../../services/session_store.dart';
 import '../../theme/moodiary_colors.dart';
 import '../../utils/in_app_notifications.dart';
+import '../../widgets/folding.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/loading_shapes.dart';
 import '../../widgets/motion.dart';
 
 part 'notifications_laptop.dart';

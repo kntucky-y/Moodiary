@@ -53,8 +53,8 @@ class _NotificationsLaptop extends StatelessWidget {
         children: [
           if (page._loading)
             const Padding(
-              padding: EdgeInsets.all(48),
-              child: Center(child: CircularProgressIndicator()),
+              padding: EdgeInsets.only(top: 8),
+              child: LoadingShapes(),
             )
           else if (items.isEmpty)
             GlassContainer(
@@ -78,17 +78,14 @@ class _NotificationsLaptop extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(context.mdRadiusLg),
-                  child: Column(
+                  child: Folding(
                     children: [
-                      for (final (index, item) in items.indexed) ...[
-                        if (index > 0)
-                          const Divider(height: 1, indent: 16, endIndent: 16),
-                        _NotificationRow(
+                      for (final (index, item) in items.indexed)
+                        LinedItem(
                           key: ValueKey('notif-${item['id']}'),
-                          page: page,
-                          item: item,
+                          first: index == 0,
+                          child: _NotificationRow(page: page, item: item),
                         ),
-                      ],
                     ],
                   ),
                 ),
@@ -96,8 +93,8 @@ class _NotificationsLaptop extends StatelessWidget {
             ],
           if (page._loadingMore)
             const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator()),
+              padding: EdgeInsets.only(bottom: 16),
+              child: LoadingShapes(rows: 1),
             ),
         ],
       ),
@@ -106,7 +103,7 @@ class _NotificationsLaptop extends StatelessWidget {
 }
 
 class _NotificationRow extends StatelessWidget {
-  const _NotificationRow({super.key, required this.page, required this.item});
+  const _NotificationRow({required this.page, required this.item});
 
   final _NotificationsScreenState page;
   final Map<String, dynamic> item;
