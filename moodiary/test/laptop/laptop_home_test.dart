@@ -57,7 +57,12 @@ void main() {
     await pumpApp(tester, size: const Size(1440, 900));
     await tester.tap(find.text('Drink water'));
     await settle(tester);
-    await tester.tap(find.byType(ElevatedButton));
+    final window = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(Material),
+    );
+    expect(tester.getSize(window.first).width, lessThan(500));
+    await tester.tap(find.text('Mark as done'));
     await settle(tester);
     expect(find.text('1 of 3 done'), findsOneWidget);
   });

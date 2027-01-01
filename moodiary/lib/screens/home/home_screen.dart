@@ -1379,6 +1379,32 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (_todayTasks.isEmpty) return;
     final task = _todayTasks[index];
     final isCompleted = _completedStates[index];
+    if (LaptopScope.of(context)) {
+      showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(task.title),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Text('${task.description}\n\n${task.points} points'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Close'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                isCompleted ? _undoTask(index) : _completeTask(index);
+              },
+              child: Text(isCompleted ? 'Mark as not done' : 'Mark as done'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     showDialog(
       context: context,
       builder: (_) => Dialog(
