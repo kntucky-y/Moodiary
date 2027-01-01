@@ -216,6 +216,7 @@ class CompanionScreen extends StatelessWidget implements LaptopFullPage {
                         child: Center(
                           child: Image.asset(
                             companion.asset,
+                            semanticLabel: companion.name,
                             width: 64,
                             height: 64,
                             fit: BoxFit.contain,

@@ -221,7 +221,7 @@ class _MenuItem extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(context.mdRadiusSm),
           focusColor: Colors.transparent,
-          child: _FocusRing(
+          child: FocusRing(
             child: Ink(
               decoration: BoxDecoration(
                 color: selected ? context.mdSurface : null,
@@ -292,26 +292,3 @@ class _MenuItem extends StatelessWidget {
 }
 
 /// Outlines its child while the control around it has keyboard focus.
-class _FocusRing extends StatelessWidget {
-  const _FocusRing({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final focused =
-        Focus.of(context).hasFocus &&
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    return DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(context.mdRadiusSm),
-        border: Border.all(
-          width: 2,
-          color: focused ? context.mdPrimaryText : Colors.transparent,
-        ),
-      ),
-      child: child,
-    );
-  }
-}

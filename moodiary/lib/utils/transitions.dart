@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../laptop/laptop_frame.dart';
+import '../laptop/laptop_widgets.dart';
 
 class DataSaverMode {
   static const _prefsKey = 'settings_data_saver';
@@ -112,14 +113,26 @@ class _TapScaleState extends State<TapScale>
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: (_) => _ctrl.forward(),
-      onTapUp: (_) {
-        _ctrl.reverse();
-        widget.onTap?.call();
+    return FocusableActionDetector(
+      enabled: widget.onTap != null,
+      mouseCursor: SystemMouseCursors.click,
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) => widget.onTap?.call(),
+        ),
       },
-      onTapCancel: () => _ctrl.reverse(),
-      child: ScaleTransition(scale: _scaleAnim, child: widget.child),
+      child: GestureDetector(
+        onTapDown: (_) => _ctrl.forward(),
+        onTapUp: (_) {
+          _ctrl.reverse();
+          widget.onTap?.call();
+        },
+        onTapCancel: () => _ctrl.reverse(),
+        child: ScaleTransition(
+          scale: _scaleAnim,
+          child: FocusRing(radius: 16, child: widget.child),
+        ),
+      ),
     );
   }
 }

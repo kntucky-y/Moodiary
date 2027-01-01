@@ -171,3 +171,29 @@ InputDecoration laptopField(
     suffixIcon: suffixIcon,
   );
 }
+
+/// Outlines its child while the keyboard focus around it is on it.
+class FocusRing extends StatelessWidget {
+  const FocusRing({super.key, this.radius, required this.child});
+
+  final double? radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final focused =
+        Focus.of(context).hasFocus &&
+        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius ?? context.mdRadiusSm),
+        border: Border.all(
+          width: 2,
+          color: focused ? context.mdPrimaryText : Colors.transparent,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
