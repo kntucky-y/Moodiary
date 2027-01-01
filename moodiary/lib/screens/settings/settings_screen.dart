@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../demo/demo_config.dart';
 import '../../demo/demo_widgets.dart';
+import '../../laptop/drafts.dart';
 import '../../laptop/laptop_nav.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
@@ -115,8 +116,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Log out?'),
-        content: const Text(
-          'Are you sure you want to log out? You can sign in again anytime.',
+        content: Text(
+          Drafts.unsavedJournal
+              ? 'Your open journal page is not saved. Logging out deletes it.'
+              : 'Are you sure you want to log out? You can sign in again anytime.',
         ),
         actions: [
           TextButton(

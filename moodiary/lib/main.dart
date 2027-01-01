@@ -8,8 +8,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'demo/demo_backend.dart';
 import 'demo/demo_config.dart';
 import 'demo/web_bridge.dart';
+import 'laptop/drafts.dart';
 import 'laptop/laptop_frame.dart';
 import 'laptop/laptop_nav.dart';
+import 'laptop/leave_warning.dart';
 import 'screens/app_shell.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/reset_password_screen.dart';
@@ -76,6 +78,7 @@ Future<void> _run() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ThemeController.instance.load();
   connectHostPage(ThemeController.instance);
+  if (!kDemoMode) warnBeforeLeaving(() => Drafts.unsavedJournal);
   await DataSaverMode.load();
   InAppNotifications.instance.configure(_rootNavigatorKey);
   final startupRoute = _resolveStartupResetRoute(Uri.base);
