@@ -47,6 +47,7 @@ class WelcomeFrame extends StatelessWidget {
                             alignment: Alignment.centerLeft,
                             child: LaptopButton(
                               label: 'Back',
+                              icon: Icons.arrow_back_rounded,
                               onPressed: onBack,
                             ),
                           ),
@@ -117,6 +118,9 @@ class _Message extends StatelessWidget {
                     ),
                     LaptopButton(
                       label: dark ? 'Light mode' : 'Dark mode',
+                      icon: dark
+                          ? Icons.light_mode_outlined
+                          : Icons.dark_mode_outlined,
                       onPressed: () =>
                           ThemeController.instance.toggleDark(!dark),
                     ),

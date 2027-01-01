@@ -84,7 +84,13 @@ class _LaptopMenuState extends State<LaptopMenu> {
     };
     final requests = _nav.buddyRequests.value;
 
-    Widget item(MoodiaryTab tab, String label, {int count = 0}) => _MenuItem(
+    Widget item(
+      MoodiaryTab tab,
+      IconData icon,
+      String label, {
+      int count = 0,
+    }) => _MenuItem(
+      icon: icon,
       label: label,
       count: count,
       selected: active == tab,
@@ -120,21 +126,50 @@ class _LaptopMenuState extends State<LaptopMenu> {
                             children: [
                               const _Brand(),
                               const SizedBox(height: 24),
-                              item(MoodiaryTab.home, 'Home'),
-                              item(MoodiaryTab.journal, 'Journal'),
-                              item(MoodiaryTab.calendar, 'Calendar'),
+                              item(
+                                MoodiaryTab.home,
+                                Icons.home_outlined,
+                                'Home',
+                              ),
+                              item(
+                                MoodiaryTab.journal,
+                                Icons.menu_book_outlined,
+                                'Journal',
+                              ),
+                              item(
+                                MoodiaryTab.calendar,
+                                Icons.calendar_month_outlined,
+                                'Calendar',
+                              ),
                               item(
                                 MoodiaryTab.buddies,
+                                Icons.people_alt_outlined,
                                 'Buddies',
                                 count: requests,
                               ),
-                              item(MoodiaryTab.forums, 'Forums'),
-                              item(MoodiaryTab.resources, 'Resources'),
+                              item(
+                                MoodiaryTab.forums,
+                                Icons.chat_bubble_outline,
+                                'Forums',
+                              ),
+                              item(
+                                MoodiaryTab.resources,
+                                Icons.folder_outlined,
+                                'Resources',
+                              ),
                               const Spacer(),
                               const SizedBox(height: 24),
                               const ThemeSwitch(),
-                              item(MoodiaryTab.settings, 'Settings'),
-                              item(MoodiaryTab.profile, shell.widget.userName),
+                              item(
+                                MoodiaryTab.settings,
+                                Icons.settings_outlined,
+                                'Settings',
+                              ),
+                              item(
+                                MoodiaryTab.profile,
+                                Icons.account_circle_outlined,
+                                shell.widget.userName,
+                              ),
                             ],
                           ),
                         ),
@@ -190,6 +225,7 @@ class ThemeSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = context.isDarkMode;
     return _MenuItem(
+      icon: dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
       label: dark ? 'Light mode' : 'Dark mode',
       onTap: () => ThemeController.instance.toggleDark(!dark),
     );
@@ -198,12 +234,14 @@ class ThemeSwitch extends StatelessWidget {
 
 class _MenuItem extends StatelessWidget {
   const _MenuItem({
+    required this.icon,
     required this.label,
     required this.onTap,
     this.selected = false,
     this.count = 0,
   });
 
+  final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool selected;
@@ -239,6 +277,8 @@ class _MenuItem extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
+                      Icon(icon, size: 20, color: color),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           label,
