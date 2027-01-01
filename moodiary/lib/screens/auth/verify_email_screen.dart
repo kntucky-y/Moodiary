@@ -79,6 +79,13 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       if (mounted) Navigator.of(context).pop(data);
     } on AuthException catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () =>
+              _error = 'Could not connect. Check your internet and try again.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -104,6 +111,13 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       showDone('New code sent. Use the newest email.');
     } on AuthException catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () =>
+              _error = 'Could not connect. Check your internet and try again.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _isResending = false);
     }
