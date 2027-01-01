@@ -10,7 +10,8 @@ class _ResourcesLaptop extends StatelessWidget {
   Widget build(BuildContext context) {
     final guides = page._featuredResources;
     return LaptopPage(
-      title: 'Resources',
+      title: LaptopScope.of(context) ? 'Resources' : 'Find support',
+      back: true,
       subtitle: 'Guides, links and clinics near you.',
       actions: [
         IconButton(
@@ -212,8 +213,8 @@ class _GuideLaptop extends StatelessWidget {
     final reason = '${guide['recommendationReason'] ?? ''}'.trim();
     return Reveal(
       id: 'laptop-guide-${guide['id']}',
-      child: Card(
-        clipBehavior: Clip.antiAlias,
+      child: GlassContainer(
+        padding: EdgeInsets.zero,
         child: Semantics(
           link: true,
           child: InkWell(
@@ -222,7 +223,7 @@ class _GuideLaptop extends StatelessWidget {
             child: FocusRing(
               radius: context.mdRadiusLg,
               child: Padding(
-                padding: const EdgeInsets.all(24),
+                padding: EdgeInsets.all(LaptopScope.of(context) ? 24 : 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 8,
@@ -298,6 +299,18 @@ class _ClinicsLaptop extends StatelessWidget {
     final error = page._clinicError?.replaceFirst('Exception: ', '');
     final clinics = page._clinics;
     final km = page._radiusMeters ~/ 1000;
+    final map = center == null
+        ? null
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(context.mdRadiusMd),
+            child: page._clinicMap(center),
+          );
+    final rows = [
+      for (final clinic in clinics) _ClinicRow(page: page, clinic: clinic),
+    ];
+    final nothing = page._loadingClinics
+        ? const CircularProgressIndicator()
+        : Text('No clinics found here.', style: laptopMuted(context));
     return LaptopCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -368,38 +381,36 @@ class _ClinicsLaptop extends StatelessWidget {
               ),
             ),
           if (center != null)
-            SizedBox(
-              height: 400,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 16,
-                children: [
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(context.mdRadiusMd),
-                      child: page._clinicMap(center),
+            LaptopScope.of(context)
+                ? SizedBox(
+                    height: 400,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 16,
+                      children: [
+                        Expanded(child: map!),
+                        Expanded(
+                          child: rows.isEmpty
+                              ? Center(child: nothing)
+                              : ListView(children: rows),
+                        ),
+                      ],
                     ),
-                  ),
-                  Expanded(
-                    child: clinics.isEmpty
-                        ? Center(
-                            child: page._loadingClinics
-                                ? const CircularProgressIndicator()
-                                : Text(
-                                    'No clinics found here.',
-                                    style: laptopMuted(context),
-                                  ),
-                          )
-                        : ListView(
-                            children: [
-                              for (final clinic in clinics)
-                                _ClinicRow(page: page, clinic: clinic),
-                            ],
-                          ),
-                  ),
-                ],
-              ),
-            )
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(height: 240, child: map),
+                      const SizedBox(height: 8),
+                      if (rows.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Center(child: nothing),
+                        )
+                      else
+                        ...rows,
+                    ],
+                  )
           else if (error == null)
             const Center(child: CircularProgressIndicator()),
         ],
