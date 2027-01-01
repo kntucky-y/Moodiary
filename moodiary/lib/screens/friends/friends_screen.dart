@@ -5,8 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../laptop/laptop_detail.dart';
 import '../../laptop/laptop_frame.dart';
 import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_split.dart';
+import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
@@ -30,12 +33,14 @@ import '../settings/settings_screen.dart';
 import 'friend_chat_screen.dart';
 import 'user_discovery_screen.dart';
 
+part 'friends_laptop.dart';
+
 const _kBaseUrl = kBackendBaseUrl;
 const _kPurple = Color(0xFFA076F9);
 const _kSubtle = Color(0xFF9CA3AF);
 const _kFriendsCacheKey = 'friends_cache_v1';
 
-class FriendsScreen extends StatefulWidget {
+class FriendsScreen extends StatefulWidget implements LaptopWidePage {
   final String userName;
   final int companionId;
   final String companionName;
@@ -57,7 +62,8 @@ class FriendsScreen extends StatefulWidget {
   State<FriendsScreen> createState() => _FriendsScreenState();
 }
 
-class _FriendsScreenState extends State<FriendsScreen> {
+class _FriendsScreenState extends State<FriendsScreen>
+    with LaptopDetail<FriendsScreen> {
   bool _loading = true;
   bool _sidebarOpen = false;
   bool _headerCollapsed = false;
@@ -67,6 +73,40 @@ class _FriendsScreenState extends State<FriendsScreen> {
   List<_FriendRequest> _incoming = [];
   List<_FriendRequest> _outgoing = [];
   StreamSubscription<Map<String, dynamic>>? _notificationSub;
+  // What is open: one buddy's chat, or Find friends.
+  String? _openBuddyId;
+  bool _findingFriends = false;
+
+  _FriendSummary? get _openBuddy =>
+      _friends.where((friend) => friend.id == _openBuddyId).firstOrNull;
+
+  @override
+  MoodiaryTab get section => MoodiaryTab.buddies;
+
+  @override
+  Widget? get detailPage {
+    if (_findingFriends) return const UserDiscoveryScreen();
+    final buddy = _openBuddy;
+    return buddy == null ? null : _chatWith(buddy);
+  }
+
+  @override
+  void detailClosed() => _open();
+
+  @override
+  bool backFromDetail() {
+    if (!_findingFriends && _openBuddy == null) return false;
+    _open();
+    return true;
+  }
+
+  void _open({String? buddyId, bool findFriends = false}) {
+    setState(() {
+      _openBuddyId = buddyId;
+      _findingFriends = findFriends;
+    });
+    syncDetail();
+  }
 
   @override
   void initState() {
@@ -560,13 +600,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     );
   }
 
-  void _openAddFriendSheet() {
-    unawaited(
-      Navigator.of(
-        context,
-      ).push(FadeSlideRoute(page: const UserDiscoveryScreen())),
-    );
-  }
+  void _openAddFriendSheet() => _open(findFriends: true);
 
   void _openChat(_FriendSummary friend) {
     final token = _token;
@@ -576,23 +610,25 @@ class _FriendsScreenState extends State<FriendsScreen> {
       );
       return;
     }
-    unawaited(
-      Navigator.of(context).push(
-        FadeSlideRoute(
-          page: FriendChatScreen(
-            friendshipId: friend.id,
-            friendUserId: friend.friendUserId,
-            friendName: friend.name,
-            friendAvatarUrl: friend.avatarUrl,
-            authToken: token,
-            userName: _currentUserName,
-            companionId: widget.companionId,
-            companionName: widget.companionName,
-          ),
-        ),
-      ),
-    );
+    _open(buddyId: friend.id);
   }
+
+  /// [onClose] is set when the chat sits beside the list.
+  Widget _chatWith(_FriendSummary friend, {VoidCallback? onClose}) =>
+      FriendChatScreen(
+        key: ValueKey(friend.id),
+        friendshipId: friend.id,
+        friendUserId: friend.friendUserId,
+        friendName: friend.name,
+        friendAvatarUrl: friend.avatarUrl,
+        friendMoodLabel: friend.currentMoodLabel,
+        friendMoodAsset: friend.currentMoodAsset,
+        authToken: _token ?? '',
+        userName: _currentUserName,
+        companionId: widget.companionId,
+        companionName: widget.companionName,
+        onClose: onClose,
+      );
 
   Future<void> _openFriendProfile(_FriendSummary friend) async {
     final selectedPostId = await showUserProfilePopup(
@@ -600,6 +636,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
       userId: friend.friendUserId,
     );
     if (selectedPostId == null || !mounted) return;
+    if (LaptopScope.of(context)) {
+      LaptopNav.instance.openPost(selectedPostId);
+      return;
+    }
     unawaited(
       Navigator.of(context).push(
         FadeSlideRoute(
@@ -675,7 +715,13 @@ class _FriendsScreenState extends State<FriendsScreen> {
     );
 
     if (!mounted || action == null) return;
-    if (action == 'profile') {
+    await _doFriendAction(friend, action);
+  }
+
+  Future<void> _doFriendAction(_FriendSummary friend, String action) async {
+    if (action == 'unfriend') {
+      await _confirmUnfriend(friend);
+    } else if (action == 'profile') {
       await _openFriendProfile(friend);
     } else if (action == 'chat') {
       _openChat(friend);
@@ -696,6 +742,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (LaptopScope.of(context)) return _BuddiesLaptop(page: this);
     return Scaffold(
       backgroundColor: context.mdScaffold,
       body: Stack(

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,10 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import '../../demo/demo_config.dart';
 import '../../demo/demo_realtime.dart';
+import '../../laptop/drafts.dart';
+import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_split.dart';
+import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
 import '../../services/realtime_notifications.dart';
 import '../../theme/moodiary_colors.dart';
@@ -16,6 +21,8 @@ import '../../utils/transitions.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/user_profile_popup.dart';
 import '../forums/forums_screen.dart';
+
+part 'friend_chat_laptop.dart';
 
 const _kBaseUrl = kBackendBaseUrl;
 const _kPurple = Color(0xFFA076F9);
@@ -33,6 +40,11 @@ class FriendChatScreen extends StatefulWidget {
   final String userName;
   final int companionId;
   final String companionName;
+  final String? friendMoodLabel;
+  final String? friendMoodAsset;
+
+  /// Closes the chat when it sits beside the list instead of on its own page.
+  final VoidCallback? onClose;
 
   const FriendChatScreen({
     super.key,
@@ -44,6 +56,9 @@ class FriendChatScreen extends StatefulWidget {
     required this.userName,
     required this.companionId,
     required this.companionName,
+    this.friendMoodLabel,
+    this.friendMoodAsset,
+    this.onClose,
   });
 
   @override
@@ -53,7 +68,9 @@ class FriendChatScreen extends StatefulWidget {
 class _FriendChatScreenState extends State<FriendChatScreen>
     with WidgetsBindingObserver {
   final List<_FriendMessage> _messages = [];
-  final TextEditingController _input = TextEditingController();
+  late final DraftController _input = DraftController(
+    'buddy-${widget.friendshipId}',
+  );
   final ScrollController _scrollController = ScrollController();
   final Map<String, ImageProvider<Object>> _avatarImageCache = {};
   bool _loading = true;
@@ -65,6 +82,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
   io.Socket? _socket;
   StreamSubscription<DemoRoomEvent>? _demoRoomSub;
   bool _sending = false;
+  bool _atNewest = true;
   String? _highlightedMessageId;
   bool _isTyping = false;
   bool _friendTyping = false;
@@ -221,7 +239,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
               content: Text('${widget.friendName} is no longer connected.'),
             ),
           );
-          Navigator.of(context).pop();
+          final close = widget.onClose ?? Navigator.of(context).pop;
+          close();
         }
       },
       'friends:error': (data) {
@@ -379,7 +398,11 @@ class _FriendChatScreenState extends State<FriendChatScreen>
         'createdAt': created.createdAt.toIso8601String(),
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted) {
+        // The chat was closed meanwhile, so keep the text for next time.
+        Drafts.texts.putIfAbsent(_input.draftKey, () => text);
+        return;
+      }
       setState(() {
         _messages.removeWhere((m) => m.id == optimistic.id);
       });
@@ -483,156 +506,169 @@ class _FriendChatScreenState extends State<FriendChatScreen>
     final controller = TextEditingController();
     bool loading = false;
     List<_FriendMessage> results = [];
+    final laptop = LaptopScope.of(context);
+    Widget search(BuildContext ctx) {
+      return StatefulBuilder(
+        builder: (ctx, setModalState) {
+          Future<void> runSearch() async {
+            final q = controller.text.trim();
+            if (q.isEmpty) return;
+            setModalState(() => loading = true);
+            try {
+              final resp = await http.get(
+                Uri.parse(
+                  '$_kBaseUrl/api/friends/${widget.friendshipId}/messages/search?q=${Uri.encodeComponent(q)}',
+                ),
+                headers: {'Authorization': 'Bearer $_token'},
+              );
+              if (resp.statusCode == 200) {
+                final data = jsonDecode(resp.body) as Map<String, dynamic>;
+                final raw = (data['results'] as List<dynamic>?) ?? [];
+                results = raw
+                    .map(
+                      (j) => _FriendMessage.fromJson(
+                        j as Map<String, dynamic>,
+                        _userId,
+                      ),
+                    )
+                    .toList();
+              }
+            } catch (_) {
+              // ignore
+            } finally {
+              setModalState(() => loading = false);
+            }
+          }
+
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(ctx).viewInsets.bottom,
+            ),
+            child: GlassContainer(
+              blurSigma: context.mdGlassBlurMedium,
+              borderRadius: laptop
+                  ? BorderRadius.circular(24)
+                  : const BorderRadius.vertical(top: Radius.circular(24)),
+              backgroundColor: context.mdGlassSurfaceStrong,
+              borderColor: context.mdGlassBorder,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: controller,
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: (_) => runSearch(),
+                          style: TextStyle(color: context.mdPrimaryText),
+                          decoration: InputDecoration(
+                            hintText: 'Search messages',
+                            hintStyle: TextStyle(
+                              color: context.mdSecondaryText,
+                            ),
+                            filled: true,
+                            fillColor: context.mdInputFill,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide.none,
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        onPressed: runSearch,
+                        icon: const Icon(Icons.search),
+                        tooltip: 'Search',
+                        color: _kPurple,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (loading)
+                    const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: CircularProgressIndicator(),
+                    )
+                  else if (results.isEmpty)
+                    Text(
+                      'No matches yet.',
+                      style: TextStyle(color: context.mdSecondaryText),
+                    )
+                  else
+                    SizedBox(
+                      height: 260,
+                      child: ListView.builder(
+                        itemCount: results.length,
+                        itemBuilder: (_, index) {
+                          final message = results[index];
+                          return ListTile(
+                            title: Text(
+                              message.isUnsent
+                                  ? 'Message unsent'
+                                  : message.text,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(_formatTime(message.createdAt)),
+                            onTap: () {
+                              Navigator.of(ctx).pop();
+                              final indexInChat = _messages.indexWhere(
+                                (m) => m.id == message.id,
+                              );
+                              if (indexInChat != -1) {
+                                setState(() {
+                                  _highlightedMessageId = message.id;
+                                });
+                                final listIndex = _listIndexForMessageId(
+                                  message.id,
+                                );
+                                _scrollToIndex(listIndex);
+                                Future.delayed(const Duration(seconds: 3), () {
+                                  if (!mounted) return;
+                                  if (_highlightedMessageId == message.id) {
+                                    setState(() {
+                                      _highlightedMessageId = null;
+                                    });
+                                  }
+                                });
+                              }
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    }
+
+    if (laptop) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => Dialog(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: search(ctx),
+          ),
+        ),
+      );
+      return;
+    }
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            Future<void> runSearch() async {
-              final q = controller.text.trim();
-              if (q.isEmpty) return;
-              setModalState(() => loading = true);
-              try {
-                final resp = await http.get(
-                  Uri.parse(
-                    '$_kBaseUrl/api/friends/${widget.friendshipId}/messages/search?q=${Uri.encodeComponent(q)}',
-                  ),
-                  headers: {'Authorization': 'Bearer $_token'},
-                );
-                if (resp.statusCode == 200) {
-                  final data = jsonDecode(resp.body) as Map<String, dynamic>;
-                  final raw = (data['results'] as List<dynamic>?) ?? [];
-                  results = raw
-                      .map(
-                        (j) => _FriendMessage.fromJson(
-                          j as Map<String, dynamic>,
-                          _userId,
-                        ),
-                      )
-                      .toList();
-                }
-              } catch (_) {
-                // ignore
-              } finally {
-                setModalState(() => loading = false);
-              }
-            }
-
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.of(ctx).viewInsets.bottom,
-              ),
-              child: GlassContainer(
-                blurSigma: context.mdGlassBlurMedium,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(24),
-                ),
-                backgroundColor: context.mdGlassSurfaceStrong,
-                borderColor: context.mdGlassBorder,
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: controller,
-                            textInputAction: TextInputAction.search,
-                            onSubmitted: (_) => runSearch(),
-                            style: TextStyle(color: context.mdPrimaryText),
-                            decoration: InputDecoration(
-                              hintText: 'Search messages',
-                              hintStyle: TextStyle(
-                                color: context.mdSecondaryText,
-                              ),
-                              filled: true,
-                              fillColor: context.mdInputFill,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide.none,
-                              ),
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton(
-                          onPressed: runSearch,
-                          icon: const Icon(Icons.search),
-                          color: _kPurple,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    if (loading)
-                      const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: CircularProgressIndicator(),
-                      )
-                    else if (results.isEmpty)
-                      Text(
-                        'No matches yet.',
-                        style: TextStyle(color: context.mdSecondaryText),
-                      )
-                    else
-                      SizedBox(
-                        height: 260,
-                        child: ListView.builder(
-                          itemCount: results.length,
-                          itemBuilder: (_, index) {
-                            final message = results[index];
-                            return ListTile(
-                              title: Text(
-                                message.isUnsent
-                                    ? 'Message unsent'
-                                    : message.text,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: Text(_formatTime(message.createdAt)),
-                              onTap: () {
-                                Navigator.of(ctx).pop();
-                                final indexInChat = _messages.indexWhere(
-                                  (m) => m.id == message.id,
-                                );
-                                if (indexInChat != -1) {
-                                  setState(() {
-                                    _highlightedMessageId = message.id;
-                                  });
-                                  final listIndex = _listIndexForMessageId(
-                                    message.id,
-                                  );
-                                  _scrollToIndex(listIndex);
-                                  Future.delayed(
-                                    const Duration(seconds: 3),
-                                    () {
-                                      if (!mounted) return;
-                                      if (_highlightedMessageId == message.id) {
-                                        setState(() {
-                                          _highlightedMessageId = null;
-                                        });
-                                      }
-                                    },
-                                  );
-                                }
-                              },
-                            );
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
+      builder: search,
     );
   }
 
@@ -682,6 +718,19 @@ class _FriendChatScreenState extends State<FriendChatScreen>
         );
       },
     );
+  }
+
+  /// Keeps the newest message in view when the panel changes size, unless
+  /// someone has scrolled up to read.
+  bool _followNewest(Notification notification) {
+    if (notification is ScrollUpdateNotification) {
+      _atNewest = notification.metrics.extentAfter < 24;
+    } else if (notification is ScrollMetricsNotification &&
+        _atNewest &&
+        notification.metrics.extentAfter > 0) {
+      _scrollToBottom();
+    }
+    return false;
   }
 
   void _scrollToBottom() {
@@ -848,8 +897,55 @@ class _FriendChatScreenState extends State<FriendChatScreen>
     }
   }
 
+  Future<void> _onMenuAction(_ChatMenuAction action) async {
+    switch (action) {
+      case _ChatMenuAction.search:
+        await _openSearch();
+      case _ChatMenuAction.clearChat:
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Clear chat?'),
+            content: const Text('This clears the chat only for you.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('Clear'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed == true) await _clearChat();
+    }
+  }
+
+  Future<void> _openForumPost(String postId) async {
+    if (!mounted) return;
+    if (LaptopScope.of(context)) {
+      LaptopNav.instance.openPost(postId);
+      return;
+    }
+    unawaited(
+      Navigator.of(context).push(
+        FadeSlideRoute(
+          page: ForumsScreen(
+            userName: _userName,
+            companionId: _companionId,
+            companionName: _companionName,
+            initialPostId: postId,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.onClose != null) return _ChatLaptop(chat: this);
     final friendAvatarImage = _cachedAvatarImage(widget.friendAvatarUrl);
     final chatItems = _buildChatItems();
     return Scaffold(
@@ -861,52 +957,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
               friendUserId: widget.friendUserId,
               name: widget.friendName,
               friendAvatarImage: friendAvatarImage,
-              onMenuAction: (action) async {
-                switch (action) {
-                  case _ChatMenuAction.search:
-                    await _openSearch();
-                    break;
-                  case _ChatMenuAction.clearChat:
-                    final confirmed = await showDialog<bool>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: const Text('Clear chat?'),
-                        content: const Text(
-                          'This clears the chat only for you.',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.of(ctx).pop(false),
-                            child: const Text('Cancel'),
-                          ),
-                          ElevatedButton(
-                            onPressed: () => Navigator.of(ctx).pop(true),
-                            child: const Text('Clear'),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (confirmed == true) {
-                      await _clearChat();
-                    }
-                    break;
-                }
-              },
-              onOpenForumPost: (postId) async {
-                if (!context.mounted) return;
-                unawaited(
-                  Navigator.of(context).push(
-                    FadeSlideRoute(
-                      page: ForumsScreen(
-                        userName: _userName,
-                        companionId: _companionId,
-                        companionName: _companionName,
-                        initialPostId: postId,
-                      ),
-                    ),
-                  ),
-                );
-              },
+              onMenuAction: _onMenuAction,
+              onOpenForumPost: _openForumPost,
             ),
             Expanded(
               child: GlassContainer(

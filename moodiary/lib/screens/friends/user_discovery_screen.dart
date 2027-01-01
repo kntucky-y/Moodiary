@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_split.dart';
 import '../../services/auth_service.dart';
 import '../../services/session_store.dart';
 import '../../utils/avatar_utils.dart';
@@ -11,7 +13,11 @@ import '../../widgets/user_profile_popup.dart';
 import '../forums/forums_screen.dart';
 
 class UserDiscoveryScreen extends StatefulWidget {
-  const UserDiscoveryScreen({super.key});
+  const UserDiscoveryScreen({super.key, this.onClose, this.onRequested});
+
+  /// Closes it when it sits beside the list of buddies.
+  final VoidCallback? onClose;
+  final VoidCallback? onRequested;
 
   @override
   State<UserDiscoveryScreen> createState() => _UserDiscoveryScreenState();
@@ -133,6 +139,7 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
         authToken: _authToken,
         userId: userId,
       );
+      widget.onRequested?.call();
       if (!mounted) return;
       setState(() {
         _suggested.removeWhere((user) => user['id']?.toString() == userId);
@@ -159,13 +166,39 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
   @override
   Widget build(BuildContext context) {
     final displayList = _hasSearched ? _results : _suggested;
+    final onClose = widget.onClose;
+    final laptop = onClose != null;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Find Friends'), centerTitle: true),
+      backgroundColor: laptop ? Colors.transparent : null,
+      appBar: laptop
+          ? null
+          : AppBar(title: const Text('Find Friends'), centerTitle: true),
       body: Column(
         children: [
+          if (laptop)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(32, 24, 32, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Find friends',
+                      style: laptopStrong(context).copyWith(fontSize: 18),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: onClose,
+                    tooltip: 'Close',
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+            ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            padding: laptop
+                ? const EdgeInsets.fromLTRB(32, 16, 32, 16)
+                : const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: TextField(
               controller: _searchController,
               textInputAction: TextInputAction.search,
@@ -193,13 +226,16 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
                           _loadSuggested();
                         },
                         icon: const Icon(Icons.clear),
+                        tooltip: 'Clear search',
                       ),
               ),
               onSubmitted: _search,
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+            padding: laptop
+                ? const EdgeInsets.symmetric(horizontal: 32)
+                : const EdgeInsets.fromLTRB(16, 4, 16, 6),
             child: Row(
               children: [
                 Text(
@@ -219,7 +255,9 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
                 : displayList.isEmpty
                 ? const Center(child: Text('No suggestions yet.'))
                 : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    padding: laptop
+                        ? const EdgeInsets.fromLTRB(32, 16, 32, 24)
+                        : const EdgeInsets.fromLTRB(16, 8, 16, 24),
                     itemCount: displayList.length,
                     separatorBuilder: (context, index) =>
                         const SizedBox(height: 12),
@@ -260,6 +298,10 @@ class _UserDiscoveryScreenState extends State<UserDiscoveryScreen> {
                                       );
                                   if (!context.mounted ||
                                       selectedPostId == null) {
+                                    return;
+                                  }
+                                  if (LaptopScope.of(context)) {
+                                    LaptopNav.instance.openPost(selectedPostId);
                                     return;
                                   }
                                   unawaited(
