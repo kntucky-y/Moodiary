@@ -249,8 +249,9 @@ class _LinedPage extends StatelessWidget {
                 spacing: 4,
                 children: [
                   for (final tag in _kTags)
-                    _FaceChoice(
-                      tag: tag,
+                    FaceChoice(
+                      asset: _kTagAssets[tag]!,
+                      label: tag[0].toUpperCase() + tag.substring(1),
                       selected: tag == open.tag,
                       onTap: () => page._chooseTag(tag),
                     ),
@@ -279,48 +280,6 @@ class _LinedPage extends StatelessWidget {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _FaceChoice extends StatelessWidget {
-  const _FaceChoice({
-    required this.tag,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String tag;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final corners = BorderRadius.circular(context.mdRadiusSm);
-    return Tooltip(
-      message: tag[0].toUpperCase() + tag.substring(1),
-      child: Semantics(
-        button: true,
-        selected: selected,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: corners,
-          focusColor: Colors.transparent,
-          child: FocusRing(
-            child: Ink(
-              decoration: BoxDecoration(
-                color: selected ? context.mdSoftSurface : null,
-                borderRadius: corners,
-                border: Border.all(
-                  color: selected ? context.mdMutedText : Colors.transparent,
-                ),
-              ),
-              padding: const EdgeInsets.all(4),
-              child: Drawing(asset: _kTagAssets[tag]!, size: 36),
-            ),
-          ),
-        ),
       ),
     );
   }

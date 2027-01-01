@@ -512,27 +512,7 @@ class _JournalScreenState extends State<JournalScreen>
   /// Asks what to do with unsaved changes. False means stay on the page.
   Future<bool> _leavePage() async {
     if (!Drafts.unsavedJournal) return true;
-    final save = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Save this page?'),
-        content: const Text('It has changes that are not saved yet.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Stay'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Discard'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
+    final save = await askToSave(context, 'Save this page?');
     if (save == null || !mounted) return false;
     return !save || await _saveOpenPage();
   }

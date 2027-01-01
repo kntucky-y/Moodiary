@@ -372,3 +372,74 @@ class LaptopComposer extends StatelessWidget {
     ),
   );
 }
+
+/// A mood face to choose. [label] is its tooltip.
+class FaceChoice extends StatelessWidget {
+  const FaceChoice({
+    super.key,
+    required this.asset,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.size = 36,
+  });
+
+  final String asset;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final corners = BorderRadius.circular(context.mdRadiusSm);
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: corners,
+          focusColor: Colors.transparent,
+          child: FocusRing(
+            child: Ink(
+              decoration: BoxDecoration(
+                color: selected ? context.mdSoftSurface : null,
+                borderRadius: corners,
+                border: Border.all(
+                  color: selected ? context.mdMutedText : Colors.transparent,
+                ),
+              ),
+              padding: const EdgeInsets.all(4),
+              child: Drawing(asset: asset, size: size),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Asks about unsaved changes: true saves, false discards, null stays.
+Future<bool?> askToSave(BuildContext context, String title) => showDialog<bool>(
+  context: context,
+  builder: (context) => AlertDialog(
+    title: Text(title),
+    content: const Text('It has changes that are not saved yet.'),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Stay'),
+      ),
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(false),
+        child: const Text('Discard'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.of(context).pop(true),
+        child: const Text('Save'),
+      ),
+    ],
+  ),
+);
