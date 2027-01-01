@@ -10,8 +10,10 @@ import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
 import '../../services/session_store.dart';
 import '../../theme/moodiary_colors.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../utils/transitions.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/loading_shapes.dart';
 import '../app_shell.dart';
 import '../companion/companion_screen.dart';
 
@@ -129,9 +131,7 @@ class _MbtiTestScreenState extends State<MbtiTestScreen> {
       final userId = await SessionStore.instance.readUserId() ?? '';
       final token = await SessionStore.instance.readToken() ?? '';
       if (userId.isEmpty || token.isEmpty) {
-        throw AuthException(
-          'You need to sign in again before taking the MBTI test.',
-        );
+        throw AuthException('Log in again to take the test.');
       }
 
       final payload = await AuthService.instance.submitMbtiTest(
@@ -165,7 +165,10 @@ class _MbtiTestScreenState extends State<MbtiTestScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = plainReason(
+          e,
+          'Could not send your answers. Please try again.',
+        );
         _matching = false;
       });
     } finally {
@@ -187,9 +190,7 @@ class _MbtiTestScreenState extends State<MbtiTestScreen> {
       final userId = await SessionStore.instance.readUserId() ?? '';
       final token = await SessionStore.instance.readToken() ?? '';
       if (userId.isEmpty || token.isEmpty) {
-        throw AuthException(
-          'You need to sign in again before setting your MBTI type.',
-        );
+        throw AuthException('Log in again to set your type.');
       }
 
       await AuthService.instance.updateUserProfile(
@@ -214,7 +215,7 @@ class _MbtiTestScreenState extends State<MbtiTestScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = plainReason(e, 'Could not save your type. Please try again.');
       });
     } finally {
       if (mounted) {
@@ -550,29 +551,10 @@ class _MbtiTestScreenState extends State<MbtiTestScreen> {
     );
   }
 
-  Widget _buildMatching(BuildContext context) {
-    return Scaffold(
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: LaptopCard(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const CircularProgressIndicator(),
-                const SizedBox(height: 16),
-                Text(
-                  'Finding companions that suit you...',
-                  textAlign: TextAlign.center,
-                  style: laptopMuted(context),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _buildMatching(BuildContext context) => const LaptopPage(
+    title: 'Finding companions that suit you',
+    children: [LoadingShapes(rows: 3)],
+  );
 
   Widget _buildResult(BuildContext context) {
     final type = '${_result!['type'] ?? 'Unknown'}';
