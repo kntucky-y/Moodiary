@@ -105,12 +105,14 @@ class _FriendsScreenState extends State<FriendsScreen>
       _openBuddyId = buddyId;
       _findingFriends = findFriends;
     });
+    LaptopNav.instance.openBuddyId = buddyId;
     syncDetail();
   }
 
   @override
   void initState() {
     super.initState();
+    LaptopNav.instance.openBuddyId = null;
     _currentUserName = widget.userName;
     _notificationSub = RealtimeNotifications.instance.stream.listen(
       _handleNotification,

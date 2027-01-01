@@ -13,6 +13,7 @@ import 'package:moodiary/laptop/laptop_nav.dart';
 import 'package:moodiary/screens/app_shell.dart';
 import 'package:moodiary/services/realtime_notifications.dart';
 import 'package:moodiary/services/theme_controller.dart';
+import 'package:moodiary/utils/in_app_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 String dayKey(int daysAgo) {
@@ -256,10 +257,13 @@ Future<void> pumpApp(
   await ThemeController.instance.setMode(
     brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light,
   );
+  final navigatorKey = GlobalKey<NavigatorState>();
+  InAppNotifications.instance.configure(navigatorKey);
   await tester.pumpWidget(
     ValueListenableBuilder<ThemeMode>(
       valueListenable: ThemeController.instance.listenable,
       builder: (context, mode, _) => MaterialApp(
+        navigatorKey: navigatorKey,
         navigatorObservers: [LaptopNav.instance],
         themeMode: mode,
         darkTheme: ThemeData(brightness: Brightness.dark),

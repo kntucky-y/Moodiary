@@ -5,6 +5,7 @@ import 'package:moodiary/laptop/drafts.dart';
 import 'package:moodiary/laptop/laptop_nav.dart';
 import 'package:moodiary/screens/app_shell.dart';
 import 'package:moodiary/screens/friends/friend_chat_screen.dart';
+import 'package:moodiary/utils/in_app_notifications.dart';
 
 import 'support.dart';
 
@@ -116,6 +117,38 @@ void main() {
     await _press(tester, 'Send');
     expect(_text(tester, hint), isEmpty);
     expect(Drafts.texts, isEmpty);
+  });
+
+  testLaptop('a message notice leaves the page usable', (tester) async {
+    await pumpApp(tester, size: const Size(1440, 900));
+    LaptopNav.instance.open(MoodiaryTab.journal);
+    await settle(tester);
+    InAppNotifications.instance.show(title: 'Priya wrote', message: 'Hi');
+    await settle(tester);
+    final notice = tester.getRect(find.text('Priya wrote'));
+    expect(notice.left, greaterThan(1000));
+    await tester.tap(find.byTooltip('New entry'));
+    await settle(tester);
+    expect(find.text('Write about your day'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
+  });
+
+  testLaptop('only the chat on screen counts as being read', (tester) async {
+    final nav = LaptopNav.instance..openBuddyId = 'Priya';
+    await pumpApp(tester, size: const Size(1440, 900));
+    nav.open(MoodiaryTab.buddies);
+    await settle(tester);
+    expect(nav.isReading('Priya'), isFalse);
+    await _tap(tester, 'Priya Nair');
+    expect(nav.isReading('Priya'), isTrue);
+    expect(nav.isReading('Jordan'), isFalse);
+    nav.open(MoodiaryTab.journal);
+    await settle(tester);
+    expect(nav.isReading('Priya'), isFalse);
+    nav.open(MoodiaryTab.buddies);
+    await resize(tester, const Size(800, 900));
+    expect(nav.isReading('Priya'), isFalse);
   });
 
   testLaptop('resizing keeps one live chat and its text', (tester) async {

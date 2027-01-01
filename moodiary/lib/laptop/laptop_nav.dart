@@ -64,6 +64,20 @@ class LaptopNav extends NavigatorObserver with ChangeNotifier {
   /// A forum post another section asked for. Forums opens it and clears this.
   final ValueNotifier<String?> postToOpen = ValueNotifier<String?>(null);
 
+  /// The buddy whose chat is open beside the list.
+  String? openBuddyId;
+
+  /// Whether that buddy's chat is on a laptop screen right now.
+  bool isReading(Object? friendshipId) {
+    final shell = _shell;
+    return shell != null &&
+        friendshipId != null &&
+        friendshipId == openBuddyId &&
+        shell.tab == MoodiaryTab.buddies &&
+        openPage == null &&
+        LaptopScope.of(shell.context);
+  }
+
   final List<Route<dynamic>> _routes = [];
   MoodiaryShellState? _shell;
 
@@ -79,6 +93,7 @@ class LaptopNav extends NavigatorObserver with ChangeNotifier {
     _shell = null;
     buddyRequests.value = 0;
     postToOpen.value = null;
+    openBuddyId = null;
     Drafts.clear();
     _changed();
   }
