@@ -92,9 +92,17 @@ class _ChatLaptop extends StatelessWidget {
                 )
               : chat._messages.isEmpty && !chat._friendTyping
               ? Center(
-                  child: Text(
-                    'Say hi to ${friend.friendName}',
-                    style: laptopMuted(context),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
+                    child: chat._failed
+                        ? LoadFailed(
+                            what: 'this chat',
+                            onRetry: chat._retryHistory,
+                          )
+                        : PageNote(
+                            asset: 'assets/tongue.png',
+                            text: 'Say hi to ${friend.friendName}',
+                          ),
                   ),
                 )
               : LayoutBuilder(

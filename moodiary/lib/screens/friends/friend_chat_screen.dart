@@ -21,6 +21,7 @@ import '../../utils/transitions.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/loading_shapes.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/page_note.dart';
 import '../../widgets/phone_header.dart';
 import '../../widgets/user_profile_popup.dart';
 import '../forums/forums_screen.dart';
@@ -81,6 +82,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
   final ScrollController _scrollController = ScrollController();
   final Map<String, ImageProvider<Object>> _avatarImageCache = {};
   bool _loading = true;
+  bool _failed = false;
   String? _token;
   String? _userId;
   String _userName = '';
@@ -159,14 +161,25 @@ class _FriendChatScreenState extends State<FriendChatScreen>
               ),
             );
           _loading = false;
+          _failed = false;
         });
         _scrollToBottom();
       } else {
-        setState(() => _loading = false);
+        _loadFailed();
       }
     } catch (_) {
-      setState(() => _loading = false);
+      if (mounted) _loadFailed();
     }
+  }
+
+  void _loadFailed() => setState(() {
+    _loading = false;
+    _failed = true;
+  });
+
+  void _retryHistory() {
+    setState(() => _loading = true);
+    _loadHistory();
   }
 
   void _connectSocket() {
@@ -504,6 +517,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
     if (_token == null) return;
     final controller = TextEditingController();
     bool loading = false;
+    String? note;
     List<_FriendMessage> results = [];
     final laptop = LaptopScope.of(context);
     Widget search(BuildContext ctx) {
@@ -512,7 +526,10 @@ class _FriendChatScreenState extends State<FriendChatScreen>
           Future<void> runSearch() async {
             final q = controller.text.trim();
             if (q.isEmpty) return;
-            setModalState(() => loading = true);
+            setModalState(() {
+              loading = true;
+              note = null;
+            });
             try {
               final resp = await http.get(
                 Uri.parse(
@@ -531,11 +548,14 @@ class _FriendChatScreenState extends State<FriendChatScreen>
                       ),
                     )
                     .toList();
+                note = 'No messages with "$q".';
+              } else {
+                note = 'Could not search. Please try again.';
               }
             } catch (_) {
-              // ignore
+              note = 'Could not search. Check your connection.';
             } finally {
-              setModalState(() => loading = false);
+              if (ctx.mounted) setModalState(() => loading = false);
             }
           }
 
@@ -574,7 +594,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
                     const LoadingShapes(rows: 2)
                   else if (results.isEmpty)
                     Text(
-                      'No matches yet.',
+                      note ?? 'Search for a word from this chat.',
                       style: TextStyle(color: context.mdMutedText),
                     )
                   else
