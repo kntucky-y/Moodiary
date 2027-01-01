@@ -7,7 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../laptop/drafts.dart';
 import '../../laptop/laptop_frame.dart';
+import '../../laptop/laptop_nav.dart';
+import '../../laptop/laptop_page.dart';
+import '../../laptop/laptop_split.dart';
+import '../../laptop/laptop_widgets.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
@@ -19,11 +24,14 @@ import '../../utils/transitions.dart';
 import '../../utils/user_cache.dart';
 import '../../widgets/app_sidebar.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/motion.dart';
 import '../app_shell.dart';
 import '../companion/companion_screen.dart';
 import '../journal/journal_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../settings/settings_screen.dart';
+
+part 'calendar_laptop.dart';
 
 const _kPurple = Color(0xFFA076F9);
 const _kSubtle = Color(0xFF8A8A8D);
@@ -76,6 +84,10 @@ const _allActivities = [
   _Activity('Sad', -2, 'Challenges'),
 ];
 
+Iterable<_Activity> _allActivitiesMatching(String text) => _allActivities.where(
+  (a) => a.name.toLowerCase().contains(text.toLowerCase()),
+);
+
 const _commonActivityNames = [
   'Exercise',
   'Social',
@@ -92,6 +104,29 @@ final _activityScoreMap = Map.fromEntries(
 // Points earned per mood level selection (index = moodLevel - 1)
 // Terrible=5, Bad=10, Okay=20, Good=35, Excellent=50
 const _moodLevelPoints = [5, 10, 20, 35, 50];
+
+const _moodLabels = ['Terrible', 'Bad', 'Okay', 'Good', 'Excellent'];
+const _moodAssets = [
+  'assets/terrible.png',
+  'assets/bad.png',
+  'assets/okay.png',
+  'assets/good.png',
+  'assets/excellent.png',
+];
+
+int _scoreOf(MoodDraft draft) =>
+    (draft.level > 0 ? _moodLevelPoints[draft.level - 1] : 0) +
+    draft.activities.fold<int>(
+      0,
+      (sum, a) => sum + (_activityScoreMap[a] ?? 0),
+    );
+
+Color _scoreBarColor(int score) {
+  if (score >= 50) return const Color(0xFF4ADE80);
+  if (score >= 30) return const Color(0xFFA3E635);
+  if (score >= 15) return const Color(0xFFFBBF24);
+  return const Color(0xFFF87171);
+}
 
 // ΓöÇΓöÇΓöÇ MoodLog model ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
 class _MoodLog {
@@ -148,7 +183,7 @@ const _monthNames = [
 ];
 
 // ΓöÇΓöÇΓöÇ CalendarScreen ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
-class CalendarScreen extends StatefulWidget {
+class CalendarScreen extends StatefulWidget implements LaptopWidePage {
   final String userName;
   final int companionId;
   final String companionName;
@@ -166,11 +201,19 @@ class CalendarScreen extends StatefulWidget {
 }
 
 class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
-  DateTime _displayMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  // Comes back to the month of a day that is still open.
+  DateTime _displayMonth = DateUtils.addMonthsToMonthDate(
+    Drafts.mood?.day ?? DateTime.now(),
+    0,
+  );
   final Map<String, _MoodLog> _logs = {};
   bool _loading = true;
   bool _sidebarOpen = false;
   String? _token;
+  bool _saving = false;
+
+  /// The phone's sheet with the open day.
+  ModalRoute<void>? _sheet;
 
   @override
   void initState() {
@@ -185,6 +228,11 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
     if (route is PageRoute) {
       routeObserver.subscribe(this, route);
     }
+    LaptopScope.of(context);
+    Visibility.of(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncSheet();
+    });
   }
 
   @override
@@ -224,6 +272,7 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
           final log = _MoodLog.fromJson(d as Map<String, dynamic>);
           _logs[log.dateKey] = log;
         }
+        _refreshDraft();
         _loading = false;
       });
     } catch (_) {}
@@ -249,6 +298,7 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
             final log = _MoodLog.fromJson(d as Map<String, dynamic>);
             _logs[log.dateKey] = log;
           }
+          _refreshDraft();
           _loading = false;
         });
       }
@@ -304,7 +354,8 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
     );
   }
 
-  Future<void> _saveLog(
+  /// Answers false when the server did not take it.
+  Future<bool> _saveLog(
     String dateKey,
     int moodLevel,
     List<String> activities,
@@ -327,7 +378,7 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
     });
     final prefs = await SharedPreferences.getInstance();
     await _writeCache(prefs);
-    if (_token == null) return;
+    if (_token == null) return true;
     try {
       final resp = await http.post(
         Uri.parse('$_kBaseUrl/api/moods'),
@@ -357,7 +408,10 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
         });
         await _writeCache(prefs);
       }
-    } catch (_) {}
+      return resp.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Persists the current _logs map to SharedPreferences.
@@ -381,19 +435,106 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
     );
   }
 
-  void _openLogModal(DateTime day) {
-    final key = _toDateKey(day);
-    showModalBottomSheet(
+  MoodDraft _draftFor(DateTime day) {
+    final log = _logs[_toDateKey(day)];
+    return MoodDraft(
+      day,
+      level: log?.moodLevel ?? 0,
+      activities: log?.activities ?? const [],
+    );
+  }
+
+  /// Shows what was just loaded, unless the open day is being changed.
+  void _refreshDraft() {
+    final open = Drafts.mood;
+    if (open == null || open.unsaved || _sheet != null) return;
+    Drafts.mood = _draftFor(open.day);
+  }
+
+  void _openLogModal(MoodDraft draft) {
+    Drafts.mood = draft;
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: context.mdOverlayBarrier,
-      builder: (_) => _LogModal(
-        day: day,
-        existing: _logs[key],
-        onSave: (moodLevel, activities) => _saveLog(key, moodLevel, activities),
+      builder: (sheetContext) {
+        _sheet = ModalRoute.of(sheetContext);
+        return _LogModal(
+          draft: draft,
+          onSave: (moodLevel, activities) =>
+              _saveLog(_toDateKey(draft.day), moodLevel, activities),
+        );
+      },
+    ).whenComplete(() {
+      // Null when a resize moved the day beside the month.
+      if (_sheet == null) return;
+      _sheet = null;
+      Drafts.mood = null;
+    });
+  }
+
+  /// Moves an open day between the phone's sheet and the laptop's panel.
+  void _syncSheet() {
+    final sheet = _sheet;
+    if (LaptopScope.of(context)) {
+      if (sheet == null) return;
+      _sheet = null;
+      if (sheet.isActive) Navigator.of(context).removeRoute(sheet);
+      return;
+    }
+    final draft = Drafts.mood;
+    if (sheet != null || draft == null || !draft.unsaved) return;
+    if (Visibility.of(context)) _openLogModal(draft);
+  }
+
+  Future<void> _chooseDay(DateTime day) async {
+    if (DateUtils.isSameDay(day, Drafts.mood?.day)) return;
+    if (Drafts.unsavedMood) {
+      final save = await askToSave(context, 'Save this mood?');
+      if (save == null || !mounted) return;
+      if (save && !await _saveDraft()) return;
+      if (!mounted) return;
+    }
+    setState(() => Drafts.mood = _draftFor(day));
+  }
+
+  void _changeDraft(VoidCallback change) => setState(change);
+
+  void _showMonth(DateTime month) => setState(() => _displayMonth = month);
+
+  Future<bool> _saveDraft() async {
+    final draft = Drafts.mood;
+    if (draft == null || _saving) return false;
+    final messenger = ScaffoldMessenger.of(context);
+    if (draft.level == 0) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Choose a mood first.')),
+      );
+      return false;
+    }
+    final key = _toDateKey(draft.day);
+    final before = _logs[key];
+    final sent = draft.chosen;
+    setState(() => _saving = true);
+    final saved = await _saveLog(key, sent.$1, sent.$2.toList());
+    _saving = false;
+    if (saved) {
+      draft.markSaved(sent);
+    } else {
+      before == null ? _logs.remove(key) : _logs[key] = before;
+      await _writeCache(await SharedPreferences.getInstance());
+    }
+    if (!mounted) return saved;
+    setState(() {});
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          saved ? 'Mood saved.' : 'Could not save your mood. Please try again.',
+        ),
       ),
     );
+    return saved;
   }
 
   List<_MoodLog> get _trendLogs {
@@ -413,6 +554,7 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
 
   @override
   Widget build(BuildContext context) {
+    if (LaptopScope.of(context)) return _CalendarLaptop(page: this);
     return Scaffold(
       backgroundColor: context.mdScaffold,
       body: Stack(
@@ -645,7 +787,7 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
             final isFuture = date.isAfter(today);
 
             return GestureDetector(
-              onTap: isFuture ? null : () => _openLogModal(date),
+              onTap: isFuture ? null : () => _openLogModal(_draftFor(date)),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -712,10 +854,11 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
     );
   }
 
-  // ΓöÇΓöÇ Trend Chart ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
-  Widget _buildTrendChart() {
-    final primaryText = context.mdPrimaryText;
-    final trendLogs = _trendLogs;
+  LineChartData _trendData(
+    List<_MoodLog> trendLogs,
+    Color labels,
+    double lineEvery,
+  ) {
     final maxScore = trendLogs.isEmpty
         ? 50
         : trendLogs.fold<int>(
@@ -730,6 +873,80 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
           );
     final chartMaxY = math.max(60, maxScore + 10).toDouble();
     final chartMinY = math.min(0, minScore - 10).toDouble();
+    return LineChartData(
+      gridData: FlGridData(
+        show: true,
+        drawVerticalLine: false,
+        horizontalInterval: lineEvery,
+        getDrawingHorizontalLine: (_) =>
+            FlLine(color: context.mdInputBorder, strokeWidth: 1),
+      ),
+      titlesData: FlTitlesData(
+        leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+        rightTitles: const AxisTitles(
+          sideTitles: SideTitles(showTitles: false),
+        ),
+        topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+        bottomTitles: AxisTitles(
+          sideTitles: SideTitles(
+            showTitles: true,
+            reservedSize: 28,
+            interval: 1,
+            getTitlesWidget: (value, _) {
+              final i = value.toInt();
+              if (i < 0 || i >= trendLogs.length) {
+                return const SizedBox();
+              }
+              // Only label every few points to avoid crowding
+              final total = trendLogs.length;
+              if (total > 10 &&
+                  i != 0 &&
+                  i != total - 1 &&
+                  i % ((total / 4).ceil()) != 0) {
+                return const SizedBox();
+              }
+              final parts = trendLogs[i].dateKey.split('-');
+              return Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '${parts[1]}/${parts[2]}',
+                  style: TextStyle(fontSize: 9, color: labels),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+      borderData: FlBorderData(show: false),
+      minY: chartMinY,
+      maxY: chartMaxY,
+      lineBarsData: [
+        LineChartBarData(
+          spots: trendLogs
+              .asMap()
+              .entries
+              .map((e) => FlSpot(e.key.toDouble(), e.value.score.toDouble()))
+              .toList(),
+          isCurved: true,
+          color: _kPurple,
+          barWidth: 3,
+          dotData: FlDotData(
+            getDotPainter: (_, _, _, _) =>
+                FlDotCirclePainter(radius: 4, color: _kPurple, strokeWidth: 0),
+          ),
+          belowBarData: BarAreaData(
+            show: true,
+            color: _kPurple.withValues(alpha: 0.08),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ΓöÇΓöÇ Trend Chart ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+  Widget _buildTrendChart() {
+    final primaryText = context.mdPrimaryText;
+    final trendLogs = _trendLogs;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -761,93 +978,7 @@ class _CalendarScreenState extends State<CalendarScreen> with RouteAware {
                 )
               : SizedBox(
                   height: 160,
-                  child: LineChart(
-                    LineChartData(
-                      gridData: FlGridData(
-                        show: true,
-                        drawVerticalLine: false,
-                        horizontalInterval: 3,
-                        getDrawingHorizontalLine: (_) => FlLine(
-                          color: context.mdInputBorder,
-                          strokeWidth: 1,
-                        ),
-                      ),
-                      titlesData: FlTitlesData(
-                        leftTitles: const AxisTitles(
-                          sideTitles: SideTitles(showTitles: false),
-                        ),
-                        rightTitles: const AxisTitles(
-                          sideTitles: SideTitles(showTitles: false),
-                        ),
-                        topTitles: const AxisTitles(
-                          sideTitles: SideTitles(showTitles: false),
-                        ),
-                        bottomTitles: AxisTitles(
-                          sideTitles: SideTitles(
-                            showTitles: true,
-                            reservedSize: 28,
-                            interval: 1,
-                            getTitlesWidget: (value, _) {
-                              final i = value.toInt();
-                              if (i < 0 || i >= trendLogs.length) {
-                                return const SizedBox();
-                              }
-                              // Only label every few points to avoid crowding
-                              final total = trendLogs.length;
-                              if (total > 10 &&
-                                  i != 0 &&
-                                  i != total - 1 &&
-                                  i % ((total / 4).ceil()) != 0) {
-                                return const SizedBox();
-                              }
-                              final parts = trendLogs[i].dateKey.split('-');
-                              return Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Text(
-                                  '${parts[1]}/${parts[2]}',
-                                  style: const TextStyle(
-                                    fontSize: 9,
-                                    color: _kSubtle,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                      borderData: FlBorderData(show: false),
-                      minY: chartMinY,
-                      maxY: chartMaxY,
-                      lineBarsData: [
-                        LineChartBarData(
-                          spots: trendLogs
-                              .asMap()
-                              .entries
-                              .map(
-                                (e) => FlSpot(
-                                  e.key.toDouble(),
-                                  e.value.score.toDouble(),
-                                ),
-                              )
-                              .toList(),
-                          isCurved: true,
-                          color: _kPurple,
-                          barWidth: 3,
-                          dotData: FlDotData(
-                            getDotPainter: (_, _, _, _) => FlDotCirclePainter(
-                              radius: 4,
-                              color: _kPurple,
-                              strokeWidth: 0,
-                            ),
-                          ),
-                          belowBarData: BarAreaData(
-                            show: true,
-                            color: _kPurple.withValues(alpha: 0.08),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  child: LineChart(_trendData(trendLogs, _kSubtle, 3)),
                 ),
         ),
       ],
@@ -880,37 +1011,20 @@ class _LegendDot extends StatelessWidget {
 
 // ΓöÇΓöÇΓöÇ Log Modal ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
 class _LogModal extends StatefulWidget {
-  final DateTime day;
-  final _MoodLog? existing;
+  final MoodDraft draft;
   final Function(int moodLevel, List<String> activities) onSave;
-  const _LogModal({required this.day, this.existing, required this.onSave});
+  const _LogModal({required this.draft, required this.onSave});
 
   @override
   State<_LogModal> createState() => _LogModalState();
 }
 
 class _LogModalState extends State<_LogModal> {
-  int _moodLevel = 0;
-  late Set<String> _selectedActivities;
+  int get _moodLevel => widget.draft.level;
+  Set<String> get _selectedActivities => widget.draft.activities;
   bool _showAll = false;
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
-
-  static const _moodLabels = ['Terrible', 'Bad', 'Okay', 'Good', 'Excellent'];
-  static const _moodAssets = [
-    'assets/terrible.png',
-    'assets/bad.png',
-    'assets/okay.png',
-    'assets/good.png',
-    'assets/excellent.png',
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    _moodLevel = widget.existing?.moodLevel ?? 0;
-    _selectedActivities = Set.from(widget.existing?.activities ?? []);
-  }
 
   @override
   void dispose() {
@@ -918,19 +1032,7 @@ class _LogModalState extends State<_LogModal> {
     super.dispose();
   }
 
-  int get _score =>
-      (_moodLevel > 0 ? _moodLevelPoints[_moodLevel - 1] : 0) +
-      _selectedActivities.fold<int>(
-        0,
-        (sum, a) => sum + (_activityScoreMap[a] ?? 0),
-      );
-
-  Color get _scoreBarColor {
-    if (_score >= 50) return const Color(0xFF4ADE80);
-    if (_score >= 30) return const Color(0xFFA3E635);
-    if (_score >= 15) return const Color(0xFFFBBF24);
-    return const Color(0xFFF87171);
-  }
+  int get _score => _scoreOf(widget.draft);
 
   @override
   Widget build(BuildContext context) {
@@ -963,7 +1065,8 @@ class _LogModalState extends State<_LogModal> {
   Widget _buildMainView() {
     final primaryText = context.mdPrimaryText;
     final secondaryText = context.mdSecondaryText;
-    final monthName = _monthNames[widget.day.month - 1];
+    final day = widget.draft.day;
+    final monthName = _monthNames[day.month - 1];
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
       child: Column(
@@ -971,7 +1074,7 @@ class _LogModalState extends State<_LogModal> {
         children: [
           Center(
             child: Text(
-              'Log for $monthName ${widget.day.day}',
+              'Log for $monthName ${day.day}',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -996,7 +1099,7 @@ class _LogModalState extends State<_LogModal> {
               final selected = _moodLevel == i + 1;
               return TapScale(
                 scale: 0.9,
-                onTap: () => setState(() => _moodLevel = i + 1),
+                onTap: () => setState(() => widget.draft.level = i + 1),
                 child: AnimatedScale(
                   scale: selected ? 1.15 : 1.0,
                   duration: DataSaverMode.gateDuration(
@@ -1110,7 +1213,7 @@ class _LogModalState extends State<_LogModal> {
               value: (_score / 60).clamp(0.0, 1.0),
               minHeight: 12,
               backgroundColor: context.mdSecondarySurface,
-              valueColor: AlwaysStoppedAnimation<Color>(_scoreBarColor),
+              valueColor: AlwaysStoppedAnimation<Color>(_scoreBarColor(_score)),
             ),
           ),
           const SizedBox(height: 28),
@@ -1167,10 +1270,8 @@ class _LogModalState extends State<_LogModal> {
   Widget _buildAllView() {
     final primaryText = context.mdPrimaryText;
     final Map<String, List<_Activity>> categories = {};
-    for (final a in _allActivities) {
-      if (a.name.toLowerCase().contains(_searchQuery.toLowerCase())) {
-        categories.putIfAbsent(a.category, () => []).add(a);
-      }
+    for (final a in _allActivitiesMatching(_searchQuery)) {
+      categories.putIfAbsent(a.category, () => []).add(a);
     }
     return Column(
       children: [
