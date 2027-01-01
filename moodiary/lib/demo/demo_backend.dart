@@ -1702,6 +1702,23 @@ class DemoBackend {
     return request;
   }
 
+  /// An answered or cancelled request is no longer news.
+  void _readRequestNews(Json request) {
+    for (final news in _store.where(
+      Col.notifications,
+      (n) =>
+          n['recipient'] == request['recipient'] &&
+          n['type'] == 'friend_request' &&
+          ((n['payload'] as Map?)?['from'] as Map?)?['id'] ==
+              request['requester'] &&
+          n['isRead'] != true,
+    )) {
+      news
+        ..['isRead'] = true
+        ..['readAt'] = isoNow();
+    }
+  }
+
   Object _acceptRequest(DemoRequest req) {
     final request = _pendingRequest(req);
     if (request['status'] != 'pending') {
@@ -1711,6 +1728,7 @@ class DemoBackend {
       throw const DemoHttpError(403, 'You cannot accept this request');
     }
     request['status'] = 'accepted';
+    _readRequestNews(request);
     final a = _str(request['requester']);
     final b = _str(request['recipient']);
     final friendship = _upsertFriendship(a, b);
@@ -1731,6 +1749,7 @@ class DemoBackend {
       throw const DemoHttpError(403, 'You cannot update this request');
     }
     _store.removeWhere(Col.friendRequests, (r) => identical(r, request));
+    _readRequestNews(request);
     return {'status': 'removed'};
   }
 
