@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../laptop/laptop_nav.dart';
 import '../../laptop/welcome_frame.dart';
 import '../../services/auth_service.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../widgets/code_field.dart';
 
 class ResetPasswordScreen extends StatefulWidget
@@ -95,7 +96,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
     final email = _emailController.text.trim();
     if (email.isEmpty) {
-      _showSnack('Please enter your email to resend the code');
+      showProblem('Please enter your email to resend the code');
       return;
     }
 
@@ -105,12 +106,12 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         email: email,
       );
       if (!mounted) return;
-      _showSnack(message);
+      showDone(message);
       _startResendCooldown();
     } on AuthException catch (err) {
-      _showSnack(err.message);
+      showProblem(err.message);
     } catch (_) {
-      _showSnack('Unable to resend the code right now');
+      showProblem('Unable to resend the code right now');
     } finally {
       if (mounted) {
         setState(() => _isResending = false);
@@ -125,27 +126,27 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     final confirm = _confirmController.text.trim();
 
     if (token.isEmpty || password.isEmpty || confirm.isEmpty) {
-      _showSnack('Please fill in all fields');
+      showProblem('Please fill in all fields');
       return;
     }
 
     if (token.length != 6) {
-      _showSnack('Enter the 6-digit verification code');
+      showProblem('Enter the 6-digit verification code');
       return;
     }
 
     if (token.length == 6 && email.isEmpty) {
-      _showSnack('Email is required for the verification code flow');
+      showProblem('Email is required for the verification code flow');
       return;
     }
 
     if (password != confirm) {
-      _showSnack('Passwords do not match');
+      showProblem('Passwords do not match');
       return;
     }
 
     if (password.length < 8) {
-      _showSnack('Password must be at least 8 characters long');
+      showProblem('Password must be at least 8 characters long');
       return;
     }
 
@@ -158,23 +159,17 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         password: password,
       );
       if (!mounted) return;
-      _showSnack('Password updated successfully');
+      showDone('Password changed. Log in with the new one.');
       Navigator.of(context).pop();
     } on AuthException catch (err) {
-      _showSnack(err.message);
+      showProblem(err.message);
     } catch (_) {
-      _showSnack('Unable to reset password right now');
+      showProblem('Unable to reset password right now');
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
       }
     }
-  }
-
-  void _showSnack(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override

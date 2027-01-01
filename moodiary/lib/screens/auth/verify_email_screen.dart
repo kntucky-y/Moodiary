@@ -6,6 +6,7 @@ import '../../laptop/laptop_nav.dart';
 import '../../laptop/welcome_frame.dart';
 import '../../services/auth_service.dart';
 import '../../theme/moodiary_colors.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../widgets/code_field.dart';
 
 /// Asks for the code emailed at sign-up. Pops with the login response once the
@@ -100,9 +101,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
         _codeController.clear();
         _startResendCooldown();
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('New code sent. Use the newest email.')),
-      );
+      showDone('New code sent. Use the newest email.');
     } on AuthException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } finally {

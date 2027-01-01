@@ -15,6 +15,7 @@ import '../../services/push_notifications_service.dart';
 import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
 import '../../theme/moodiary_colors.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../utils/transitions.dart';
 import '../../utils/user_cache.dart';
 import '../../widgets/glass.dart';
@@ -270,12 +271,6 @@ class _LoginScreenState extends State<LoginScreen> {
     if (mounted) setState(() => _error = message);
   }
 
-  void _showInfo(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
-  }
-
   bool _isValidEmail(String email) {
     final normalized = email.trim();
     return normalized.contains('@') && normalized.contains('.');
@@ -332,7 +327,7 @@ class _LoginScreenState extends State<LoginScreen> {
       );
 
       if (!mounted) return;
-      _showInfo(message);
+      showDone(message);
       unawaited(
         Navigator.of(context).push(
           FadeSlideRoute(page: ResetPasswordScreen(initialEmail: trimmedEmail)),
