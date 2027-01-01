@@ -19,6 +19,7 @@ import '../../widgets/folding.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/loading_shapes.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/page_note.dart';
 import '../../widgets/phone_header.dart';
 import '../../widgets/user_profile_popup.dart';
 import '../app_shell.dart';
@@ -70,6 +71,7 @@ class ForumsScreen extends StatefulWidget implements LaptopWidePage {
 
 class _ForumsScreenState extends State<ForumsScreen> {
   bool _loading = true;
+  bool _failed = false;
   bool _showMineOnly = false;
   bool _showArchived = false;
 
@@ -253,28 +255,27 @@ class _ForumsScreenState extends State<ForumsScreen> {
             _activePostId = null;
           }
           _loading = false;
+          _failed = false;
         });
         await _savePostsCache();
         final openId = _activePostId;
         if (openId != null && mounted) unawaited(_fetchPostDetail(openId));
       } else {
-        setState(() => _loading = false);
-        if (!silent || _posts.isEmpty) {
-          showProblem('Could not load the forums.', retry: _fetchPosts);
-        }
-      }
-    } on TimeoutException {
-      if (!mounted) return;
-      setState(() => _loading = false);
-      if (!silent || _posts.isEmpty) {
-        showProblem('The forums took too long to load.', retry: _fetchPosts);
+        _loadFailed(silent: silent);
       }
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _loading = false);
-      if (!silent || _posts.isEmpty) {
-        showProblem('Could not load the forums.', retry: _fetchPosts);
-      }
+      if (mounted) _loadFailed(silent: silent);
+    }
+  }
+
+  void _loadFailed({required bool silent}) {
+    setState(() {
+      _loading = false;
+      _failed = true;
+    });
+    // An empty page says it by itself.
+    if (!silent && _posts.isNotEmpty) {
+      showProblem('Could not load the forums.', retry: _fetchPosts);
     }
   }
 

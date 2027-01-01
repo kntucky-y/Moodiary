@@ -43,14 +43,9 @@ class _ForumsLaptop extends StatelessWidget {
       list: page._loading
           ? const LoadingShapes(padding: EdgeInsets.fromLTRB(16, 0, 16, 24))
           : posts.isEmpty
-          ? Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
-              child: Text(
-                archived
-                    ? 'Your archive is empty.'
-                    : 'No posts yet. Share the first one.',
-                style: laptopMuted(context),
-              ),
+          ? ListView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              children: [_ForumsNote(page: page)],
             )
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -109,6 +104,35 @@ class _ForumsLaptop extends StatelessWidget {
       detailKey: open?.id,
       detail: open == null ? null : _PostLaptop(page: page, post: open),
     );
+  }
+}
+
+/// Shown in place of the posts when there are none.
+class _ForumsNote extends StatelessWidget {
+  const _ForumsNote({required this.page});
+
+  final _ForumsScreenState page;
+
+  @override
+  Widget build(BuildContext context) {
+    final archived = page._showArchived;
+    if (page._failed) {
+      return LoadFailed(
+        what: archived ? 'your archive' : 'the forums',
+        onRetry: () => page._fetchPosts(silent: false),
+      );
+    }
+    return archived
+        ? const PageNote(
+            asset: 'assets/neutral.png',
+            text: 'Your archive is empty.',
+          )
+        : PageNote(
+            asset: 'assets/wink.png',
+            text: 'No posts yet. Share the first one.',
+            action: 'New post',
+            onAction: page._showComposerDialog,
+          );
   }
 }
 
@@ -434,17 +458,7 @@ class _ForumsPhone extends StatelessWidget {
                           label: const Text('Showing only my posts'),
                         ),
                       ),
-                    if (posts.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          archived
-                              ? 'Your archive is empty.'
-                              : 'No posts yet. Share the first one.',
-                          textAlign: TextAlign.center,
-                          style: laptopMuted(context),
-                        ),
-                      ),
+                    if (posts.isEmpty) _ForumsNote(page: page),
                     Folding(
                       children: [
                         for (final post in posts)
