@@ -33,9 +33,7 @@ class GlassContainer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final corners = borderRadius ?? BorderRadius.circular(context.mdRadiusLg);
-    final inside =
-        !floating &&
-        context.dependOnInheritedWidgetOfExactType<_OnGlass>() != null;
+    final inside = !floating && onGlass(context);
     final solid = floating && reduceMotion(context);
     final fill =
         tint ??
@@ -77,6 +75,10 @@ class GlassContainer extends StatelessWidget {
     return margin == null ? glass : Padding(padding: margin!, child: glass);
   }
 }
+
+/// Whether [context] is already on a sheet of glass.
+bool onGlass(BuildContext context) =>
+    context.dependOnInheritedWidgetOfExactType<_OnGlass>() != null;
 
 class _OnGlass extends InheritedWidget {
   const _OnGlass({required super.child});

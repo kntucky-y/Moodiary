@@ -52,8 +52,27 @@ class _LoadingShapesState extends State<LoadingShapes>
     ),
   );
 
+  Widget _row(int row) => Row(
+    spacing: 16,
+    children: [
+      CircleAvatar(radius: 20, backgroundColor: context.mdSelected),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            _bar(row.isEven ? 0.5 : 0.35, 12),
+            _bar(row.isEven ? 0.85 : 0.7, 8),
+          ],
+        ),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
+    // A card inside a card would be one box too many.
+    final flat = onGlass(context);
     final shapes = Semantics(
       label: 'Loading',
       child: FadeTransition(
@@ -63,27 +82,7 @@ class _LoadingShapesState extends State<LoadingShapes>
           spacing: 12,
           children: [
             for (var row = 0; row < widget.rows; row++)
-              GlassContainer(
-                child: Row(
-                  spacing: 16,
-                  children: [
-                    CircleAvatar(
-                      radius: 20,
-                      backgroundColor: context.mdSelected,
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 8,
-                        children: [
-                          _bar(row.isEven ? 0.5 : 0.35, 12),
-                          _bar(row.isEven ? 0.85 : 0.7, 8),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              if (flat) _row(row) else GlassContainer(child: _row(row)),
           ],
         ),
       ),
