@@ -144,7 +144,17 @@ class _Item extends StatelessWidget {
                 children: [
                   CountBadge(
                     count: count,
-                    child: Icon(icon, size: 24, color: color),
+                    child: AnimatedSwitcher(
+                      duration: reduceMotion(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 200),
+                      child: Icon(
+                        icon,
+                        key: ValueKey(icon),
+                        size: 24,
+                        color: color,
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Padding(

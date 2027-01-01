@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../laptop/laptop_frame.dart';
 import '../laptop/laptop_nav.dart';
+import '../widgets/motion.dart';
 import '../widgets/phone_bar.dart';
 import 'calendar/calendar_screen.dart';
 import 'forums/forums_screen.dart';
@@ -52,7 +53,14 @@ class MoodiaryShell extends StatefulWidget implements LaptopWidePage {
   State<MoodiaryShell> createState() => MoodiaryShellState();
 }
 
-class MoodiaryShellState extends State<MoodiaryShell> {
+class MoodiaryShellState extends State<MoodiaryShell>
+    with SingleTickerProviderStateMixin {
+  // Fades a section in when it is opened.
+  late final _fade = AnimationController(
+    vsync: this,
+    value: 1,
+    duration: const Duration(milliseconds: 250),
+  );
   late MoodiaryTab _tab = widget.initialTab;
   // Sections to go back to, kept on laptops only.
   final List<MoodiaryTab> _history = [];
@@ -134,6 +142,7 @@ class MoodiaryShellState extends State<MoodiaryShell> {
       _tab = next;
       if (next.inBar == MoodiaryTab.buddies) _community = next;
     });
+    reduceMotion(context) ? _fade.value = 1 : _fade.forward(from: 0);
     LaptopNav.instance.shellChanged();
   }
 
@@ -146,6 +155,7 @@ class MoodiaryShellState extends State<MoodiaryShell> {
   @override
   void dispose() {
     LaptopNav.instance.detach(this);
+    _fade.dispose();
     super.dispose();
   }
 
@@ -159,15 +169,18 @@ class MoodiaryShellState extends State<MoodiaryShell> {
       },
       child: Scaffold(
         extendBody: true,
-        body: IndexedStack(
-          index: _tab.index,
-          children: [
-            for (final tab in MoodiaryTab.values)
-              if (tab == MoodiaryTab.home)
-                _pages[tab] ?? const SizedBox.shrink()
-              else
-                LaptopColumn(child: _pages[tab] ?? const SizedBox.shrink()),
-          ],
+        body: FadeTransition(
+          opacity: _fade,
+          child: IndexedStack(
+            index: _tab.index,
+            children: [
+              for (final tab in MoodiaryTab.values)
+                if (tab == MoodiaryTab.home)
+                  _pages[tab] ?? const SizedBox.shrink()
+                else
+                  LaptopColumn(child: _pages[tab] ?? const SizedBox.shrink()),
+            ],
+          ),
         ),
         bottomNavigationBar: LaptopScope.of(context)
             ? null
