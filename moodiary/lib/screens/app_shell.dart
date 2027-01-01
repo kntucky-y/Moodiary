@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../laptop/laptop_frame.dart';
@@ -160,7 +161,16 @@ class MoodiaryShellState extends State<MoodiaryShell> {
   void _selectFromPage(MoodiaryTab tab, {bool fromSidebar = false}) =>
       selectTab(tab);
 
-  void _goBack() => _selectTab(_history.removeLast());
+  void _goBack() {
+    final closeDetail = LaptopNav.instance.backHandlers[tab];
+    if (LaptopScope.of(context) && (closeDetail?.call() ?? false)) return;
+    if (_history.isNotEmpty) {
+      _selectTab(_history.removeLast());
+    } else {
+      // Leaves the app, as Back does on phones.
+      SystemNavigator.pop();
+    }
+  }
 
   void _selectTab(MoodiaryTab tab) {
     final nextIndex = tab.index;
@@ -238,7 +248,8 @@ class MoodiaryShellState extends State<MoodiaryShell> {
     final laptop = LaptopScope.of(context);
 
     return PopScope(
-      canPop: _history.isEmpty,
+      // On laptops Back first closes what is open beside a list.
+      canPop: _history.isEmpty && !laptop,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _goBack();
       },
