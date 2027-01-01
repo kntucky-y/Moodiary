@@ -75,6 +75,31 @@ void main() {
     }
   });
 
+  testLaptop('with a screen reader, Undo waits and can be closed', (
+    tester,
+  ) async {
+    await pumpApp(tester, size: _phone);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(
+          accessibleNavigation: true,
+          disableAnimations: true,
+        );
+    await tester.pump();
+    showDone('Saved.', undo: () {});
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 30));
+    expect(find.text('Saved.'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await settle(tester);
+    expect(find.text('Saved.'), findsNothing);
+
+    showDone('Saved.');
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
+    expect(find.text('Saved.'), findsNothing);
+  });
+
   testLaptop('clear takes every message away', (tester) async {
     await pumpApp(tester, size: _phone);
     _message('Hello');

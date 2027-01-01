@@ -268,8 +268,7 @@ class _PassingState extends State<_Passing>
   void _wait() {
     _timer?.cancel();
     final stay = widget.stay;
-    // Screen readers need longer than any timer would give.
-    if (stay == null || MediaQuery.accessibleNavigationOf(context)) return;
+    if (stay == null) return;
     _timer = Timer(stay, _leave);
   }
 
@@ -321,7 +320,10 @@ class _NewsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final laptop = LaptopScope.of(context);
     Widget card = _Passing(
-      stay: const Duration(seconds: 5),
+      // Reaching it with a screen reader takes longer than any timer would give.
+      stay: MediaQuery.accessibleNavigationOf(context)
+          ? null
+          : const Duration(seconds: 5),
       restart: news.count,
       from: laptop ? const Offset(1.1, 0) : const Offset(0, -1.4),
       onLeave: _close,
@@ -421,8 +423,12 @@ class _NotePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onAction = note.onAction;
+    // Reaching the button with a screen reader takes longer than a timer gives.
+    final stays =
+        note.problem ||
+        onAction != null && MediaQuery.accessibleNavigationOf(context);
     return _Passing(
-      stay: note.problem ? null : Duration(seconds: onAction == null ? 4 : 8),
+      stay: stays ? null : Duration(seconds: onAction == null ? 4 : 8),
       from: const Offset(0, 0.6),
       onLeave: () => InAppNotifications.instance._closeNote(note),
       child: (leave) => ConstrainedBox(
@@ -463,7 +469,7 @@ class _NotePill extends StatelessWidget {
                       },
                       child: Text(note.action),
                     ),
-                  if (note.problem)
+                  if (stays)
                     _CloseButton(onPressed: leave)
                   else if (onAction == null)
                     const SizedBox(width: 8),
