@@ -123,7 +123,11 @@ void main() {
     await pumpApp(tester, size: const Size(1440, 900));
     LaptopNav.instance.open(MoodiaryTab.journal);
     await settle(tester);
-    InAppNotifications.instance.show(title: 'Priya wrote', message: 'Hi');
+    InAppNotifications.instance.showFromPerson(
+      name: 'Priya wrote',
+      message: 'Hi',
+      onOpen: () {},
+    );
     await settle(tester);
     final notice = tester.getRect(find.text('Priya wrote'));
     expect(notice.left, greaterThan(1000));

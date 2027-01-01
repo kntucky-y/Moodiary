@@ -134,6 +134,19 @@ class LaptopNav extends NavigatorObserver with ChangeNotifier {
     Future(() => chatToOpen.value = friendshipId);
   }
 
+  /// Opens what a notification is about.
+  void openNews(Object? type, String? friendshipId) {
+    switch (type) {
+      case 'friend_message' || 'friend_accepted' when friendshipId != null:
+        openChat(friendshipId);
+      case 'friend_message' ||
+          'friend_accepted' ||
+          'friend_request' ||
+          'friend_removed':
+        open(MoodiaryTab.buddies);
+    }
+  }
+
   // Routes and shells change while widgets build, when listeners cannot.
   void _changed() {
     final scheduler = SchedulerBinding.instance;

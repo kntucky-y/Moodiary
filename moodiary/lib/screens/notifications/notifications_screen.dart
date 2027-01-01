@@ -9,9 +9,9 @@ import '../../services/auth_service.dart';
 import '../../services/inbox.dart';
 import '../../services/session_store.dart';
 import '../../theme/moodiary_colors.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/motion.dart';
-import '../app_shell.dart';
 
 part 'notifications_laptop.dart';
 
@@ -91,8 +91,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       if (reset) unawaited(Inbox.instance.refresh());
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not load notifications: $e')),
+        showProblem(
+          'Could not load your notifications.',
+          retry: () => _load(reset: reset),
         );
       }
     } finally {
@@ -114,9 +115,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       await _load(reset: true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not mark as read: $e')));
+      showProblem('Could not mark it as read. Please try again.');
     }
   }
 
@@ -134,16 +133,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       setState(() => item['isRead'] = true);
     }
     final payload = item['payload'] as Map<String, dynamic>? ?? const {};
-    final chat = payload['friendshipId']?.toString();
-    switch (item['type']) {
-      case 'friend_message' || 'friend_accepted' when chat != null:
-        LaptopNav.instance.openChat(chat);
-      case 'friend_message' ||
-          'friend_accepted' ||
-          'friend_request' ||
-          'friend_removed':
-        LaptopNav.instance.open(MoodiaryTab.buddies);
-    }
+    LaptopNav.instance.openNews(
+      item['type'],
+      payload['friendshipId']?.toString(),
+    );
   }
 
   Future<void> _markAllAsRead() async {
@@ -154,9 +147,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       await _load(reset: true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not mark all as read: $e')));
+      showProblem('Could not mark them as read.', retry: _markAllAsRead);
     }
   }
 
@@ -172,8 +163,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       await _load(reset: true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not delete notification: $e')),
+      showProblem(
+        'Could not delete the notification.',
+        retry: () => _deleteItem(id),
       );
     }
   }
