@@ -40,7 +40,10 @@ class GlassContainer extends StatelessWidget {
     final flat = LaptopScope.of(context);
     final glassColor = backgroundColor ?? context.mdGlassSurface;
     final baseColor = flat
-        ? Color.alphaBlend(glassColor, context.mdSurface)
+        ? glassColor == context.mdGlassSurface ||
+                  glassColor == context.mdGlassSurfaceStrong
+              ? context.mdSurface
+              : Color.alphaBlend(glassColor, context.mdSurface)
         : glassColor;
     final glassBorder = borderColor ?? context.mdGlassBorder;
     final baseBorder = flat && glassBorder == context.mdGlassBorder
