@@ -26,6 +26,13 @@ part 'resources_laptop.dart';
 
 const _kResourcesCacheKey = 'resources_cache_v1';
 
+/// Why the person's location could not be used, in words for them.
+class _LocationOff implements Exception {
+  const _LocationOff(this.message);
+
+  final String message;
+}
+
 class ResourcesScreen extends StatefulWidget implements LaptopWidePage {
   final String userName;
   final int companionId;
@@ -140,10 +147,8 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
+        // What was saved earlier stays.
         _resourcesError = error.toString();
-        _resources = const [];
-        _moodLinks = const [];
-        _analysisScope = null;
         _loadingResources = false;
       });
     }
@@ -235,9 +240,16 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     }
   }
 
+  String _clinicReason(Object error) => error is _LocationOff
+      ? error.message
+      : plainReason(
+          error,
+          'Could not find clinics right now. Please try again.',
+        );
+
   Future<LatLng> _getCurrentLocation() async {
     if (!await Geolocator.isLocationServiceEnabled()) {
-      throw Exception('Location services are disabled on this device.');
+      throw const _LocationOff('Turn on location on this device first.');
     }
 
     var permission = await Geolocator.checkPermission();
@@ -246,14 +258,15 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     }
 
     if (permission == LocationPermission.denied) {
-      throw Exception(
-        'Location permission is required to show nearby clinics.',
+      throw const _LocationOff(
+        'Allow Moodiary to use your location to see clinics near you.',
       );
     }
 
     if (permission == LocationPermission.deniedForever) {
-      throw Exception(
-        'Location permission is permanently denied. Enable it from app settings.',
+      throw const _LocationOff(
+        'Location is blocked for Moodiary. Allow it in your settings, then '
+        'try again.',
       );
     }
 
@@ -278,7 +291,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _clinicError = error.toString();
+        _clinicError = _clinicReason(error);
         _clinics = const [];
         _selectedClinic = null;
       });
@@ -312,7 +325,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _clinicError = error.toString();
+        _clinicError = _clinicReason(error);
         _clinics = const [];
         _selectedClinic = null;
         _loadingClinics = false;
@@ -333,7 +346,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _clinicError = error.toString();
+        _clinicError = _clinicReason(error);
       });
     }
   }

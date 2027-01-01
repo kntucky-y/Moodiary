@@ -29,7 +29,7 @@ class _ResourcesLaptop extends StatelessWidget {
               subtitle: page._analysisScope == 'week'
                   ? 'Based on your week.'
                   : 'Based on how today is going.',
-              empty: 'Analyze your day or week on Home to get links here.',
+              empty: 'Choose "Look at my day" on Home to get links here.',
               links: [
                 for (final link in page._moodLinks)
                   _Link(
@@ -72,10 +72,12 @@ class _ResourcesLaptop extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
-        if (guides.isEmpty)
+        if (guides.isEmpty && page._loadingResources)
+          const LoadingShapes(rows: 2)
+        else if (guides.isEmpty)
           Text(
-            page._loadingResources
-                ? 'Loading guides...'
+            page._resourcesError != null
+                ? 'Guides could not load.'
                 : 'No guides in this category yet.',
             style: laptopMuted(context),
           )
@@ -296,7 +298,7 @@ class _ClinicsLaptop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final center = page._currentCenter;
-    final error = page._clinicError?.replaceFirst('Exception: ', '');
+    final error = page._clinicError;
     final clinics = page._clinics;
     final km = page._radiusMeters ~/ 1000;
     final map = center == null
