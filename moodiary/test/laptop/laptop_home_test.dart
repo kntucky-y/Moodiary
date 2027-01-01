@@ -62,14 +62,13 @@ void main() {
     expect(find.text('1 of 3 done'), findsOneWidget);
   });
 
-  testLaptop('writing an entry opens a blank page without the menu', (
-    tester,
-  ) async {
+  testLaptop('writing an entry opens a blank page in Journal', (tester) async {
     await pumpApp(tester, size: const Size(1440, 900));
     await tester.tap(find.text("Write today's entry"));
     await settle(tester);
-    expect(find.byType(JournalScreen, skipOffstage: false), findsOneWidget);
-    expect(find.text('Buddies'), findsNothing);
+    expect(find.byType(JournalScreen), findsOneWidget);
+    expect(find.text('Write about your day'), findsOneWidget);
+    expect(find.text('Save entry'), findsOneWidget);
   });
 
   testLaptop('a new person sees what to do next', (tester) async {
