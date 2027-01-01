@@ -23,17 +23,22 @@ class LaptopCard extends StatelessWidget {
   }
 }
 
-/// A button that lifts slightly under the pointer. [primary] fills it.
+/// A button that lifts slightly under the pointer. [primary] fills it. With
+/// an [icon], the label becomes its tooltip, and [count] can stand beside it.
 class LaptopButton extends StatefulWidget {
   const LaptopButton({
     super.key,
     required this.label,
     required this.onPressed,
+    this.icon,
+    this.count,
     this.primary = false,
     this.busy = false,
   });
 
   final String label;
+  final IconData? icon;
+  final int? count;
   final VoidCallback? onPressed;
   final bool primary;
 
@@ -54,7 +59,8 @@ class _LaptopButtonState extends State<LaptopButton> {
         : context.mdPrimaryText;
     final onPressed = widget.busy ? null : widget.onPressed;
     final lifted = _hovered && onPressed != null && !reduceMotion(context);
-    return AnimatedContainer(
+    final icon = widget.icon;
+    final button = AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       curve: kRevealCurve,
       transform: Matrix4.translationValues(0, lifted ? -2 : 0, 0),
@@ -63,8 +69,11 @@ class _LaptopButtonState extends State<LaptopButton> {
         onHover: (hovered) => setState(() => _hovered = hovered),
         style: ButtonStyle(
           minimumSize: const WidgetStatePropertyAll(Size(44, 44)),
-          padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: WidgetStatePropertyAll(
+            EdgeInsets.symmetric(
+              horizontal: icon == null ? 16 : 12,
+              vertical: 12,
+            ),
           ),
           backgroundColor: WidgetStatePropertyAll(
             widget.primary ? context.mdAccentSoft : Colors.transparent,
@@ -98,9 +107,23 @@ class _LaptopButtonState extends State<LaptopButton> {
                 dimension: 16,
                 child: CircularProgressIndicator(strokeWidth: 2, color: text),
               )
-            : Text(widget.label),
+            : icon == null
+            ? Text(widget.label)
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  Icon(icon, size: 20),
+                  if (widget.count != null) Text('${widget.count}'),
+                ],
+              ),
       ),
     );
+    return icon == null
+        ? button
+        : MergeSemantics(
+            child: Tooltip(message: widget.label, child: button),
+          );
   }
 }
 
@@ -199,6 +222,54 @@ class FocusRing extends StatelessWidget {
   }
 }
 
+/// A small icon with its number, such as likes. [label] is read aloud.
+class IconCount extends StatelessWidget {
+  const IconCount({
+    super.key,
+    required this.icon,
+    required this.count,
+    required this.label,
+  });
+
+  final IconData icon;
+  final int count;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: label,
+    excludeSemantics: true,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
+      children: [
+        Icon(icon, size: 16, color: context.mdMutedText),
+        Text(
+          '$count',
+          style: TextStyle(fontSize: 12, color: context.mdMutedText),
+        ),
+      ],
+    ),
+  );
+}
+
+/// An item of a pop-up menu.
+class IconLabel extends StatelessWidget {
+  const IconLabel(this.icon, this.label, {super.key});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 12,
+    children: [
+      Icon(icon, size: 20, color: context.mdMutedText),
+      Flexible(child: Text(label)),
+    ],
+  );
+}
+
 /// A buddy's picture, or the first letter of their name.
 class BuddyAvatar extends StatelessWidget {
   const BuddyAvatar({super.key, required this.name, required this.image});
@@ -290,6 +361,7 @@ class LaptopComposer extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 4),
             child: LaptopButton(
               label: button,
+              icon: Icons.send_rounded,
               primary: true,
               busy: busy,
               onPressed: onSend,
