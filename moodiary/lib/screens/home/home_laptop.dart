@@ -192,6 +192,9 @@ class _MoodCheckIn extends StatelessWidget {
                   child: _MoodChoice(
                     mood: mood,
                     selected: home._selectedMood == index,
+                    stepBack:
+                        home._selectedMood != null &&
+                        home._selectedMood != index,
                     onTap: () => home._selectMood(index),
                   ),
                 ),
@@ -208,11 +211,13 @@ class _MoodChoice extends StatelessWidget {
   const _MoodChoice({
     required this.mood,
     required this.selected,
+    required this.stepBack,
     required this.onTap,
   });
 
   final _Mood mood;
   final bool selected;
+  final bool stepBack;
   final VoidCallback onTap;
 
   @override
@@ -232,9 +237,11 @@ class _MoodChoice extends StatelessWidget {
             child: Column(
               spacing: 8,
               children: [
-                Drawing(
+                MoodFace(
                   asset: mood.asset,
                   size: LaptopScope.of(context) ? 64 : 48,
+                  chosen: selected,
+                  stepBack: stepBack,
                 ),
                 // Five names share a phone's width.
                 Padding(
@@ -350,22 +357,23 @@ class _TaskRow extends StatelessWidget {
             child: Row(
               spacing: 12,
               children: [
-                Container(
+                AnimatedContainer(
+                  duration: reduceMotion(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 200),
                   width: 20,
                   height: 20,
                   decoration: BoxDecoration(
-                    color: done ? context.mdAccentSoft : null,
+                    color: done
+                        ? context.mdAccentSoft
+                        : context.mdAccentSoft.withValues(alpha: 0),
                     borderRadius: BorderRadius.circular(6),
-                    border: done
-                        ? null
-                        : Border.all(color: context.mdMutedText),
+                    border: Border.all(
+                      color: done ? context.mdAccentSoft : context.mdMutedText,
+                    ),
                   ),
                   child: done
-                      ? Icon(
-                          Icons.check_rounded,
-                          size: 16,
-                          color: context.mdOnAccentSoft,
-                        )
+                      ? DrawnTick(size: 18, color: context.mdOnAccentSoft)
                       : null,
                 ),
                 Expanded(
@@ -697,13 +705,24 @@ class _ChatPanel extends StatelessWidget {
                     shrinkWrap: true,
                     children: [
                       for (final message in messages)
-                        _ChatBubble(
-                          message: message,
-                          maxWidth: panel.maxWidth * 0.85,
+                        SlideIn(
+                          key: ObjectKey(message),
+                          active: message.isNew,
+                          mine: message.isUser,
+                          child: _ChatBubble(
+                            message: message,
+                            maxWidth: panel.maxWidth * 0.85,
+                          ),
                         ),
                       if (chat._loading)
-                        _TypingBubble(
-                          companionAsset: chat.widget.companionAsset,
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: TypingDots(
+                              label: '${chat.widget.companionName} is writing',
+                            ),
+                          ),
                         ),
                       if (messages.length <= 1)
                         Wrap(

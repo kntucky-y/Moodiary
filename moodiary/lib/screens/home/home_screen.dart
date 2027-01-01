@@ -12,6 +12,7 @@ import '../../services/auth_service.dart';
 import '../../services/realtime_notifications.dart';
 import '../../services/session_store.dart';
 import '../../theme/moodiary_colors.dart';
+import '../../utils/in_app_notifications.dart';
 import '../../utils/streak_utils.dart';
 import '../../widgets/backdrop.dart';
 import '../../widgets/glass.dart';
@@ -19,6 +20,7 @@ import '../../widgets/motion.dart';
 import '../../widgets/notification_bell.dart';
 import '../../widgets/phone_header.dart';
 import '../../widgets/streak_flame.dart';
+import '../../widgets/tick.dart';
 import '../app_shell.dart';
 
 part 'home_laptop.dart';
@@ -986,11 +988,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
     if (!showFeedback || !mounted) return;
     if (previous > 0 && streak == 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Streak reset. Log your mood daily to keep it going.'),
-        ),
-      );
+      showProblem('Your streak started over. Log a mood today to begin again.');
       return;
     }
     _celebrateIfLit(wasLit);
@@ -1088,11 +1086,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       if (!mounted) return;
       // The list may have changed while this was being saved.
       setState(() => _showTasks(_todayTasks));
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not save the task. Please try again.'),
-        ),
-      );
+      showProblem('Could not save the task. Please try again.');
       return;
     }
     await _cacheDay(day);
@@ -1302,7 +1296,10 @@ String _scoreMessage(int score) {
 class _ChatMessage {
   final String text;
   final bool isUser;
-  _ChatMessage({required this.text, required this.isUser});
+
+  /// Written while the chat is open.
+  final bool isNew;
+  _ChatMessage({required this.text, required this.isUser, this.isNew = false});
 }
 
 class _CompanionChat extends StatefulWidget {
@@ -1401,7 +1398,9 @@ class _CompanionChatState extends State<_CompanionChat> {
 
   void _addCompanion(String text) {
     if (!mounted) return;
-    setState(() => _messages.add(_ChatMessage(text: text, isUser: false)));
+    setState(
+      () => _messages.add(_ChatMessage(text: text, isUser: false, isNew: true)),
+    );
     _scrollDown();
   }
 
@@ -1423,7 +1422,7 @@ class _CompanionChatState extends State<_CompanionChat> {
     _input.clear();
     if (!mounted) return;
     setState(() {
-      _messages.add(_ChatMessage(text: msg, isUser: true));
+      _messages.add(_ChatMessage(text: msg, isUser: true, isNew: true));
       _loading = true;
     });
     _scrollDown();
@@ -1456,80 +1455,5 @@ class _CompanionChatState extends State<_CompanionChat> {
   @override
   Widget build(BuildContext context) {
     return _ChatPanel(chat: this);
-  }
-}
-
-class _TypingBubble extends StatefulWidget {
-  final String companionAsset;
-  const _TypingBubble({required this.companionAsset});
-  @override
-  State<_TypingBubble> createState() => _TypingBubbleState();
-}
-
-class _TypingBubbleState extends State<_TypingBubble>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    )..repeat();
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final bubbleBg = context.mdSoftSurface;
-    final dotColor = context.mdMutedText;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: bubbleBg,
-          borderRadius: const BorderRadius.only(
-            topLeft: Radius.circular(18),
-            topRight: Radius.circular(18),
-            bottomRight: Radius.circular(18),
-            bottomLeft: Radius.circular(4),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: List.generate(3, (i) {
-            return AnimatedBuilder(
-              animation: _ctrl,
-              builder: (_, _) {
-                final offset = ((_ctrl.value - i * 0.2) % 1.0);
-                final dy = offset < 0.5
-                    ? -4.0 * (offset / 0.5)
-                    : -4.0 * (1 - (offset - 0.5) / 0.5);
-                return Transform.translate(
-                  offset: Offset(0, dy),
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 2),
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color: dotColor,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                );
-              },
-            );
-          }),
-        ),
-      ),
-    );
   }
 }
